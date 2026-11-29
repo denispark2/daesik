@@ -6,3 +6,5 @@ local.properties
 *.iml
 captures/
 .cxx/
+# 저장소 최상위 .gitignore 의 data/ 가 앱 코드 폴더(app/.../data/)까지 빼서 다시 포함
+!data/
