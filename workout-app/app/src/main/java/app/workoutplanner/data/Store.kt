@@ -15,7 +15,10 @@ import app.workoutplanner.planner.WeatherHour
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 
-/** 다시 짠 기록 (변경 화면용): 언제·왜, 전→후, 이유 문장. */
+/**
+ * 다시 짠 기록 (다시 짜기 화면용): 언제·왜, 다시 짠 남은 계획, 이유 문장.
+ * decision: null = 아직 안 고름, "바꿈" = 이 계획으로 바꿈, "유지" = 지금 계획 유지.
+ */
 @Serializable
 data class Replan(
     val at: String,
@@ -23,6 +26,20 @@ data class Replan(
     val before: List<PlannedSession>,
     val after: List<PlannedSession>,
     val reasons: List<String>,
+    val decision: String? = null,
+)
+
+/**
+ * 다시 짠 계획 (사용자가 [이걸로 바꾸기]를 누르기 전까지는 적용 안 함).
+ * base = 다시 짤 때의 계획. 누를 때 계획이 그사이 바뀌었으면 지금 계획으로 다시 짜서 다시 물음.
+ * from·dropTodayFrom = ISO 문자열 (다시 짤 때 그대로 씀).
+ */
+@Serializable
+data class PendingReplan(
+    val from: String,
+    val dropTodayFrom: String? = null,
+    val base: WeekPlan,
+    val proposed: WeekPlan,
 )
 
 /** 받아 둔 날씨 (기상청 시간별 + 에어코리아 미세먼지). fetchedAt = "yyyy-MM-ddTHH:mm". */
@@ -41,8 +58,8 @@ data class Snapshot(
     val alarms: Set<Int>,
     /** 워치 기록 확인을 끝낸 칸 (다시 안 물음) */
     val checked: Set<String> = emptySet(),
-    /** 다시 짜기 전 계획 (되돌리기용) */
-    val beforeReplan: WeekPlan? = null,
+    /** 다시 짠 계획 (바꿀지 유지할지 고르는 중) */
+    val pending: PendingReplan? = null,
     val weather: WeatherCache? = null,
     val location: SavedLocation? = null,
 )
@@ -60,7 +77,8 @@ class Store(context: Context) {
         val REPLAN = stringPreferencesKey("replan")
         val ALARMS = stringSetPreferencesKey("alarms")
         val CHECKED = stringSetPreferencesKey("checked")
-        val BEFORE = stringPreferencesKey("before_replan")
+        val BEFORE = stringPreferencesKey("before_replan") // 예전 되돌리기용 (지금은 안 씀, 남아 있으면 지움)
+        val PENDING = stringPreferencesKey("pending_replan")
         val WEATHER = stringPreferencesKey("weather")
         val LOCATION = stringPreferencesKey("location")
     }
@@ -74,7 +92,7 @@ class Store(context: Context) {
             replan = p[K.REPLAN]?.let { runCatching { j.decodeFromString(Replan.serializer(), it) }.getOrNull() },
             alarms = p[K.ALARMS].orEmpty().mapNotNull { it.toIntOrNull() }.toSet(),
             checked = p[K.CHECKED].orEmpty(),
-            beforeReplan = p[K.BEFORE]?.let { runCatching { j.decodeFromString(WeekPlan.serializer(), it) }.getOrNull() },
+            pending = p[K.PENDING]?.let { runCatching { j.decodeFromString(PendingReplan.serializer(), it) }.getOrNull() },
             weather = p[K.WEATHER]?.let { runCatching { j.decodeFromString(WeatherCache.serializer(), it) }.getOrNull() },
             location = p[K.LOCATION]?.let { runCatching { j.decodeFromString(SavedLocation.serializer(), it) }.getOrNull() },
         )
@@ -91,8 +109,9 @@ class Store(context: Context) {
 
     suspend fun addChecked(key: String) = ds.edit { it[K.CHECKED] = it[K.CHECKED].orEmpty() + key }
 
-    suspend fun writeBeforeReplan(plan: WeekPlan?) = ds.edit {
-        if (plan == null) it.remove(K.BEFORE) else it[K.BEFORE] = PlanJson.toJson(plan)
+    suspend fun writePending(p: PendingReplan?) = ds.edit {
+        it.remove(K.BEFORE)
+        if (p == null) it.remove(K.PENDING) else it[K.PENDING] = PlanJson.json.encodeToString(PendingReplan.serializer(), p)
     }
 
     suspend fun writeWeather(w: WeatherCache) =

@@ -283,25 +283,25 @@ private fun RecordScreen(model: WorkoutModel) {
 
 @Composable
 private fun ReplanScreen(model: WorkoutModel) {
+    // 다시 짠 계획만 보여주고 바꿀지 유지할지 물음 (누르기 전까지 지금 계획 그대로)
     val rp = model.replan
-    Title("계획을 다시 짰어요", rp?.let { "${it.at} · ${it.cause}" } ?: "아직 다시 짠 적 없음")
+    val status = when {
+        model.pending -> "바꿀지 골라 주세요"
+        rp?.decision == "바꿈" -> "이 계획으로 바꿨어요"
+        rp?.decision == "유지" -> "지금 계획을 유지했어요 (이 계획은 안 씀)"
+        else -> null
+    }
+    Title("다시 짠 계획", rp?.let { "${it.at} · ${it.cause}" + (status?.let { s -> " · $s" } ?: "") } ?: "아직 다시 짠 적 없음")
     if (rp == null) {
-        Card { Text("규칙을 바꾸거나 '오늘은 못 해요'를 누르면 남은 날을 다시 짜고 여기에 전→후를 보여줘요.", fontSize = 14.sp) }
+        Card { Text("규칙을 바꾸거나 '오늘은 못 해요'를 누르면 남은 날을 다시 짜서 여기에 보여줘요. 바꿀지 유지할지는 직접 골라요.", fontSize = 14.sp) }
         return
     }
-    fun key(s: PlannedSession) = Triple(s.activity, s.start, s.leg)
-    val afterKeys = rp.after.map(::key).toSet()
-    val beforeKeys = rp.before.map(::key).toSet()
+    model.replanNote?.let { Card { Why(it) } }
     Card {
-        Text("바뀐 운동", fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
-        val removed = rp.before.filter { key(it) !in afterKeys }
-        val added = rp.after.filter { key(it) !in beforeKeys }
-        if (removed.isEmpty() && added.isEmpty()) Text("바뀐 운동 없음", fontSize = 13.sp, color = C.sub)
-        removed.forEach {
-            Text("${Reasons.at(it)} ${Reasons.what(it)}", fontSize = 13.sp, color = C.sub, textDecoration = TextDecoration.LineThrough)
-        }
-        added.forEach {
-            Text("→ ${Reasons.at(it)} ${Reasons.what(it)}", fontSize = 13.sp, color = C.ok, fontWeight = FontWeight.Bold)
+        if (rp.after.isEmpty()) Text("남은 운동 없음", fontSize = 13.sp, color = C.sub)
+        rp.after.forEachIndexed { i, s ->
+            if (i > 0) HorizontalDivider(color = C.line)
+            Line("${Reasons.at(s)} ${Reasons.what(s)}", "${s.minutes}분", color(s))
         }
     }
     val why = rp.reasons.filter { !it.startsWith("추가:") && !it.startsWith("빠짐:") }
@@ -309,13 +309,9 @@ private fun ReplanScreen(model: WorkoutModel) {
         Section("이유")
         Card { why.forEach { Why(it) } }
     }
-    if (model.canUndo) Pill("이 계획 말고 전 계획으로 되돌리기", { model.undoReplan() }, ghost = true)
-    Section("남은 계획")
-    Card {
-        rp.after.forEachIndexed { i, s ->
-            if (i > 0) HorizontalDivider(color = C.line)
-            Line("${Reasons.at(s)} ${Reasons.what(s)}", "${s.minutes}분", color(s))
-        }
+    if (model.pending) {
+        Pill("이걸로 바꾸기", { model.acceptReplan() })
+        Pill("지금 계획 유지", { model.keepPlan() }, ghost = true)
     }
 }
 

@@ -3,6 +3,7 @@ package app.workoutplanner.data
 import android.content.Context
 import app.workoutplanner.planner.Activity
 import app.workoutplanner.planner.DoneRecord
+import app.workoutplanner.planner.PlanJson
 import app.workoutplanner.planner.PlanRequest
 import app.workoutplanner.planner.PlannedSession
 import app.workoutplanner.planner.Rules
@@ -52,11 +53,12 @@ object PlanOps {
     /**
      * from 이후만 다시 짬. 지난 칸 중 못 한 것은 그대로 남김 (이번 주 화면에서 '못 함'으로 보이게).
      * dropTodayFrom 이 있으면 그날 칸은 뺌 ('오늘은 못 해요').
+     * 다시 짠 계획은 바로 쓰지 않고 '고르는 중'으로 저장 → [이걸로 바꾸기](accept) / [지금 계획 유지](keep).
      * onlyIfChanged: 남은 칸이 하나도 안 바뀌면 저장 안 하고 null (날씨 확인용).
      */
     suspend fun replan(
         ctx: Context, from: LocalDateTime, cause: String, rules: Rules?, dropTodayFrom: LocalDate?,
-        saveUndo: Boolean = true, onlyIfChanged: Boolean = false,
+        onlyIfChanged: Boolean = false,
     ): Replan? {
         val store = Store(ctx)
         val snap = store.read()
@@ -70,17 +72,60 @@ object PlanOps {
         val before = previous.filter { it.start >= beforeFrom }
         val after = sessions.filter { !it.done && it.start >= beforeFrom }
         if (onlyIfChanged && before.map { it.start to it.activity } == after.map { it.start to it.activity }) return null
-        if (saveUndo) store.writeBeforeReplan(old)
-        val next = commit(ctx, result.copy(sessions = sessions), r)
+        val proposed = result.copy(sessions = sessions)
+        store.writePending(PendingReplan(from.toString(), dropTodayFrom?.toString(), base = old, proposed = proposed))
         val rp = Replan(
             at = LocalDateTime.now().format(AT),
             cause = cause,
             before = before,
-            after = next.sessions.filter { !it.done },
-            reasons = next.reasons,
+            after = proposed.sessions.filter { !it.done },
+            reasons = proposed.reasons,
         )
         store.writeReplan(rp)
         return rp
+    }
+
+    /** 고르는 중인 다시 짠 계획이 지난주 것이면 버림. */
+    suspend fun dropStalePending(ctx: Context) {
+        val store = Store(ctx)
+        val p = store.read().pending ?: return
+        if (p.proposed.weekStart != thisWeek()) store.writePending(null)
+    }
+
+    enum class Accept { APPLIED, REPLANNED_AGAIN, NOTHING }
+
+    /**
+     * [이걸로 바꾸기]. 다시 짠 뒤 계획이 그대로면 바로 바꿈.
+     * 그사이 계획이 바뀌었으면(운동 완료 표시 등) 지금 계획으로 같은 조건에서 다시 짜서 다시 물음.
+     */
+    suspend fun accept(ctx: Context): Accept {
+        val store = Store(ctx)
+        val snap = store.read()
+        val p = snap.pending ?: return Accept.NOTHING
+        val rp = snap.replan
+        val r = snap.rules ?: DefaultRules.rules
+        if (p.proposed.weekStart != thisWeek()) {
+            store.writePending(null)
+            return Accept.NOTHING
+        }
+        val current = snap.plan
+        if (current != null && PlanJson.toJson(current) != PlanJson.toJson(p.base)) {
+            val from = maxOf(LocalDateTime.parse(p.from), LocalDateTime.now())
+            replan(ctx, from, rp?.cause ?: "다시 짜기", r, p.dropTodayFrom?.let(LocalDate::parse))
+            return Accept.REPLANNED_AGAIN
+        }
+        commit(ctx, p.proposed, r)
+        store.writePending(null)
+        rp?.let { store.writeReplan(it.copy(decision = "바꿈")) }
+        return Accept.APPLIED
+    }
+
+    /** [지금 계획 유지]. 다시 짠 계획은 버림. */
+    suspend fun keep(ctx: Context) {
+        val store = Store(ctx)
+        val rp = store.read().replan
+        store.writePending(null)
+        rp?.let { if (it.decision == null) store.writeReplan(it.copy(decision = "유지")) }
     }
 
     /** 그 칸을 '함'으로. actual 이 있으면 다른 종목으로 바꿔서 한 것. */

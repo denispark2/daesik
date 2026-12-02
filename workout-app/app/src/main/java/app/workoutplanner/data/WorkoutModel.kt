@@ -23,7 +23,8 @@ import java.time.LocalDateTime
  * 화면과 규칙 엔진·저장소를 잇는 상태.
  * - 처음: 저장된 규칙(없으면 예시 규칙)으로 이번 주 남은 시간 계획을 짬
  * - 주가 바뀌면 지난주 기록을 넣어 새로 짬 (하체 간격 등 이어서 지킴)
- * - 규칙 저장 / 오늘 못 함 → 남은 시간만 다시 짜고 전→후를 replan 에 남김
+ * - 규칙 저장 / 오늘 못 함 / 알림 [다시 짜기] / 날씨 → 남은 시간만 다시 짜서 보여주고,
+ *   [이걸로 바꾸기]를 눌러야 계획이 바뀜 ([지금 계획 유지]면 그대로)
  * - 날씨: 앱 열 때·매일 아침 기상청·에어코리아 예보를 받아 기준이 바뀌면 남은 시간 다시 짬 (WeatherSync)
  */
 class WorkoutModel(private val context: Context) {
@@ -41,8 +42,11 @@ class WorkoutModel(private val context: Context) {
     /** 규칙이 없으면 첫 실행 질문 화면부터 (null = 아직 읽는 중) */
     var needsOnboarding: Boolean? by mutableStateOf(null)
         private set
-    /** 다시 짠 뒤 되돌릴 수 있음 */
-    var canUndo: Boolean by mutableStateOf(false)
+    /** 다시 짠 계획을 바꿀지 유지할지 고르는 중 */
+    var pending: Boolean by mutableStateOf(false)
+        private set
+    /** [이걸로 바꾸기] 뒤 안내 문장 (그사이 계획이 바뀌어 다시 짰을 때 등) */
+    var replanNote: String? by mutableStateOf(null)
         private set
     /** 알림에서 열었을 때 보여줄 탭 */
     var requestedTab: Int? by mutableStateOf(null)
@@ -60,9 +64,10 @@ class WorkoutModel(private val context: Context) {
     }
 
     private suspend fun load() = lock.withLock {
+        PlanOps.dropStalePending(context)
         val snap = store.read()
         replan = snap.replan
-        canUndo = snap.beforeReplan != null
+        pending = snap.pending != null
         location = snap.location
         weatherAt = snap.weather?.fetchedAt
         if (weatherNote == null) weatherNote = snap.weather?.note
@@ -114,13 +119,11 @@ class WorkoutModel(private val context: Context) {
 
     /**
      * 알림 [다시 짜기]: 그 칸은 안 한 걸로 두고(다른 종목 기록이 있으면 그걸로 한 걸로) 지금 이후를 다시 짬.
-     * 다시 짜기 전 계획은 되돌리기용으로 남김.
+     * 다시 짠 계획은 [이걸로 바꾸기] 전까지 안 씀.
      */
     fun replanAfterCheck(key: String, actual: Activity?) = scope.launch {
         lock.withLock {
             val p = plan ?: return@withLock
-            store.writeBeforeReplan(p)
-            canUndo = true
             store.addChecked(key)
             if (actual != null) {
                 plan = commit(p.copy(sessions = p.sessions.map {
@@ -134,7 +137,7 @@ class WorkoutModel(private val context: Context) {
             actual != null -> "${Reasons.what(s)} 대신 ${actual.label} 함"
             else -> "${Reasons.at(s)} ${Reasons.what(s)} 안 함"
         }
-        replanFrom(LocalDateTime.now(), cause, rules, dropTodayFrom = null, saveUndo = false)
+        replanFrom(LocalDateTime.now(), cause, rules, dropTodayFrom = null)
         requestedTab = 3
     }
 
@@ -143,14 +146,22 @@ class WorkoutModel(private val context: Context) {
         needsOnboarding = true
     }
 
-    /** 다시 짠 계획이 마음에 안 들면 전 계획으로. */
-    fun undoReplan() = scope.launch {
-        lock.withLock {
-            val before = store.read().beforeReplan ?: return@withLock
-            plan = commit(before)
-            store.writeBeforeReplan(null)
-            canUndo = false
+    /** [이걸로 바꾸기] → 다시 짠 계획으로 바꿈. 그사이 계획이 바뀌었으면 다시 짜서 다시 물음. */
+    fun acceptReplan() = scope.launch {
+        val result = lock.withLock { PlanOps.accept(context) }
+        replanNote = when (result) {
+            PlanOps.Accept.APPLIED -> null
+            PlanOps.Accept.REPLANNED_AGAIN -> "그사이 계획이 바뀌어 지금 계획으로 다시 짰어요. 확인하고 다시 골라 주세요"
+            PlanOps.Accept.NOTHING -> "고를 계획이 없어요 (지난주 계획이었거나 이미 골랐어요)"
         }
+        load()
+    }
+
+    /** [지금 계획 유지] → 다시 짠 계획은 버림. */
+    fun keepPlan() = scope.launch {
+        lock.withLock { PlanOps.keep(context) }
+        replanNote = null
+        load()
     }
 
     /** 종목별 (이번 주 한 횟수, 주 최소 횟수). */
@@ -192,14 +203,15 @@ class WorkoutModel(private val context: Context) {
         replanFrom(LocalDateTime.now(), "규칙 바뀜", r, dropTodayFrom = null)
     }
 
+    /** 다시 짜서 '고르는 중'으로 저장 (지금 계획은 그대로). */
     private suspend fun replanFrom(
-        from: LocalDateTime, cause: String, r: Rules, dropTodayFrom: LocalDate?, saveUndo: Boolean = true,
+        from: LocalDateTime, cause: String, r: Rules, dropTodayFrom: LocalDate?,
     ) = lock.withLock {
         if (plan == null) return@withLock
-        val rp = PlanOps.replan(context, from, cause, r, dropTodayFrom, saveUndo) ?: return@withLock
-        if (saveUndo) canUndo = true
-        plan = store.read().plan
+        val rp = PlanOps.replan(context, from, cause, r, dropTodayFrom) ?: return@withLock
         replan = rp
+        pending = true
+        replanNote = null
     }
 
     /** 계획 저장 + 알림 다시 걸기. */

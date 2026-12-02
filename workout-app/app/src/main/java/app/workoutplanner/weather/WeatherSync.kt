@@ -155,7 +155,7 @@ object WeatherSync {
         }
         val rp = PlanOps.replan(ctx, now, "날씨 예보 바뀜", rules, dropTodayFrom = null, onlyIfChanged = true)
             ?: return@withContext Outcome("$note · 예보가 바뀌었지만 계획은 그대로")
-        Outcome("$note · 예보가 바뀌어 남은 계획을 다시 짰어요 (${rp.at})", replanned = true)
+        Outcome("$note · 예보가 바뀌어 남은 계획을 다시 짰어요 (${rp.at}). '변경' 탭에서 바꿀지 골라 주세요", replanned = true)
     }
 
     private val HM = DateTimeFormatter.ofPattern("M/d HH:mm")
@@ -181,7 +181,7 @@ class WeatherReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val out = WeatherSync.refresh(context, force = true)
-                if (out.replanned) Reminders.show(context, "날씨 때문에 계획을 바꿨어요", out.message, 7001)
+                if (out.replanned) Reminders.show(context, "날씨 때문에 다시 짠 계획이 있어요", out.message, 7001, Reminders.ACTION_SHOW_REPLAN)
             } finally {
                 p.finish()
             }

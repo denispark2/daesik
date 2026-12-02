@@ -40,6 +40,8 @@ object Reminders {
     const val EXTRA_KEY = "key"
     const val EXTRA_ACTUAL = "actual"
     const val ACTION_REPLAN = "app.workoutplanner.REPLAN"
+    /** 알림을 누르면 '변경' 탭 (다시 짠 계획 고르기) */
+    const val ACTION_SHOW_REPLAN = "app.workoutplanner.SHOW_REPLAN"
     private const val ACTION_DONE = "app.workoutplanner.DONE"
     private const val ACTION_SKIP = "app.workoutplanner.SKIP"
     private const val EXTRA_TITLE = "title"
@@ -107,10 +109,10 @@ object Reminders {
     private fun canNotify(ctx: Context) = Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    private fun builder(ctx: Context, title: String, text: String): NotificationCompat.Builder {
+    private fun builder(ctx: Context, title: String, text: String, action: String? = null): NotificationCompat.Builder {
         ensureChannel(ctx)
         val open = PendingIntent.getActivity(
-            ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ctx, if (action == null) 0 else 3, Intent(ctx, MainActivity::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
@@ -122,9 +124,9 @@ object Reminders {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
     }
 
-    fun show(ctx: Context, title: String, text: String, id: Int) {
+    fun show(ctx: Context, title: String, text: String, id: Int, action: String? = null) {
         if (!canNotify(ctx)) return
-        NotificationManagerCompat.from(ctx).notify(id, builder(ctx, title, text).build())
+        NotificationManagerCompat.from(ctx).notify(id, builder(ctx, title, text, action).build())
     }
 
     /** "18:00 헬스 기록이 없어요. 계획을 다시 짤까요?" [다시 짜기] [했어요 (워치 안 참)] [이번 건 넘기기] */
