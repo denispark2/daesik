@@ -104,8 +104,11 @@ class WorkoutModel(private val context: Context) {
         val old = plan ?: return@withLock
         val week = thisWeek()
         val previous = old.sessions.filter { !it.done }
-        val next = commit(compute(r, week, doneOf(old), replanFrom = from, previous = previous))
         val beforeFrom = dropTodayFrom?.atStartOfDay() ?: from
+        val result = compute(r, week, doneOf(old), replanFrom = from, previous = previous)
+        // 지난 칸 중 못 한 것은 그대로 남김 (이번 주 화면에서 '못 함'으로 보이게). 오늘 못 함이면 오늘 칸은 뺌
+        val missed = previous.filter { it.start < beforeFrom }
+        val next = commit(result.copy(sessions = (missed + result.sessions).sortedBy { it.start }))
         val rp = Replan(
             at = LocalDateTime.now().format(AT),
             cause = cause,
