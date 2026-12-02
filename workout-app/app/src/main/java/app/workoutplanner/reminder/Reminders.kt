@@ -220,6 +220,7 @@ class BootReceiver : BroadcastReceiver() {
                 val snap = store.read()
                 val plan = snap.plan ?: return@launch
                 store.writeAlarms(Reminders.schedule(context, plan.sessions, snap.rules ?: DefaultRules.rules, emptySet()))
+                app.workoutplanner.weather.WeatherAlarm.schedule(context)
             } finally {
                 pending.finish()
             }

@@ -60,6 +60,9 @@ import app.workoutplanner.planner.Reasons
 import app.workoutplanner.planner.Rules
 import app.workoutplanner.reminder.Reminders
 import app.workoutplanner.health.HealthRecords
+import app.workoutplanner.weather.WeatherSync
+import android.Manifest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.runtime.LaunchedEffect
 import androidx.health.connect.client.PermissionController
@@ -74,9 +77,19 @@ private val TABS = listOf("오늘", "이번 주", "기록", "변경", "규칙")
 @Composable
 fun WorkoutApp(model: WorkoutModel) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    // 질문 끝나면 날씨용 위치 권한 (대략 위치) → 허용하면 위치 한 번 받고 날씨 받아 다시 짬
+    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) model.locateAndRefreshWeather()
+    }
     when (model.needsOnboarding) {
         null -> { Box(Modifier.fillMaxSize().background(C.bg)); return }
-        true -> { Onboarding { model.finishOnboarding(it); tab = 0 }; return }
+        true -> {
+            Onboarding {
+                model.finishOnboarding(it); tab = 0
+                if (model.location == null) askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            }
+            return
+        }
         false -> Unit
     }
     model.requestedTab?.let { tab = it; model.requestedTab = null }
@@ -347,6 +360,19 @@ private fun RulesScreen(model: WorkoutModel, toReplan: () -> Unit) {
         draft.facilities.forEach { f ->
             Line(f.name, "${f.open.start}~${f.open.end}" + f.closures.joinToString("") { " · ${it.label}" })
         }
+    }
+    Section("날씨 (기상청 단기예보 + 에어코리아 미세먼지)")
+    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) model.locateAndRefreshWeather() else msg = "위치 권한이 없어 날씨를 못 받아요"
+    }
+    Card {
+        Line("인증키", if (WeatherSync.hasKey()) "있음" else "없음 (local.properties)", if (WeatherSync.hasKey()) C.ok else C.miss)
+        Line("위치", model.location?.let { it.adminArea ?: "받음 (시·도 모름)" } ?: "없음", if (model.location != null) C.ok else C.warn)
+        Line("받은 시각", model.weatherAt?.replace('T', ' ') ?: "아직 없음", if (model.weatherAt != null) C.ok else C.warn)
+        model.weatherNote?.let { Why(it) }
+        Why("앱을 열 때(30분에 한 번)와 매일 아침 5시 반쯤 받아요. 비·눈·미세먼지·추위·폭염 판정이 바뀌면 남은 계획을 다시 짜요. 단기예보는 약 3일 뒤까지라 그 뒤는 날씨 없이 짜고, 매일 새로 받을 때 반영돼요.")
+        Pill("위치 다시 받기", { askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }, ghost = true)
+        Pill("날씨 지금 받기", { model.refreshWeather() }, ghost = true)
     }
     msg?.let { Why(it) }
     Pill("저장하고 다시 짜기", {

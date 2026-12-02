@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- 삼성헬스 → Health Connect 운동 기록 읽기 (계획 끝 + N분 뒤 자동 확인) -->
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <!-- 날씨: 기상청·에어코리아 예보 받기, 폰 위치 한 번 (대략 위치) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
@@ -42,6 +45,7 @@
         <receiver android:name=".reminder.ReminderReceiver" android:exported="false" />
         <receiver android:name=".reminder.CheckReceiver" android:exported="false" />
         <receiver android:name=".reminder.ActionReceiver" android:exported="false" />
+        <receiver android:name=".weather.WeatherReceiver" android:exported="false" />
         <receiver android:name=".reminder.BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

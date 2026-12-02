@@ -8,36 +8,28 @@ import app.workoutplanner.planner.Activity
 import app.workoutplanner.planner.Category
 import app.workoutplanner.planner.Reasons
 import app.workoutplanner.planner.DoneRecord
-import app.workoutplanner.planner.PlanRequest
 import app.workoutplanner.planner.PlannedSession
 import app.workoutplanner.planner.Rules
 import app.workoutplanner.planner.WeekPlan
-import app.workoutplanner.planner.planWeek
-import app.workoutplanner.reminder.Reminders
-import kotlinx.coroutines.Dispatchers
+import app.workoutplanner.weather.WeatherSync
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.time.temporal.TemporalAdjusters
 
 /**
  * 화면과 규칙 엔진·저장소를 잇는 상태.
  * - 처음: 저장된 규칙(없으면 예시 규칙)으로 이번 주 남은 시간 계획을 짬
  * - 주가 바뀌면 지난주 기록을 넣어 새로 짬 (하체 간격 등 이어서 지킴)
  * - 규칙 저장 / 오늘 못 함 → 남은 시간만 다시 짜고 전→후를 replan 에 남김
- * 날씨·워치 기록은 아직 없음 (3단계). 완료는 '끝!' 버튼으로 표시.
+ * - 날씨: 앱 열 때·매일 아침 기상청·에어코리아 예보를 받아 기준이 바뀌면 남은 시간 다시 짬 (WeatherSync)
  */
 class WorkoutModel(private val context: Context) {
     private val store = Store(context)
     private val scope = MainScope()
     private val lock = Mutex()
-    private var alarms: Set<Int> = emptySet()
 
     var rules: Rules by mutableStateOf(DefaultRules.rules)
         private set
@@ -54,6 +46,14 @@ class WorkoutModel(private val context: Context) {
         private set
     /** 알림에서 열었을 때 보여줄 탭 */
     var requestedTab: Int? by mutableStateOf(null)
+    /** 날씨 받을 위치 (없으면 위치 권한·받기 필요) */
+    var location: SavedLocation? by mutableStateOf(null)
+        private set
+    /** 마지막으로 날씨 받은 시각, 상태 문장 */
+    var weatherAt: String? by mutableStateOf(null)
+        private set
+    var weatherNote: String? by mutableStateOf(null)
+        private set
 
     init {
         scope.launch { load() }
@@ -61,9 +61,11 @@ class WorkoutModel(private val context: Context) {
 
     private suspend fun load() = lock.withLock {
         val snap = store.read()
-        alarms = snap.alarms
         replan = snap.replan
         canUndo = snap.beforeReplan != null
+        location = snap.location
+        weatherAt = snap.weather?.fetchedAt
+        if (weatherNote == null) weatherNote = snap.weather?.note
         if (snap.rules == null) {
             needsOnboarding = true
             return@withLock
@@ -78,7 +80,28 @@ class WorkoutModel(private val context: Context) {
     }
 
     /** 앱으로 돌아올 때: 알림 버튼·자동 확인이 저장소를 바꿨을 수 있음. */
-    fun reload() = scope.launch { load() }
+    fun reload() = scope.launch {
+        load()
+        refresh(force = false)
+    }
+
+    /** 날씨 받기 (force = 30분 안에 받았어도 다시). 기준이 바뀌어 다시 짰으면 계획·변경 화면도 새로. */
+    fun refreshWeather(force: Boolean = true) = scope.launch { refresh(force) }
+
+    /** 위치 권한 받은 뒤: 폰 위치 한 번 새로 받고 날씨 받기. */
+    fun locateAndRefreshWeather() = scope.launch {
+        val loc = WeatherSync.locate(context)
+        if (loc == null) weatherNote = "위치를 못 받았어요. 위치(GPS)를 켜고 다시 눌러 주세요"
+        location = loc ?: location
+        refresh(force = true)
+    }
+
+    private suspend fun refresh(force: Boolean) {
+        if (needsOnboarding != false) return
+        val out = lock.withLock { WeatherSync.refresh(context, force) }
+        weatherNote = out.message
+        load()
+    }
 
     /** 첫 실행 질문 끝 → 규칙 저장 + 첫 주 계획. */
     fun finishOnboarding(r: Rules) = scope.launch {
@@ -100,9 +123,9 @@ class WorkoutModel(private val context: Context) {
             canUndo = true
             store.addChecked(key)
             if (actual != null) {
-                plan = p.copy(sessions = p.sessions.map {
+                plan = commit(p.copy(sessions = p.sessions.map {
                     if (PlanOps.key(it) == key) it.copy(done = true, activity = actual, leg = false) else it
-                })
+                }))
             }
         }
         val s = plan?.sessions?.firstOrNull { PlanOps.key(it) == key }
@@ -172,52 +195,21 @@ class WorkoutModel(private val context: Context) {
     private suspend fun replanFrom(
         from: LocalDateTime, cause: String, r: Rules, dropTodayFrom: LocalDate?, saveUndo: Boolean = true,
     ) = lock.withLock {
-        val old = plan ?: return@withLock
-        if (saveUndo) {
-            store.writeBeforeReplan(old)
-            canUndo = true
-        }
-        val week = thisWeek()
-        val previous = old.sessions.filter { !it.done }
-        val beforeFrom = dropTodayFrom?.atStartOfDay() ?: from
-        val result = compute(r, week, doneOf(old), replanFrom = from, previous = previous)
-        // 지난 칸 중 못 한 것은 그대로 남김 (이번 주 화면에서 '못 함'으로 보이게). 오늘 못 함이면 오늘 칸은 뺌
-        val missed = previous.filter { it.start < beforeFrom }
-        val next = commit(result.copy(sessions = (missed + result.sessions).sortedBy { it.start }))
-        val rp = Replan(
-            at = LocalDateTime.now().format(AT),
-            cause = cause,
-            before = previous.filter { it.start >= beforeFrom },
-            after = next.sessions.filter { !it.done },
-            reasons = next.reasons,
-        )
-        plan = next
+        if (plan == null) return@withLock
+        val rp = PlanOps.replan(context, from, cause, r, dropTodayFrom, saveUndo) ?: return@withLock
+        if (saveUndo) canUndo = true
+        plan = store.read().plan
         replan = rp
-        store.writeReplan(rp)
     }
 
     /** 계획 저장 + 알림 다시 걸기. */
-    private suspend fun commit(p: WeekPlan): WeekPlan {
-        store.writePlan(p)
-        alarms = Reminders.schedule(context, p.sessions, rules, alarms)
-        store.writeAlarms(alarms)
-        return p
-    }
+    private suspend fun commit(p: WeekPlan): WeekPlan = PlanOps.commit(context, p, rules)
 
     private suspend fun compute(
         r: Rules, week: LocalDate, done: List<DoneRecord>, replanFrom: LocalDateTime?, previous: List<PlannedSession>?,
-    ): WeekPlan = withContext(Dispatchers.Default) {
-        planWeek(PlanRequest(r, week, weather = emptyList(), done = done, replanFrom = replanFrom, previous = previous))
-    }
+    ): WeekPlan = PlanOps.compute(r, week, done, replanFrom, previous, store.read())
 
-    /** 계획 속 '완료' 칸 → 엔진에 넣을 기록 (기록 시간 = 칸 길이 - 보정). */
-    private fun doneOf(p: WeekPlan?): List<DoneRecord> = p?.sessions.orEmpty().filter { it.done }.map {
-        DoneRecord(it.activity, it.start, (it.minutes - rules.recordPaddingMinutes).coerceAtLeast(0), it.leg)
-    }
+    private fun doneOf(p: WeekPlan?): List<DoneRecord> = PlanOps.doneOf(p, rules)
 
-    private fun thisWeek(): LocalDate = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-
-    private companion object {
-        val AT: DateTimeFormatter = DateTimeFormatter.ofPattern("M/d HH:mm")
-    }
+    private fun thisWeek(): LocalDate = PlanOps.thisWeek()
 }

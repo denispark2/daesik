@@ -12,6 +12,7 @@ import app.workoutplanner.data.WorkoutModel
 import app.workoutplanner.planner.Activity
 import app.workoutplanner.reminder.Reminders
 import app.workoutplanner.ui.WorkoutApp
+import app.workoutplanner.weather.WeatherAlarm
 
 class MainActivity : ComponentActivity() {
     private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -21,6 +22,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Reminders.ensureChannel(this)
+        WeatherAlarm.schedule(this)
         if (Build.VERSION.SDK_INT >= 33) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
         model = WorkoutModel(applicationContext)
         setContent { WorkoutApp(model) }
