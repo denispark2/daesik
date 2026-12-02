@@ -47,5 +47,11 @@ class PersonalRulesTest {
         // 휴장 주: 수영 없음, 이유 있음
         assertTrue(week.none { it.activity.category == Category.SWIM }, md)
         assertTrue(p.unmet.any { it.rule.startsWith("수영") }, md)
+
+        // 날씨 기준을 [절대 안 함/가능하면 피함]으로 바꾼 뒤에도 전과 같은 계획 (비·눈 = 절대, 영하 = 피함)
+        val expected = File(dir, "expected_ref_week.md")
+        if (expected.exists()) {
+            assertEquals(expected.readLines().take(9).map { it.trim() }, md.lines().take(9).map { it.trim() })
+        }
     }
 }

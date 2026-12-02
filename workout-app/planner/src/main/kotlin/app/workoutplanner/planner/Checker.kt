@@ -72,18 +72,18 @@ internal class Checker(
     }
 
     private fun weather(): RuleCheck {
-        val outdoor = planned.filter { logic.isOutdoor(it.activity) }
         val bad = mutableListOf<String>()
-        if (r.weather.precipitationForbidden) {
-            outdoor.filter { logic.hasPrecip(it.start, it.end) }.forEach { bad += "${Reasons.at(it)} 비·눈" }
+        val hits = planned.filter { !it.fixed }.associateWith { logic.hits(it.activity, it.start, it.end) }
+        hits.forEach { (s, h) -> h.forbidden?.let { bad += "${Reasons.at(s)} $it" } }
+        // 피할 시간은 최소 횟수를 못 채울 때만
+        for (m in r.minimums) {
+            val avoided = hits.filter { (s, h) -> s.activity.category == m.category && h.avoidCount > 0 }.keys
+            val others = week.count { it.activity.category == m.category } - avoided.size
+            if (avoided.isNotEmpty() && others >= m.perWeek) {
+                avoided.forEach { bad += "${Reasons.at(it)} ${hits.getValue(it).avoid.joinToString("·") { a -> a.first }} (최소 횟수 이미 채움)" }
+            }
         }
-        if (r.weather.freezingOnlyForMinimum) {
-            val runMin = r.minimums.filter { it.category == Category.RUN }.maxOfOrNull { it.perWeek } ?: 0
-            val freezing = outdoor.filter { logic.isFreezing(it.start, it.end) }
-            val warm = week.count { it.activity.category == Category.RUN } - freezing.size
-            if (freezing.isNotEmpty() && warm >= runMin) freezing.forEach { bad += "${Reasons.at(it)} 영하 (최소 횟수 이미 채움)" }
-        }
-        return check("야외: 비·눈 금지, 영하는 최소 횟수용만", bad, "지킴")
+        return check("날씨·붐비는 시간: 절대 안 함 지킴, 피할 시간은 최소 횟수용만", bad, "지킴")
     }
 
     private fun fixed(): RuleCheck {
@@ -112,7 +112,8 @@ internal class Checker(
         for (d in days) {
             val list = week.filter { it.date == d }.sortedBy { it.start }
             list.zipWithNext().forEach { (a, b) ->
-                if (b.start.isBefore(a.end.plusMinutes(r.day.minGapMinutes.toLong()))) bad += "${Reasons.at(a)}→${Reasons.at(b)}"
+                val gap = r.day.minGapMinutes.toLong() + logic.travelBetween(a.activity, b.activity)
+                if (b.start.isBefore(a.end.plusMinutes(gap))) bad += "${Reasons.at(a)}→${Reasons.at(b)}"
             }
         }
         val h = r.day.minGapMinutes / 60.0

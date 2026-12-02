@@ -100,8 +100,10 @@ internal class Planner(private val req: PlanRequest) {
             }
         }
 
-        var result = search(items, base, allowFreezing = false)
-        if (result == null) result = search(items, base, allowFreezing = true)
+        // 피할 시간(날씨·붐빔)은 다른 시간이 없을 때만, 적게 쓰는 안부터
+        fun trySearch(list: List<Item>) =
+            (0..list.size).asSequence().mapNotNull { search(list, base, avoidBudget = it) }.firstOrNull()
+        var result = trySearch(items)
         val dropOrder = listOf(Item(Activity.RUN), Item(Activity.GYM, true), Item(Activity.GYM))
         while (result == null && items.isNotEmpty()) {
             val kind = dropOrder.first { it in items }
@@ -110,21 +112,22 @@ internal class Planner(private val req: PlanRequest) {
             dropped += kind
             // 하체를 못 넣어도 헬스 횟수는 일반 헬스로 채움
             if (kind.leg && items.count { it.activity == Activity.GYM } < gymTarget) items = items + Item(Activity.GYM)
-            result = search(items, base, allowFreezing = true)
+            result = trySearch(items)
         }
         val out = result ?: base
-        out.filter { it.activity == Activity.RUN && !it.done && logic.isFreezing(it.start, it.end) }.forEach {
-            reasons += Reasons.freezingRun(it, logic.minTemp(it.start, it.end))
+        out.filter { !it.done && !it.fixed }.forEach { s ->
+            val h = logic.hits(s.activity, s.start, s.end)
+            if (h.avoidCount > 0) reasons += Reasons.avoided(s, h.avoid.map { it.first }, logic.minTemp(s.start, s.end))
         }
         return out
     }
 
-    /** 다른 운동과 상관없이 날씨만으로도 안 되는 칸인지 */
-    private fun weatherBlocked(slot: Slot) =
-        logic.isOutdoor(slot.session.activity) && r.weather.precipitationForbidden &&
-            logic.hasPrecip(slot.session.start, slot.session.end)
+    /** 다른 운동과 상관없이 날씨 등 '절대 안 함' 조건만으로도 안 되는 칸인지 */
+    private fun weatherBlocked(slot: Slot) = forbidden(slot) != null
 
-    private fun search(items: List<Item>, base: List<PlannedSession>, allowFreezing: Boolean): List<PlannedSession>? {
+    private fun forbidden(slot: Slot) = logic.hits(slot.session.activity, slot.session.start, slot.session.end).forbidden
+
+    private fun search(items: List<Item>, base: List<PlannedSession>, avoidBudget: Int): List<PlannedSession>? {
         nodes = 0
         val cache = items.distinct().associateWith { candidates(it.activity, it.leg) }
         fun dfs(i: Int, placed: List<PlannedSession>): List<PlannedSession>? {
@@ -136,7 +139,7 @@ internal class Planner(private val req: PlanRequest) {
             else (0 until i).lastOrNull { items[it] == item }?.let { placed[base.size + it] }
             val opts = cache.getValue(item)
                 .filter { prevSame == null || it.session.start > prevSame.start }
-                .filter { violation(it.session, placed, allowFreezing) == null }
+                .filter { violation(it.session, placed, avoidBudget) == null }
                 .sortedWith(preference(item, placed))
             for (o in opts) dfs(i + 1, placed + o.session)?.let { return it }
             return null
@@ -148,11 +151,11 @@ internal class Planner(private val req: PlanRequest) {
         val all = done + placed
         fun load(s: Slot) = all.count { it.date == s.session.date }
         val byDefault = compareBy<Slot>({ load(it) }, { it.session.date }, { it.windowIndex }, { it.session.start })
-        return when {
+        // 피할 조건이 적은 칸 → 덜 나쁜 칸 (예: 영하뿐이면 가장 덜 추운 때) 먼저
+        fun hits(s: Slot) = logic.hits(s.session.activity, s.session.start, s.session.end)
+        val avoidFirst = compareBy<Slot>({ hits(it).avoidCount }, { hits(it).badness })
+        return avoidFirst then when {
             item.activity == Activity.RUN -> compareBy<Slot>(
-                { logic.isFreezing(it.session.start, it.session.end) },
-                // 영하뿐이면 가장 덜 추운 때
-                { if (logic.isFreezing(it.session.start, it.session.end)) -(logic.minTemp(it.session.start, it.session.end) ?: 0.0) else 0.0 },
                 { load(it) },
                 { it.session.date },
                 { -(logic.minTemp(it.session.start, it.session.end) ?: Double.NEGATIVE_INFINITY) },
@@ -196,9 +199,10 @@ internal class Planner(private val req: PlanRequest) {
         }
         val slots = candidates(act, false)
         if (slots.isEmpty()) return "운동 가능한 시간이 없음"
-        if (logic.isOutdoor(act) && r.weather.precipitationForbidden &&
-            slots.all { logic.hasPrecip(it.session.start, it.session.end) }
-        ) return "운동 가능한 시간이 모두 비·눈 예보 (비·눈 금지가 우선)"
+        if (slots.all { forbidden(it) != null }) {
+            val what = slots.mapNotNull { forbidden(it) }.distinct().joinToString("·")
+            return "운동 가능한 시간이 모두 $what 예보 (절대 안 함이 우선)"
+        }
         return "하루 최대 개수·운동 사이 간격·하체 규칙과 겹침"
     }
 
@@ -212,7 +216,7 @@ internal class Planner(private val req: PlanRequest) {
             while ((done + placed).count { it.date == date } < limit) {
                 val pick = r.fill.extraOrder.firstNotNullOfOrNull { act ->
                     cache.getValue(act)
-                        .filter { it.session.date == date && violation(it.session, placed, allowFreezing = false) == null }
+                        .filter { it.session.date == date && violation(it.session, placed, avoidBudget = 0) == null }
                         .sortedWith(preference(Item(act), placed))
                         .firstOrNull()
                 } ?: break
@@ -237,13 +241,16 @@ internal class Planner(private val req: PlanRequest) {
                     segs = RuleLogic.intersect(segs, date.atTime(fac.open.start) to date.atTime(fac.open.end))
                     fac.closedTimes.forEach { segs = RuleLogic.subtract(segs, date.atTime(it.start) to date.atTime(it.end)) }
                 }
-                segs.flatMap { (s, e) -> slotsIn(s, e, a, ar, fac, wi, leg) }
+                // 이동 시간만큼 늦게 시작 (예: 퇴근 18:00 + 회사 근처 헬스장 10분 → 18:10부터)
+                val travel = logic.travelFrom(w.origin, logic.place(a))
+                if (travel > 0) segs = RuleLogic.subtract(segs, date.atTime(w.start) to date.atTime(w.start).plusMinutes(travel.toLong()))
+                segs.flatMap { (s, e) -> slotsIn(s, e, a, ar, fac, wi, leg, exactFirst = travel > 0) }
             }
         }
     }
 
     private fun slotsIn(
-        s: LocalDateTime, e: LocalDateTime, a: Activity, ar: ActivityRule, fac: Facility?, wi: Int, leg: Boolean,
+        s: LocalDateTime, e: LocalDateTime, a: Activity, ar: ActivityRule, fac: Facility?, wi: Int, leg: Boolean, exactFirst: Boolean = false,
     ): List<Slot> {
         val len = ChronoUnit.MINUTES.between(s, e).toInt()
         val d = minOf(ar.preferredMinutes, r.session.maxMinutes, len)
@@ -251,7 +258,9 @@ internal class Planner(private val req: PlanRequest) {
         val step = if (fac?.startOnTheHour == true) 60 else r.slotStepMinutes
         val dayStart = s.toLocalDate().atStartOfDay()
         val fromMidnight = ChronoUnit.MINUTES.between(dayStart, s)
-        var t = dayStart.plusMinutes(((fromMidnight + step - 1) / step) * step)
+        // 이동 시간이 있으면 도착 시각 그대로 시작, 아니면 step 단위로 맞춤
+        var t = if (exactFirst && fac?.startOnTheHour != true) s
+        else dayStart.plusMinutes(((fromMidnight + step - 1) / step) * step)
         val out = mutableListOf<Slot>()
         while (!t.plusMinutes(d.toLong()).isAfter(e)) {
             out += Slot(PlannedSession(a, t, d, leg = leg), wi)
@@ -263,13 +272,14 @@ internal class Planner(private val req: PlanRequest) {
     // ---------- 제약 확인 ----------
 
     /** 이 운동을 넣으면 깨지는 규칙 (없으면 null). */
-    internal fun violation(s: PlannedSession, placed: List<PlannedSession>, allowFreezing: Boolean): String? {
+    internal fun violation(s: PlannedSession, placed: List<PlannedSession>, avoidBudget: Int): String? {
         val all = done + placed
         val sameDay = all.filter { it.date == s.date }
         run {
             if (sameDay.size >= r.day.maxSessions) return "하루 최대"
-            val gap = r.day.minGapMinutes.toLong()
             for (o in sameDay) {
+                // 장소가 다르면 간격에 이동 시간 더함
+                val gap = r.day.minGapMinutes.toLong() + logic.travelBetween(o.activity, s.activity)
                 val okGap = if (o.start <= s.start) !s.start.isBefore(o.end.plusMinutes(gap))
                 else !o.start.isBefore(s.end.plusMinutes(gap))
                 if (!okGap) return "간격"
@@ -291,9 +301,11 @@ internal class Planner(private val req: PlanRequest) {
         if (s.activity == Activity.RUN && r.legs.noRunOnLegDayAndNextDay &&
             all.any { it.leg && (it.date == s.date || it.date == s.date.minusDays(1)) }
         ) return "하체-러닝"
-        if (logic.isOutdoor(s.activity)) {
-            if (r.weather.precipitationForbidden && logic.hasPrecip(s.start, s.end)) return "비·눈"
-            if (!allowFreezing && logic.isFreezing(s.start, s.end)) return "영하"
+        val h = logic.hits(s.activity, s.start, s.end)
+        h.forbidden?.let { return it }
+        if (h.avoidCount > 0) {
+            val used = placed.count { !it.done && !it.fixed && logic.hits(it.activity, it.start, it.end).avoidCount > 0 }
+            if (used >= avoidBudget) return h.avoid.first().first
         }
         return null
     }
@@ -306,7 +318,7 @@ internal class Planner(private val req: PlanRequest) {
         val rainDays = outdoor.flatMap { a ->
             candidates(a, false).filter { logic.hasPrecip(it.session.start, it.session.end) }.map { it.session.date }
         }.distinct().sorted()
-        if (rainDays.isNotEmpty()) reasons += Reasons.rainDays(rainDays, outdoor)
+        if (rainDays.isNotEmpty() && r.weather.precipitation != Severity.IGNORE) reasons += Reasons.rainDays(rainDays, outdoor)
         placed.filter { !it.done && it.activity in outdoor && logic.weatherMissing(it.start, it.end) }
             .forEach { reasons += Reasons.weatherMissing(it) }
     }

@@ -212,6 +212,128 @@ class PlannerTest {
         assertEquals(CheckStatus.NOT_POSSIBLE, p.status("수영 주"))
     }
 
+    // ---------- 이동 시간 (3-12 ③) ----------
+
+    private val travelRules = rules.copy(
+        availability = listOf(
+            DayWindows(listOf(MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY), listOf(TimeWindow(t(18), t(22), origin = Area.WORK))),
+            DayWindows(listOf(SATURDAY, SUNDAY), listOf(TimeWindow(t(9), t(19), origin = Area.HOME))),
+        ),
+        activities = listOf(
+            ActivityRule(Activity.GYM, 80, place = "gym"),
+            ActivityRule(Activity.RUN, 60, outdoor = true, place = "park"),
+        ),
+        minimums = listOf(Minimum(Category.GYM, 4), Minimum(Category.RUN, 2)),
+        fixed = emptyList(),
+        facilities = emptyList(),
+        places = listOf(
+            Place("gym", "회사 앞 헬스장", Area.WORK, travelMinutes = 10),
+            Place("park", "집 앞 공원", Area.HOME, travelMinutes = 10),
+        ),
+        commuteMinutes = 50,
+    )
+
+    @Test
+    fun `이동 시간 - 퇴근 18시 + 회사 근처 10분 = 18시10분, 집 근처는 퇴근길 50분 더해 19시`() {
+        val p = plan(r = travelRules)
+        println(p.toMarkdown(travelRules))
+        p.noViolations()
+        val weekdayGyms = p.sessions.filter { it.activity == Activity.GYM && RuleLogic.isWeekday(it.date) }
+        assertTrue(weekdayGyms.isNotEmpty())
+        assertTrue(weekdayGyms.all { it.start.toLocalTime() >= t(18, 10) })
+        assertTrue(weekdayGyms.any { it.start.toLocalTime() == t(18, 10) })
+        p.sessions.filter { it.activity == Activity.RUN && RuleLogic.isWeekday(it.date) }.forEach {
+            assertTrue(it.start.toLocalTime() >= t(19), "$it")
+        }
+    }
+
+    @Test
+    fun `장소가 다른 두 운동 사이엔 이동 시간만큼 간격 더함`() {
+        val r = travelRules.copy(fill = FillRules(extraUpToPerDay = 2))
+        val p = plan(r = r)
+        p.noViolations()
+        for (d in (0L..6L).map { week.plusDays(it) }) {
+            p.sessions.filter { it.date == d }.sortedBy { it.start }.zipWithNext().forEach { (a, b) ->
+                val travel = if (a.activity != b.activity) 10 else 0
+                assertTrue(!b.start.isBefore(a.end.plusMinutes(120L + travel)), "$a → $b")
+            }
+        }
+    }
+
+    // ---------- 날씨·붐비는 시간: 절대 안 함 / 가능하면 피함 / 상관없음 (3-12 ④⑦) ----------
+
+    @Test
+    fun `영하를 절대 안 함으로 바꾸면 영하뿐인 주엔 러닝 0회`() {
+        val r = rules.copy(weather = WeatherRules(cold = TempRule(0.0, Severity.FORBID)))
+        val p = plan(r = r, w = weather(temp = { -3.0 }))
+        p.noViolations()
+        assertEquals(0, p.count(Category.RUN))
+        assertTrue(p.unmet.any { it.rule.startsWith("러닝") && "영하" in it.reason })
+    }
+
+    @Test
+    fun `영하를 상관없음으로 하면 이유 없이 그냥 넣음`() {
+        val r = rules.copy(weather = WeatherRules(cold = TempRule(0.0, Severity.IGNORE)))
+        val p = plan(r = r, w = weather(temp = { -3.0 }))
+        p.noViolations()
+        assertTrue(p.count(Category.RUN) >= 2)
+        assertTrue(p.reasons.none { "영하" in it })
+    }
+
+    @Test
+    fun `폭염 피함 - 덜 더운 시간이 있으면 거기, 미세먼지 절대 안 함이면 0회`() {
+        val r = rules.copy(weather = WeatherRules(heat = TempRule(33.0, Severity.AVOID)))
+        val cool = setOf(week.plusDays(1), week.plusDays(3)) // 화·목 아침(06~08시)만 덜 더움
+        val p = plan(r = r, w = weather(temp = { if (it.toLocalDate() in cool && it.hour in 6..7) 25.0 else 35.0 }))
+        p.noViolations()
+        val runs = p.sessions.filter { it.activity == Activity.RUN }
+        assertEquals(2, runs.size)
+        assertTrue(runs.all { it.date == week.plusDays(1) || it.date == week.plusDays(3) }, "$runs")
+
+        val dusty = rules.copy(weather = WeatherRules(dust = Severity.FORBID))
+        val p2 = plan(r = dusty, w = weather().map { it.copy(dustBad = true) })
+        assertEquals(0, p2.count(Category.RUN))
+        assertTrue(p2.unmet.any { "미세먼지" in it.reason })
+    }
+
+    @Test
+    fun `붐비는 시간은 피하고, 그 시간뿐이면 넣고 이유 표시`() {
+        val busy = CrowdWindow(listOf(MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY), t(18), t(22))
+        val r = travelRules.copy(places = travelRules.places.map { if (it.id == "gym") it.copy(crowded = listOf(busy)) else it })
+        val p = plan(r = r)
+        p.noViolations()
+        // 주말에 헬스를 먼저 넣고, 모자란 만큼만 평일 붐비는 시간에
+        val weekdayGyms = p.sessions.filter { it.activity == Activity.GYM && RuleLogic.isWeekday(it.date) }
+        val weekendGyms = p.sessions.filter { it.activity == Activity.GYM && !RuleLogic.isWeekday(it.date) }
+        assertTrue(weekendGyms.size >= 2)
+        assertEquals(4 - weekendGyms.size, weekdayGyms.size)
+        if (weekdayGyms.isNotEmpty()) assertTrue(p.reasons.any { "붐비는" in it })
+    }
+
+    // ---------- 실행 자동 확인 (3-12 ①) ----------
+
+    @Test
+    fun `워치 기록 판정 - 15분 늦어도 함, 다른 종목은 바꿔서 함, 없으면 안 함, 걷기는 무시`() {
+        val gym = PlannedSession(Activity.GYM, week.atTime(18, 0), 80)
+        val run = PlannedSession(Activity.RUN, week.plusDays(1).atTime(18, 0), 60)
+        val swim = PlannedSession(Activity.FREE_SWIM, week.plusDays(2).atTime(18, 0), 60)
+        val later = PlannedSession(Activity.GYM, week.plusDays(3).atTime(18, 0), 80)
+        val records = listOf(
+            WorkoutRecord(Activity.GYM, week.atTime(18, 12), week.atTime(19, 0)),
+            WorkoutRecord(Activity.GYM, week.plusDays(1).atTime(18, 5), week.plusDays(1).atTime(18, 50)),
+            WorkoutRecord(null, week.plusDays(2).atTime(18, 0), week.plusDays(2).atTime(18, 40)), // 걷기
+        )
+        val now = week.plusDays(3).atTime(12, 0)
+        val v = RecordMatcher.check(listOf(gym, run, swim, later), records, now, rules)
+        assertEquals(3, v.size) // 목요일 칸은 아직 확인 시각 전
+        assertEquals(Verdict.DONE, v[0].verdict)
+        assertEquals(Verdict.SWAPPED, v[1].verdict)
+        assertEquals(Verdict.MISSED, v[2].verdict)
+        assertEquals("18:00 자유수영 기록이 없어요. 계획을 다시 짤까요?", v[2].question)
+        assertTrue("대신 헬스" in v[1].question!!)
+        assertEquals(gym.end.plusMinutes(60L), RecordMatcher.dueAt(gym, rules))
+    }
+
     @Test
     fun `규칙은 JSON으로 저장하고 다시 읽을 수 있음`() {
         val text = PlanJson.toJson(rules)

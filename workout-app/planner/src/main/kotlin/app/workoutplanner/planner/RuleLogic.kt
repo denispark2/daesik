@@ -60,8 +60,67 @@ internal class RuleLogic(val rules: Rules, weatherList: List<WeatherHour>) {
     fun minTemp(start: LocalDateTime, end: LocalDateTime): Double? =
         hours(start, end).mapNotNull { weather[it]?.tempC }.minOrNull()
 
-    fun isFreezing(start: LocalDateTime, end: LocalDateTime) =
-        minTemp(start, end)?.let { it < rules.weather.freezingBelowC } ?: false
+    fun maxTemp(start: LocalDateTime, end: LocalDateTime): Double? =
+        hours(start, end).mapNotNull { weather[it]?.tempC }.maxOrNull()
+
+    fun hasDust(start: LocalDateTime, end: LocalDateTime) =
+        hours(start, end).any { weather[it]?.dustBad == true }
+
+    // ---------- 장소·이동 시간 ----------
+
+    fun place(a: Activity): Place? =
+        activityRule(a).place?.let { id -> rules.places.firstOrNull { it.id == id } }
+
+    /** 시간대 시작 위치(origin)에서 장소까지 이동 (분). */
+    fun travelFrom(origin: Area?, p: Place?): Int {
+        if (p == null || origin == null) return 0
+        val commute = if (origin != p.area && origin != Area.OTHER && p.area != Area.OTHER) rules.commuteMinutes else 0
+        return commute + p.travelMinutes
+    }
+
+    /** 두 운동 장소가 다르면 그 사이 이동 (분). */
+    fun travelBetween(a: Activity, b: Activity): Int {
+        val pa = place(a) ?: return 0
+        val pb = place(b) ?: return 0
+        if (pa.id == pb.id) return 0
+        return travelFrom(pa.area, pb)
+    }
+
+    // ---------- 날씨·붐비는 시간: 절대 안 함 / 가능하면 피함 ----------
+
+    /** 이 칸이 걸리는 조건. forbidden = 절대 안 함 조건 이름, avoid = 가능하면 피함 조건(이름, 나쁜 정도). */
+    data class Hits(val forbidden: String?, val avoid: List<Pair<String, Double>>) {
+        val avoidCount get() = avoid.size
+        val badness get() = avoid.sumOf { it.second }
+    }
+
+    fun hits(a: Activity, start: LocalDateTime, end: LocalDateTime): Hits {
+        val all = mutableListOf<Triple<String, Severity, Double>>()
+        if (isOutdoor(a)) {
+            val w = rules.weather
+            if (hasPrecip(start, end)) all += Triple("비·눈", w.precipitation, 1.0)
+            minTemp(start, end)?.let { t ->
+                if (t < w.cold.thresholdC) all += Triple(coldLabel(w.cold.thresholdC), w.cold.severity, w.cold.thresholdC - t)
+            }
+            maxTemp(start, end)?.let { t ->
+                if (t >= w.heat.thresholdC) all += Triple("폭염(${fmt(w.heat.thresholdC)}℃ 이상)", w.heat.severity, t - w.heat.thresholdC + 0.1)
+            }
+            if (hasDust(start, end)) all += Triple("미세먼지 나쁨", w.dust, 1.0)
+        }
+        place(a)?.let { p ->
+            val d = start.toLocalDate()
+            if (p.crowded.any { c -> d.dayOfWeek in c.days && d.atTime(c.start) < end && start < d.atTime(c.end) }) {
+                all += Triple("${p.name} 붐비는 시간", Severity.AVOID, 1.0)
+            }
+        }
+        return Hits(
+            forbidden = all.firstOrNull { it.second == Severity.FORBID }?.first,
+            avoid = all.filter { it.second == Severity.AVOID }.map { it.first to it.third },
+        )
+    }
+
+    private fun coldLabel(t: Double) = if (t == 0.0) "영하" else "${fmt(t)}℃ 미만"
+    private fun fmt(t: Double) = if (t % 1.0 == 0.0) t.toInt().toString() else t.toString()
 
     fun weatherMissing(start: LocalDateTime, end: LocalDateTime) =
         hours(start, end).any { weather[it] == null }

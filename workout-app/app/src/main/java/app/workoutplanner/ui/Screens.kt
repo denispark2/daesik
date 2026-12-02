@@ -59,6 +59,10 @@ import app.workoutplanner.planner.PlannedSession
 import app.workoutplanner.planner.Reasons
 import app.workoutplanner.planner.Rules
 import app.workoutplanner.reminder.Reminders
+import app.workoutplanner.health.HealthRecords
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.runtime.LaunchedEffect
+import androidx.health.connect.client.PermissionController
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -70,13 +74,19 @@ private val TABS = listOf("오늘", "이번 주", "기록", "변경", "규칙")
 @Composable
 fun WorkoutApp(model: WorkoutModel) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    when (model.needsOnboarding) {
+        null -> { Box(Modifier.fillMaxSize().background(C.bg)); return }
+        true -> { Onboarding { model.finishOnboarding(it); tab = 0 }; return }
+        false -> Unit
+    }
+    model.requestedTab?.let { tab = it; model.requestedTab = null }
     Box(Modifier.fillMaxSize().background(C.bg)) {
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
                 when (tab) {
                     0 -> TodayScreen(model) { tab = 3 }
                     1 -> WeekScreen(model)
-                    2 -> RecordScreen()
+                    2 -> RecordScreen(model)
                     3 -> ReplanScreen(model)
                     else -> RulesScreen(model) { tab = 3 }
                 }
@@ -229,11 +239,30 @@ private fun WeekScreen(model: WorkoutModel) {
 // ---------- ③ 기록 비교 (3단계) ----------
 
 @Composable
-private fun RecordScreen() {
-    Title("계획 vs 실제", "워치 기록 연결은 다음 단계")
+private fun RecordScreen(model: WorkoutModel) {
+    val ctx = LocalContext.current
+    var granted by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) { granted = runCatching { HealthRecords.granted(ctx) }.getOrDefault(false) }
+    val ask = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
+        granted = it.containsAll(HealthRecords.PERMISSIONS)
+    }
+    Title("계획 vs 실제", "워치 기록 (삼성헬스 → Health Connect)")
     Card {
-        Text("삼성헬스 기록(Health Connect)을 읽어서 계획과 비교하는 화면이에요.", fontSize = 14.sp)
-        Why("3단계에서 폰을 연결하면 헬스·러닝·수영 기록이 들어오고, 못 한 운동이 있으면 남은 날을 다시 짜요. 지금은 '오늘' 화면의 「끝!」으로 직접 표시해요.")
+        val available = HealthRecords.available(ctx)
+        Line("Health Connect", if (available) "있음" else "없음 (설치 필요)", if (available) C.ok else C.miss)
+        Line("운동 기록 읽기 권한", when (granted) { true -> "허용"; false -> "안 됨"; null -> "확인 중" }, if (granted == true) C.ok else C.warn)
+        if (available && granted == false) Pill("권한 허용하기", { ask.launch(HealthRecords.PERMISSIONS) })
+        Why("운동 끝나고 ${model.rules.recordCheck.delayMinutes}분 뒤 워치 기록을 봐요. 같은 시간대(앞뒤 ${model.rules.recordCheck.toleranceMinutes}분)에 같은 운동이면 '함', 다른 운동이면 바꿔서 한 걸로, 없으면 다시 짤지 물어봐요. 걷기는 안 셈.")
+    }
+    val past = model.plan?.sessions.orEmpty().filter { it.end < LocalDateTime.now() }
+    if (past.isNotEmpty()) {
+        Section("이번 주 지난 운동")
+        Card {
+            past.forEachIndexed { i, s ->
+                if (i > 0) HorizontalDivider(color = C.line)
+                Line("${Reasons.at(s)} ${Reasons.what(s)}", if (s.done) "함" else "기록 없음", if (s.done) C.ok else C.miss)
+            }
+        }
     }
 }
 
@@ -267,6 +296,7 @@ private fun ReplanScreen(model: WorkoutModel) {
         Section("이유")
         Card { why.forEach { Why(it) } }
     }
+    if (model.canUndo) Pill("이 계획 말고 전 계획으로 되돌리기", { model.undoReplan() }, ghost = true)
     Section("남은 계획")
     Card {
         rp.after.forEachIndexed { i, s ->
@@ -329,6 +359,7 @@ private fun RulesScreen(model: WorkoutModel, toReplan: () -> Unit) {
             .getOrElse { "읽기 실패: ${it.message}" }
     }, ghost = true)
     Pill("알림 테스트 (10초 뒤)", { Reminders.test(ctx); msg = "10초 뒤 알림이 와요 (알림 권한 필요)" }, ghost = true)
+    Pill("처음 질문 다시 하기", { model.restartOnboarding() }, ghost = true)
 
     if (jsonOpen) JsonDialog(draft, onClose = { jsonOpen = false }) { draft = it; jsonOpen = false }
 }

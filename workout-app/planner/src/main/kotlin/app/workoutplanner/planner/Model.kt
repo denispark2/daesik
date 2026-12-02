@@ -25,8 +25,32 @@ enum class Activity(val label: String, val category: Category) {
 
 // ---------- 규칙 (사용자가 바꾸는 설정 데이터) ----------
 
+/** 어디에서 출발하는지 (이동 시간 계산용). */
+enum class Area(val label: String) { HOME("집 근처"), WORK("회사 근처"), OTHER("기타") }
+
+/** origin: 이 시간대가 시작될 때 있는 곳 (예: 퇴근 후 = 회사). null 이면 이동 시간 안 셈. */
 @Serializable
-data class TimeWindow(val start: LocalTime, val end: LocalTime)
+data class TimeWindow(val start: LocalTime, val end: LocalTime, val origin: Area? = null)
+
+/** 붐벼서 피하고 싶은 시간 (가능하면 피함). */
+@Serializable
+data class CrowdWindow(val days: List<DayOfWeek>, val start: LocalTime, val end: LocalTime)
+
+/** 운동 장소. travelMinutes = 그 지역(집·회사)에서 장소까지. */
+@Serializable
+data class Place(
+    val id: String,
+    val name: String,
+    val area: Area,
+    val travelMinutes: Int = 0,
+    val crowded: List<CrowdWindow> = emptyList(),
+)
+
+/** 조건마다: 절대 안 함 / 가능하면 피함 / 상관없음. */
+enum class Severity(val label: String) { FORBID("절대 안 함"), AVOID("가능하면 피함"), IGNORE("상관없음") }
+
+@Serializable
+data class TempRule(val thresholdC: Double, val severity: Severity)
 
 /** 요일별 운동 가능 시간대. windows 는 먼저 쓰고 싶은 순서대로. */
 @Serializable
@@ -54,20 +78,36 @@ data class ActivityRule(
     val preferredMinutes: Int,
     val facility: String? = null,
     val outdoor: Boolean = false,
+    /** Place.id (이동 시간·붐비는 시간) */
+    val place: String? = null,
 )
 
 /** 종목별 주 최소 횟수 (상한 없음). */
 @Serializable
 data class Minimum(val category: Category, val perWeek: Int)
 
+/**
+ * 야외 운동 날씨 기준. 절대 안 함 = 그 시간엔 안 넣음(최소 횟수보다 우선),
+ * 가능하면 피함 = 다른 시간이 없을 때만 가장 덜 나쁜 시간에 넣고 이유 표시.
+ */
 @Serializable
 data class WeatherRules(
-    /** 야외 운동은 비·눈 시간에 절대 안 넣음 (최소 횟수보다 우선) */
-    val precipitationForbidden: Boolean = true,
-    /** 이 기온 미만이면 영하로 봄 */
-    val freezingBelowC: Double = 0.0,
-    /** 영하 시간은 최소 횟수를 못 채울 때만 (가장 덜 추운 때) */
-    val freezingOnlyForMinimum: Boolean = true,
+    val precipitation: Severity = Severity.FORBID,
+    /** 이 기온 미만 (기본: 영하) */
+    val cold: TempRule = TempRule(0.0, Severity.AVOID),
+    /** 이 기온 이상 (폭염) */
+    val heat: TempRule = TempRule(33.0, Severity.IGNORE),
+    /** 미세먼지 나쁨 이상 */
+    val dust: Severity = Severity.IGNORE,
+)
+
+/** 워치 기록으로 실행 확인. */
+@Serializable
+data class RecordCheckRules(
+    /** 계획 끝 + 이 시간 뒤 확인 (삼성헬스 → Health Connect 동기화 지연) */
+    val delayMinutes: Int = 60,
+    /** 계획 시간 앞뒤로 이만큼 어긋나도 같은 운동으로 봄 */
+    val toleranceMinutes: Int = 15,
 )
 
 @Serializable
@@ -138,13 +178,24 @@ data class Rules(
     val fill: FillRules = FillRules(),
     /** 시작 시각 후보 간격 (분) */
     val slotStepMinutes: Int = 30,
+    val places: List<Place> = emptyList(),
+    /** 집 ↔ 회사 이동 (분) */
+    val commuteMinutes: Int = 0,
+    val reminderMinutesBefore: Int = 30,
+    val recordCheck: RecordCheckRules = RecordCheckRules(),
 )
 
 // ---------- 입력 ----------
 
 /** 시간별 날씨. time 은 그 시간의 시작 (예: 07:00 → 07:00~08:00). */
 @Serializable
-data class WeatherHour(val time: LocalDateTime, val precipitation: Boolean, val tempC: Double)
+data class WeatherHour(
+    val time: LocalDateTime,
+    val precipitation: Boolean,
+    val tempC: Double,
+    /** 미세먼지 나쁨 이상 */
+    val dustBad: Boolean = false,
+)
 
 /** 이미 한 운동 (워치 기록). 실제 끝 = 시작 + 기록 + 보정. */
 @Serializable

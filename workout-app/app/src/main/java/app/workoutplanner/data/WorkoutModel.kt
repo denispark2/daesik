@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.workoutplanner.planner.Activity
 import app.workoutplanner.planner.Category
+import app.workoutplanner.planner.Reasons
 import app.workoutplanner.planner.DoneRecord
 import app.workoutplanner.planner.PlanRequest
 import app.workoutplanner.planner.PlannedSession
@@ -44,20 +46,87 @@ class WorkoutModel(private val context: Context) {
     var replan: Replan? by mutableStateOf(null)
         private set
     var celebrate: Celebrate? by mutableStateOf(null)
+    /** 규칙이 없으면 첫 실행 질문 화면부터 (null = 아직 읽는 중) */
+    var needsOnboarding: Boolean? by mutableStateOf(null)
+        private set
+    /** 다시 짠 뒤 되돌릴 수 있음 */
+    var canUndo: Boolean by mutableStateOf(false)
+        private set
+    /** 알림에서 열었을 때 보여줄 탭 */
+    var requestedTab: Int? by mutableStateOf(null)
 
     init {
-        scope.launch {
-            lock.withLock {
-                val snap = store.read()
-                alarms = snap.alarms
-                replan = snap.replan
-                rules = snap.rules ?: DefaultRules.rules.also { store.writeRules(it) }
-                val saved = snap.plan
-                val week = thisWeek()
-                // 새 주 계획은 지금 이후만 짬 (주 중간에 처음 열어도 지난 날을 '못 함'으로 채우지 않음)
-                plan = if (saved != null && saved.weekStart == week) saved
-                else commit(compute(rules, week, doneOf(saved), replanFrom = LocalDateTime.now(), previous = null))
+        scope.launch { load() }
+    }
+
+    private suspend fun load() = lock.withLock {
+        val snap = store.read()
+        alarms = snap.alarms
+        replan = snap.replan
+        canUndo = snap.beforeReplan != null
+        if (snap.rules == null) {
+            needsOnboarding = true
+            return@withLock
+        }
+        rules = snap.rules
+        val saved = snap.plan
+        val week = thisWeek()
+        // 새 주 계획은 지금 이후만 짬 (주 중간에 처음 열어도 지난 날을 '못 함'으로 채우지 않음)
+        plan = if (saved != null && saved.weekStart == week) saved
+        else commit(compute(rules, week, doneOf(saved), replanFrom = LocalDateTime.now(), previous = null))
+        needsOnboarding = false
+    }
+
+    /** 앱으로 돌아올 때: 알림 버튼·자동 확인이 저장소를 바꿨을 수 있음. */
+    fun reload() = scope.launch { load() }
+
+    /** 첫 실행 질문 끝 → 규칙 저장 + 첫 주 계획. */
+    fun finishOnboarding(r: Rules) = scope.launch {
+        lock.withLock {
+            rules = r
+            store.writeRules(r)
+        }
+        load()
+    }
+
+    /**
+     * 알림 [다시 짜기]: 그 칸은 안 한 걸로 두고(다른 종목 기록이 있으면 그걸로 한 걸로) 지금 이후를 다시 짬.
+     * 다시 짜기 전 계획은 되돌리기용으로 남김.
+     */
+    fun replanAfterCheck(key: String, actual: Activity?) = scope.launch {
+        lock.withLock {
+            val p = plan ?: return@withLock
+            store.writeBeforeReplan(p)
+            canUndo = true
+            store.addChecked(key)
+            if (actual != null) {
+                plan = p.copy(sessions = p.sessions.map {
+                    if (PlanOps.key(it) == key) it.copy(done = true, activity = actual, leg = false) else it
+                })
             }
+        }
+        val s = plan?.sessions?.firstOrNull { PlanOps.key(it) == key }
+        val cause = when {
+            s == null -> "운동 기록 확인"
+            actual != null -> "${Reasons.what(s)} 대신 ${actual.label} 함"
+            else -> "${Reasons.at(s)} ${Reasons.what(s)} 안 함"
+        }
+        replanFrom(LocalDateTime.now(), cause, rules, dropTodayFrom = null, saveUndo = false)
+        requestedTab = 3
+    }
+
+    /** '내 규칙' → 처음 질문 다시 하기 (끝내면 규칙을 새로 저장하고 지금 이후 다시 짬). */
+    fun restartOnboarding() {
+        needsOnboarding = true
+    }
+
+    /** 다시 짠 계획이 마음에 안 들면 전 계획으로. */
+    fun undoReplan() = scope.launch {
+        lock.withLock {
+            val before = store.read().beforeReplan ?: return@withLock
+            plan = commit(before)
+            store.writeBeforeReplan(null)
+            canUndo = false
         }
     }
 
@@ -100,8 +169,14 @@ class WorkoutModel(private val context: Context) {
         replanFrom(LocalDateTime.now(), "규칙 바뀜", r, dropTodayFrom = null)
     }
 
-    private suspend fun replanFrom(from: LocalDateTime, cause: String, r: Rules, dropTodayFrom: LocalDate?) = lock.withLock {
+    private suspend fun replanFrom(
+        from: LocalDateTime, cause: String, r: Rules, dropTodayFrom: LocalDate?, saveUndo: Boolean = true,
+    ) = lock.withLock {
         val old = plan ?: return@withLock
+        if (saveUndo) {
+            store.writeBeforeReplan(old)
+            canUndo = true
+        }
         val week = thisWeek()
         val previous = old.sessions.filter { !it.done }
         val beforeFrom = dropTodayFrom?.atStartOfDay() ?: from
@@ -124,7 +199,7 @@ class WorkoutModel(private val context: Context) {
     /** 계획 저장 + 알림 다시 걸기. */
     private suspend fun commit(p: WeekPlan): WeekPlan {
         store.writePlan(p)
-        alarms = Reminders.schedule(context, p.sessions, rules.recordPaddingMinutes, alarms)
+        alarms = Reminders.schedule(context, p.sessions, rules, alarms)
         store.writeAlarms(alarms)
         return p
     }

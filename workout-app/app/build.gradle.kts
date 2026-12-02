@@ -29,4 +29,5 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.12.4")
     implementation("androidx.datastore:datastore-preferences:1.2.1")
+    implementation("androidx.health.connect:connect-client:1.1.0")
 }
