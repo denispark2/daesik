@@ -69,16 +69,16 @@ object Catalog {
     fun remove(r: Rules, id: String): Rules = withDefaultOrders(r.removeActivity(id))
 
     /**
-     * 기본 순서. 최소 횟수: 야외 운동 → 부위 → 실내 운동 (제약이 센 것부터). 빈 시간: 실내 → 야외.
+     * 기본 순서 (12/03 사용자 결정): 최소 횟수·빈 시간 둘 다 야외 운동 → 실내 운동. 그 밖은 사용자가 넣은 규칙대로.
+     * 부위 칸(예: 헬스 하체)은 그 운동 바로 앞에 둠 — 운동 칸이 먼저 오면 부위 최소 횟수가 따로 더 들어감.
      * 고정 일정 전용(수영 강습)은 빼둠. 질문 마지막 '순서' 단계와 '내 규칙'에서 바꿀 수 있음.
      */
     fun withDefaultOrders(r: Rules): Rules {
         val acts = r.activities.filter { it.id !in fixedOnly }
         val (outdoor, indoor) = acts.partition { it.outdoor }
-        val priority = outdoor.map { Target(activity = it.id) } +
-            acts.flatMap { a -> a.parts.map { Target(activity = a.id, part = it) } } +
-            indoor.map { Target(activity = it.id) }
-        return r.copy(priority = priority, fill = r.fill.copy(extraOrder = (indoor + outdoor).map { it.id }))
+        val ordered = outdoor + indoor
+        val priority = ordered.flatMap { a -> a.parts.map { Target(activity = a.id, part = it) } + Target(activity = a.id) }
+        return r.copy(priority = priority, fill = r.fill.copy(extraOrder = ordered.map { it.id }))
     }
 }
 

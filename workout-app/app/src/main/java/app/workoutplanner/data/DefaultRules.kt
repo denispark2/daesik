@@ -48,7 +48,7 @@ object DefaultRules {
             ExcludeRule(leg, Target(activity = "RUN"), 1),
         ),
         priority = listOf(Target(activity = "RUN"), leg, Target(activity = "GYM")),
-        fill = FillRules(extraOrder = listOf("FREE_SWIM", "GYM", "RUN")),
+        fill = FillRules(extraOrder = listOf("RUN", "GYM", "FREE_SWIM")), // 야외 → 실내 (12/03)
         fixed = listOf(
             FixedSession("SWIM_LESSON", TUESDAY, t(20), 60, "강습"),
             FixedSession("SWIM_LESSON", THURSDAY, t(20), 60, "강습"),
