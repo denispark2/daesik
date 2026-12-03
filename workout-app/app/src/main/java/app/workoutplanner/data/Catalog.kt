@@ -15,15 +15,16 @@ import app.workoutplanner.planner.upsertActivity
 /**
  * 첫 실행 질문의 "운동 목록에서 고르기" 예시 운동. 고르면 규칙의 운동 목록에 복사됨 (그 뒤엔 사용자가 수정).
  * 헬스·러닝·자유수영·수영 강습 id 는 예전 저장 모양과 같게 둠 (예전 규칙을 바꿔 읽어도 같은 운동).
+ * 기본 1회 시간: 등산(180분) 빼고 모두 60분 (12/03 사용자 결정)
  */
 object Catalog {
     val presets: List<ActivityDef> = listOf(
-        ActivityDef("GYM", "헬스", minutes = 80, healthTypes = listOf("STRENGTH_TRAINING", "WEIGHTLIFTING"), parts = listOf(Migration.LEG)),
+        ActivityDef("GYM", "헬스", minutes = 60, healthTypes = listOf("STRENGTH_TRAINING", "WEIGHTLIFTING"), parts = listOf(Migration.LEG)),
         ActivityDef("RUN", "러닝", minutes = 60, outdoor = true, healthTypes = listOf("RUNNING", "RUNNING_TREADMILL")),
         ActivityDef("FREE_SWIM", "자유수영", group = "수영", minutes = 60, healthTypes = listOf("SWIMMING_POOL", "SWIMMING_OPEN_WATER")),
         ActivityDef("SWIM_LESSON", "수영 강습", group = "수영", minutes = 60),
         ActivityDef("YOGA", "요가", minutes = 60, healthTypes = listOf("YOGA")),
-        ActivityDef("PILATES", "필라테스", minutes = 50, healthTypes = listOf("PILATES")),
+        ActivityDef("PILATES", "필라테스", minutes = 60, healthTypes = listOf("PILATES")),
         ActivityDef("BIKE", "자전거", minutes = 60, outdoor = true, healthTypes = listOf("BIKING")),
         ActivityDef("HIKE", "등산", minutes = 180, outdoor = true, healthTypes = listOf("HIKING")),
     )
