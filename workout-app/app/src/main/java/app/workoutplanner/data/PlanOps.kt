@@ -1,13 +1,13 @@
 package app.workoutplanner.data
 
 import android.content.Context
-import app.workoutplanner.planner.Activity
 import app.workoutplanner.planner.DoneRecord
 import app.workoutplanner.planner.PlanJson
 import app.workoutplanner.planner.PlanRequest
 import app.workoutplanner.planner.PlannedSession
 import app.workoutplanner.planner.Rules
 import app.workoutplanner.planner.WeekPlan
+import app.workoutplanner.planner.def
 import app.workoutplanner.planner.planWeek
 import app.workoutplanner.reminder.Reminders
 import kotlinx.coroutines.Dispatchers
@@ -25,13 +25,13 @@ import java.time.temporal.TemporalAdjusters
 object PlanOps {
     private val AT: DateTimeFormatter = DateTimeFormatter.ofPattern("M/d HH:mm")
 
-    fun key(s: PlannedSession) = "${s.start}|${s.activity.name}"
+    fun key(s: PlannedSession) = "${s.start}|${s.activity}"
 
     fun thisWeek(): LocalDate = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
     /** 계획 속 '완료' 칸 → 엔진에 넣을 기록 (기록 시간 = 칸 길이 - 보정). */
     fun doneOf(p: WeekPlan?, rules: Rules): List<DoneRecord> = p?.sessions.orEmpty().filter { it.done }.map {
-        DoneRecord(it.activity, it.start, (it.minutes - rules.recordPaddingMinutes).coerceAtLeast(0), it.leg)
+        DoneRecord(it.activity, it.start, (it.minutes - rules.recordPaddingMinutes).coerceAtLeast(0), it.part)
     }
 
     suspend fun compute(
@@ -129,12 +129,15 @@ object PlanOps {
     }
 
     /** 그 칸을 '함'으로. actual 이 있으면 다른 종목으로 바꿔서 한 것. */
-    suspend fun markDone(ctx: Context, key: String, actual: Activity? = null) {
+    suspend fun markDone(ctx: Context, key: String, actual: String? = null) {
         val store = Store(ctx)
         val snap = store.read()
         val plan = snap.plan ?: return
         val sessions = plan.sessions.map {
-            if (key(it) == key) it.copy(done = true, activity = actual ?: it.activity, leg = if (actual == null) it.leg else false) else it
+            if (key(it) == key) {
+                if (actual == null) it.copy(done = true)
+                else it.copy(done = true, activity = actual, part = null, name = (snap.rules ?: DefaultRules.rules).def(actual).name)
+            } else it
         }
         store.addChecked(key)
         commit(ctx, plan.copy(sessions = sessions), snap.rules ?: DefaultRules.rules)

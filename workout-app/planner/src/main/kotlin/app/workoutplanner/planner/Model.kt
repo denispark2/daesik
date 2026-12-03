@@ -7,6 +7,7 @@
 
 package app.workoutplanner.planner
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
 import java.time.DayOfWeek
@@ -14,13 +15,65 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
-enum class Category(val label: String) { SWIM("수영"), GYM("헬스"), RUN("러닝") }
+// ---------- 운동 (사용자가 추가·수정하는 목록) ----------
 
-enum class Activity(val label: String, val category: Category) {
-    SWIM_LESSON("수영 강습", Category.SWIM),
-    FREE_SWIM("자유수영", Category.SWIM),
-    GYM("헬스", Category.GYM),
-    RUN("러닝", Category.RUN),
+/**
+ * 운동 하나. 어떤 운동이든 이 데이터만 있으면 계획에 넣을 수 있음.
+ * - group: 묶음 이름 (예: 수영 강습·자유수영 → "수영"). 없으면 운동 이름이 곧 묶음. 주 횟수 규칙·워치 기록 판정은 묶음 기준
+ * - outdoor: 야외면 날씨 기준(비·눈·추위·폭염·미세먼지) 적용
+ * - facility: Facility.id (운영 시간·휴관), place: Place.id (이동 시간·붐비는 시간)
+ * - minutes: 1회 계획 칸 길이 (준비 포함)
+ * - healthTypes: 이 운동으로 볼 워치 기록 종류 (Health Connect 운동 종류 이름, 예: "RUNNING", "STRENGTH_TRAINING")
+ * - parts: 나눠서 셀 부위 (예: 헬스 → "하체"). 규칙에서 Target.part 로 씀
+ */
+@Serializable
+data class ActivityDef(
+    val id: String,
+    val name: String,
+    val group: String? = null,
+    val outdoor: Boolean = false,
+    val facility: String? = null,
+    val place: String? = null,
+    val minutes: Int = 60,
+    val healthTypes: List<String> = emptyList(),
+    val parts: List<String> = emptyList(),
+) {
+    val groupName: String get() = group ?: name
+}
+
+/**
+ * 규칙이 가리키는 운동. 비어 있는 칸은 "아무거나".
+ * 예: Target(group = "수영") = 수영 묶음 전부, Target(activity = "gym", part = "하체") = 헬스 하체.
+ * part 가 없으면 부위 상관없이 그 운동 전부 (하체 포함).
+ */
+@Serializable
+data class Target(val group: String? = null, val activity: String? = null, val part: String? = null)
+
+/** 운동 규칙 틀. 어떤 운동이든 이 세 가지로 조건을 적음. */
+@Serializable
+sealed class Constraint {
+    abstract val targets: List<Target>
+}
+
+/** A 주 최소/최대 N회 (max = null 이면 상한 없음). */
+@Serializable
+@SerialName("count")
+data class CountRule(val target: Target, val min: Int = 0, val max: Int? = null) : Constraint() {
+    override val targets get() = listOf(target)
+}
+
+/** A 사이 최소 N시간 (앞 A의 실제 끝 ~ 다음 A 시작). */
+@Serializable
+@SerialName("gap")
+data class GapRule(val target: Target, val hours: Int) : Constraint() {
+    override val targets get() = listOf(target)
+}
+
+/** A 한 날(+다음 days일)엔 B 안 함. 예: 하체 한 날·다음 날 러닝 안 함 = ExcludeRule(하체, 러닝, 1). */
+@Serializable
+@SerialName("exclude")
+data class ExcludeRule(val first: Target, val then: Target, val days: Int = 0) : Constraint() {
+    override val targets get() = listOf(first, then)
 }
 
 // ---------- 규칙 (사용자가 바꾸는 설정 데이터) ----------
@@ -71,21 +124,6 @@ data class DayLimits(
     val weekdayDoubleMaxPerWeek: Int = 2,
 )
 
-/** 종목별 계획 칸 길이(실제 운동 시간, 준비 포함)와 시설·야외 여부. */
-@Serializable
-data class ActivityRule(
-    val activity: Activity,
-    val preferredMinutes: Int,
-    val facility: String? = null,
-    val outdoor: Boolean = false,
-    /** Place.id (이동 시간·붐비는 시간) */
-    val place: String? = null,
-)
-
-/** 종목별 주 최소 횟수 (상한 없음). */
-@Serializable
-data class Minimum(val category: Category, val perWeek: Int)
-
 /**
  * 야외 운동 날씨 기준. 절대 안 함 = 그 시간엔 안 넣음(최소 횟수보다 우선),
  * 가능하면 피함 = 다른 시간이 없을 때만 가장 덜 나쁜 시간에 넣고 이유 표시.
@@ -110,19 +148,10 @@ data class RecordCheckRules(
     val toleranceMinutes: Int = 15,
 )
 
-@Serializable
-data class LegRules(
-    val minPerWeek: Int = 2,
-    val maxPerWeek: Int = 2,
-    val noRunOnLegDayAndNextDay: Boolean = true,
-    /** 하체 운동 사이 최소 간격 (앞 하체의 실제 끝 ~ 다음 하체 시작, 시간) */
-    val minHoursBetween: Int = 24,
-)
-
-/** 고정 일정 (예: 수영 강습). 운동 가능 시간대 밖이어도 넣음. */
+/** 고정 일정 (예: 수영 강습). 운동 가능 시간대 밖이어도 넣음. activity = ActivityDef.id */
 @Serializable
 data class FixedSession(
-    val activity: Activity,
+    val activity: String,
     val day: DayOfWeek,
     val start: LocalTime,
     val minutes: Int,
@@ -155,8 +184,8 @@ data class Facility(
 
 @Serializable
 data class FillRules(
-    /** 최소 횟수를 채운 뒤 빈 시간을 채우는 순서 */
-    val extraOrder: List<Activity> = listOf(Activity.FREE_SWIM, Activity.GYM, Activity.RUN),
+    /** 최소 횟수를 채운 뒤 빈 시간을 채우는 순서 (ActivityDef.id). 비우면 빈 시간 안 채움 */
+    val extraOrder: List<String> = emptyList(),
     /** 빈 시간 채우기는 하루 운동이 이 개수가 될 때까지만 (1 = 운동 없는 날만 채움) */
     val extraUpToPerDay: Int = 1,
 )
@@ -167,10 +196,16 @@ data class Rules(
     val exceptions: List<Blackout> = emptyList(),
     val session: SessionLimits = SessionLimits(),
     val day: DayLimits = DayLimits(),
-    val activities: List<ActivityRule>,
-    val minimums: List<Minimum>,
+    /** 운동 목록 (사용자가 추가·수정·삭제) */
+    val activities: List<ActivityDef>,
+    /** 운동 규칙: 주 최소/최대, 사이 간격, 같이 못 하는 운동 */
+    val constraints: List<Constraint> = emptyList(),
+    /**
+     * 최소 횟수를 채울 때 먼저 넣는 순서 (제약이 센 것부터). 다 못 넣으면 앞에서부터 하나씩 뺌.
+     * 각 칸은 넣을 운동 하나(+부위): Target(activity = id, part = 부위). 목록에 없는 운동은 빈 시간 채우기로만 들어감
+     */
+    val priority: List<Target> = emptyList(),
     val weather: WeatherRules = WeatherRules(),
-    val legs: LegRules = LegRules(),
     val fixed: List<FixedSession> = emptyList(),
     val facilities: List<Facility> = emptyList(),
     /** 기록 보정: 실제 운동 시간 = 기록 + N분 (스트레칭·준비) */
@@ -197,13 +232,13 @@ data class WeatherHour(
     val dustBad: Boolean = false,
 )
 
-/** 이미 한 운동 (워치 기록). 실제 끝 = 시작 + 기록 + 보정. */
+/** 이미 한 운동 (워치 기록). 실제 끝 = 시작 + 기록 + 보정. activity = ActivityDef.id, part = 부위 */
 @Serializable
 data class DoneRecord(
-    val activity: Activity,
+    val activity: String,
     val start: LocalDateTime,
     val recordedMinutes: Int,
-    val leg: Boolean = false,
+    val part: String? = null,
 )
 
 @Serializable
@@ -221,16 +256,18 @@ data class PlanRequest(
 
 // ---------- 출력 ----------
 
+/** activity = ActivityDef.id, name = 보여줄 운동 이름 (짤 때 목록에서 복사), part = 부위 (예: 하체) */
 @Serializable
 data class PlannedSession(
-    val activity: Activity,
+    val activity: String,
     val start: LocalDateTime,
     /** 실제 운동 시간 (준비·스트레칭 포함) */
     val minutes: Int,
-    val leg: Boolean = false,
+    val part: String? = null,
     val fixed: Boolean = false,
     val done: Boolean = false,
     val note: String? = null,
+    val name: String = activity,
 ) {
     val end: LocalDateTime get() = start.plusMinutes(minutes.toLong())
     val date: LocalDate get() = start.toLocalDate()

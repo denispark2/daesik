@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.workoutplanner.planner.Activity
 import app.workoutplanner.planner.PlannedSession
 
 /** One UI(삼성헬스) 느낌: 회색 바탕 + 흰 둥근 카드, 큰 제목, 초록 강조, 알약 버튼 (시안 색). */
@@ -44,18 +43,24 @@ object C {
     val soft = Color(0xFFF6F7F8)
 }
 
-fun color(s: PlannedSession) = if (s.leg) C.leg else color(s.activity)
-fun color(a: Activity) = when (a) {
-    Activity.RUN -> C.run
-    Activity.GYM -> C.gym
-    Activity.FREE_SWIM, Activity.SWIM_LESSON -> C.swim
+/** 예시 운동은 정해진 색, 직접 추가한 운동은 이름으로 고른 색 (같은 이름이면 늘 같은 색). */
+private val PALETTE = listOf(Color(0xFF1FA463), Color(0xFFE8A317), Color(0xFF00A3A3), Color(0xFF8E6B3D), Color(0xFF5B7BE0), Color(0xFFB04FC4))
+
+fun color(s: PlannedSession) = if (s.part != null) C.leg else color(s.activity, s.name)
+fun color(id: String, name: String = id) = when (id) {
+    "RUN" -> C.run
+    "GYM" -> C.gym
+    "FREE_SWIM", "SWIM_LESSON" -> C.swim
+    else -> PALETTE[Math.floorMod(name.hashCode(), PALETTE.size)]
 }
 fun icon(s: PlannedSession) = when {
-    s.leg -> "🦵"
-    s.activity == Activity.RUN -> "🏃"
-    s.activity == Activity.GYM -> "🏋"
-    else -> "🏊"
+    s.part != null -> "🦵"
+    else -> ICONS[s.activity] ?: s.name.take(1)
 }
+private val ICONS = mapOf(
+    "RUN" to "🏃", "GYM" to "🏋", "FREE_SWIM" to "🏊", "SWIM_LESSON" to "🏊",
+    "YOGA" to "🧘", "PILATES" to "🤸", "BIKE" to "🚴", "HIKE" to "🥾",
+)
 
 @Composable
 fun Title(title: String, sub: String) {

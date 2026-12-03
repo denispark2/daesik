@@ -9,7 +9,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import app.workoutplanner.data.WorkoutModel
-import app.workoutplanner.planner.Activity
 import app.workoutplanner.reminder.Reminders
 import app.workoutplanner.ui.WorkoutApp
 import app.workoutplanner.weather.WeatherAlarm
@@ -50,7 +49,7 @@ class MainActivity : ComponentActivity() {
         }
         if (intent?.action != Reminders.ACTION_REPLAN) return
         val key = intent.getStringExtra(Reminders.EXTRA_KEY) ?: return
-        val actual = intent.getStringExtra(Reminders.EXTRA_ACTUAL)?.let { runCatching { Activity.valueOf(it) }.getOrNull() }
+        val actual = intent.getStringExtra(Reminders.EXTRA_ACTUAL)
         intent.action = null
         androidx.core.app.NotificationManagerCompat.from(this).cancel(key.hashCode())
         model.replanAfterCheck(key, actual)

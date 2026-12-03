@@ -17,9 +17,9 @@ internal class Checker(
     private val planned = week.filter { !it.done }
 
     fun run(): List<RuleCheck> = buildList {
-        r.minimums.forEach { add(minimum(it)) }
-        add(legs())
-        add(legRun())
+        r.countRules.forEach { add(count(it)) }
+        r.gapRules.forEach { add(gapRule(it)) }
+        r.excludeRules.forEach { add(exclude(it)) }
         add(weather())
         add(fixed())
         add(dayMax())
@@ -37,38 +37,36 @@ internal class Checker(
     private fun countText(list: List<PlannedSession>) =
         "${list.size}회" + if (list.isEmpty()) "" else " (${list.sortedBy { it.start }.joinToString("·") { Reasons.day(it.date) }})"
 
-    private fun minimum(m: Minimum): RuleCheck {
-        val name = Reasons.minimumRule(m)
-        val list = week.filter { it.activity.category == m.category }
+    /** 주 최소/최대 N회. */
+    private fun count(c: CountRule): RuleCheck {
+        val name = Reasons.countRule(r, c)
+        val list = week.filter { r.matches(c.target, it) }
         return when {
-            list.size >= m.perWeek -> RuleCheck(name, CheckStatus.OK, countText(list))
+            c.max != null && list.size > c.max -> RuleCheck(name, CheckStatus.VIOLATED, "최대 초과: " + countText(list))
+            list.size >= c.min -> RuleCheck(name, CheckStatus.OK, countText(list))
             else -> unmet.firstOrNull { it.rule == name }
                 ?.let { RuleCheck(name, CheckStatus.NOT_POSSIBLE, it.reason) }
                 ?: RuleCheck(name, CheckStatus.VIOLATED, countText(list))
         }
     }
 
-    private fun legs(): RuleCheck {
-        val name = Reasons.legRule(r.legs)
-        val list = week.filter { it.leg }
-        return when {
-            list.size > r.legs.maxPerWeek -> RuleCheck(name, CheckStatus.VIOLATED, "최대 초과: " + countText(list))
-            all.filter { it.leg }.sortedBy { it.start }.zipWithNext()
-                .any { (a, b) -> b.date in days && RuleLogic.legTooClose(a, b, r.legs.minHoursBetween.toLong()) } ->
-                RuleCheck(name, CheckStatus.VIOLATED, "하체 사이 ${r.legs.minHoursBetween}시간 미만: " + countText(list))
-            list.size >= r.legs.minPerWeek -> RuleCheck(name, CheckStatus.OK, countText(list))
-            else -> unmet.firstOrNull { it.rule == name }
-                ?.let { RuleCheck(name, CheckStatus.NOT_POSSIBLE, it.reason) }
-                ?: RuleCheck(name, CheckStatus.VIOLATED, countText(list))
-        }
+    /** A 사이 최소 N시간 (지난주 기록 포함). */
+    private fun gapRule(g: GapRule): RuleCheck {
+        val bad = all.filter { r.matches(g.target, it) }.sortedBy { it.start }.zipWithNext()
+            .filter { (a, b) -> b.date in days && RuleLogic.tooClose(a, b, g.hours.toLong()) }
+            .map { (a, b) -> "${Reasons.at(a)}→${Reasons.at(b)}" }
+        return check(Reasons.gapRule(r, g), bad, "지킴")
     }
 
-    private fun legRun(): RuleCheck {
-        val bad = if (!r.legs.noRunOnLegDayAndNextDay) emptyList() else
-            week.filter { it.activity == Activity.RUN }.filter { run ->
-                all.any { it.leg && (it.date == run.date || it.date == run.date.minusDays(1)) }
-            }.map { "${Reasons.at(it)} 러닝" }
-        return check("하체 날·다음 날 러닝 금지", bad, "지킴")
+    /** A 한 날(+다음 N일)엔 B 안 함 (지난주 기록 포함). */
+    private fun exclude(x: ExcludeRule): RuleCheck {
+        val n = x.days.toLong()
+        val bad = week.filter { b ->
+            r.matches(x.then, b) && all.any { a ->
+                a !== b && r.matches(x.first, a) && !a.date.isAfter(b.date) && !a.date.isBefore(b.date.minusDays(n))
+            }
+        }.map { "${Reasons.at(it)} ${Reasons.what(it)}" }
+        return check(Reasons.excludeRule(r, x), bad, "지킴")
     }
 
     private fun weather(): RuleCheck {
@@ -76,10 +74,10 @@ internal class Checker(
         val hits = planned.filter { !it.fixed }.associateWith { logic.hits(it.activity, it.start, it.end) }
         hits.forEach { (s, h) -> h.forbidden?.let { bad += "${Reasons.at(s)} $it" } }
         // 피할 시간은 최소 횟수를 못 채울 때만
-        for (m in r.minimums) {
-            val avoided = hits.filter { (s, h) -> s.activity.category == m.category && h.avoidCount > 0 }.keys
-            val others = week.count { it.activity.category == m.category } - avoided.size
-            if (avoided.isNotEmpty() && others >= m.perWeek) {
+        for (m in r.minimumRules) {
+            val avoided = hits.filter { (s, h) -> r.matches(m.target, s) && h.avoidCount > 0 }.keys
+            val others = week.count { r.matches(m.target, it) } - avoided.size
+            if (avoided.isNotEmpty() && others >= m.min) {
                 avoided.forEach { bad += "${Reasons.at(it)} ${hits.getValue(it).avoid.joinToString("·") { a -> a.first }} (최소 횟수 이미 채움)" }
             }
         }
@@ -97,7 +95,7 @@ internal class Checker(
             unexplained.isNotEmpty() -> RuleCheck(name, CheckStatus.VIOLATED,
                 unexplained.joinToString(", ") { (f, t) -> "${Reasons.day(t.toLocalDate())} ${f.label} 빠짐" })
             missing.isNotEmpty() -> RuleCheck(name, CheckStatus.NOT_POSSIBLE,
-                skippedFixed.joinToString(" / ") { (s, why) -> "${Reasons.day(s.date)} ${s.note ?: s.activity.label}: $why" })
+                skippedFixed.joinToString(" / ") { (s, why) -> "${Reasons.day(s.date)} ${s.note ?: Reasons.what(s)}: $why" })
             else -> RuleCheck(name, CheckStatus.OK, "${expected.size}회 모두 넣음")
         }
     }

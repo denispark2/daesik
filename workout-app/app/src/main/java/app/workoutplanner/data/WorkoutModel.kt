@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import app.workoutplanner.planner.Activity
-import app.workoutplanner.planner.Category
+import app.workoutplanner.planner.CountRule
+import app.workoutplanner.planner.def
+import app.workoutplanner.planner.matches
+import app.workoutplanner.planner.minimumRules
 import app.workoutplanner.planner.Reasons
 import app.workoutplanner.planner.DoneRecord
 import app.workoutplanner.planner.PlannedSession
@@ -121,20 +123,21 @@ class WorkoutModel(private val context: Context) {
      * 알림 [다시 짜기]: 그 칸은 안 한 걸로 두고(다른 종목 기록이 있으면 그걸로 한 걸로) 지금 이후를 다시 짬.
      * 다시 짠 계획은 [이걸로 바꾸기] 전까지 안 씀.
      */
-    fun replanAfterCheck(key: String, actual: Activity?) = scope.launch {
+    fun replanAfterCheck(key: String, actual: String?) = scope.launch {
+        // 바꿔서 한 칸은 운동이 바뀌어 key 도 바뀜 → 바꾸기 전에 찾아 둠
+        val s = plan?.sessions?.firstOrNull { PlanOps.key(it) == key }
         lock.withLock {
             val p = plan ?: return@withLock
             store.addChecked(key)
             if (actual != null) {
                 plan = commit(p.copy(sessions = p.sessions.map {
-                    if (PlanOps.key(it) == key) it.copy(done = true, activity = actual, leg = false) else it
+                    if (PlanOps.key(it) == key) it.copy(done = true, activity = actual, part = null, name = rules.def(actual).name) else it
                 }))
             }
         }
-        val s = plan?.sessions?.firstOrNull { PlanOps.key(it) == key }
         val cause = when {
             s == null -> "운동 기록 확인"
-            actual != null -> "${Reasons.what(s)} 대신 ${actual.label} 함"
+            actual != null -> "${Reasons.at(s)} ${Reasons.what(s)} 대신 ${rules.def(actual).name} 함"
             else -> "${Reasons.at(s)} ${Reasons.what(s)} 안 함"
         }
         replanFrom(LocalDateTime.now(), cause, rules, dropTodayFrom = null)
@@ -164,14 +167,13 @@ class WorkoutModel(private val context: Context) {
         load()
     }
 
-    /** 종목별 (이번 주 한 횟수, 주 최소 횟수). */
-    fun progress(c: Category): Pair<Int, Int> {
-        val have = plan?.sessions?.count { it.done && it.activity.category == c } ?: 0
-        val need = rules.minimums.firstOrNull { it.category == c }?.perWeek ?: 0
-        return have to need
+    /** 최소 횟수 규칙별 (이번 주 한 횟수, 주 최소 횟수). */
+    fun progress(c: CountRule): Pair<Int, Int> {
+        val have = plan?.sessions?.count { it.done && rules.matches(c.target, it) } ?: 0
+        return have to c.min
     }
 
-    private fun weekMet() = rules.minimums.all { m -> progress(m.category).let { (h, n) -> h >= n } }
+    private fun weekMet() = rules.minimumRules.all { m -> progress(m).let { (h, n) -> h >= n } }
 
     /** '끝!' — 계획한 칸 그대로 한 걸로 표시. */
     fun markDone(s: PlannedSession) = scope.launch {

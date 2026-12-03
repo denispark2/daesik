@@ -1,0 +1,88 @@
+package app.workoutplanner.planner
+
+/** 운동 찾기·규칙 대상 맞추기·이름 (계획기·확인표·앱 화면이 같이 씀). */
+
+/** id 로 운동 찾기. 목록에 없으면 이름 = id, 60분짜리 실내 운동으로 봄. */
+fun Rules.def(id: String): ActivityDef = activities.firstOrNull { it.id == id } ?: ActivityDef(id, id)
+
+fun Rules.groupOf(id: String): String = def(id).groupName
+
+/** 이 운동(+부위)이 규칙 대상에 들어가는지. target.part 가 없으면 부위 상관없음. */
+fun Rules.matches(t: Target, activity: String, part: String?): Boolean =
+    (t.activity == null || t.activity == activity) &&
+        (t.group == null || t.group == groupOf(activity)) &&
+        (t.part == null || t.part == part)
+
+fun Rules.matches(t: Target, s: PlannedSession) = matches(t, s.activity, s.part)
+
+/** 사람이 읽는 이름: "헬스 하체", "수영", "하체". */
+fun Rules.label(t: Target): String =
+    listOfNotNull(t.activity?.let { def(it).name } ?: t.group, t.part).joinToString(" ").ifEmpty { "운동" }
+
+val Rules.countRules: List<CountRule> get() = constraints.filterIsInstance<CountRule>()
+val Rules.gapRules: List<GapRule> get() = constraints.filterIsInstance<GapRule>()
+val Rules.excludeRules: List<ExcludeRule> get() = constraints.filterIsInstance<ExcludeRule>()
+
+/** 주 최소 횟수가 있는 규칙 (진행 링·축하·최소 횟수 확인용). */
+val Rules.minimumRules: List<CountRule> get() = countRules.filter { it.min > 0 }
+
+/** 묶음 이름 목록 (운동 목록 순서). */
+val Rules.groups: List<String> get() = activities.map { it.groupName }.distinct()
+
+/** 워치 기록 종류(Health Connect 운동 종류 이름) → 운동 id. 여러 운동이 같은 종류면 목록에서 앞에 있는 것. */
+fun Rules.activityForHealthType(type: String): String? = activities.firstOrNull { type in it.healthTypes }?.id
+
+/** 짠 칸 만들기 (이름은 목록에서 복사). */
+fun Rules.session(activity: String, start: java.time.LocalDateTime, minutes: Int, part: String? = null, fixed: Boolean = false, done: Boolean = false, note: String? = null) =
+    PlannedSession(activity, start, minutes, part = part, fixed = fixed, done = done, note = note, name = def(activity).name)
+
+// ---------- 편집 (첫 실행 질문·'내 규칙' 화면) ----------
+
+/** 같은 id 가 있으면 바꾸고, 없으면 끝에 추가. */
+fun Rules.upsertActivity(a: ActivityDef): Rules =
+    if (activities.any { it.id == a.id }) copy(activities = activities.map { if (it.id == a.id) a else it })
+    else copy(activities = activities + a)
+
+/**
+ * 운동 삭제 + 그 운동을 가리키는 것도 같이 정리: 그 운동 규칙·우선순위·채우는 순서·고정 일정.
+ * 묶음 규칙(예: 수영 주 2회)은 묶음에 다른 운동이 남아 있으면 그대로 둠.
+ */
+fun Rules.removeActivity(id: String): Rules {
+    val left = copy(activities = activities.filter { it.id != id })
+    val groupsLeft = left.groups.toSet()
+    fun alive(t: Target) = (t.activity == null || t.activity != id) && (t.group == null || t.group in groupsLeft)
+    return left.copy(
+        constraints = constraints.filter { c -> c.targets.all(::alive) },
+        priority = priority.filter(::alive),
+        fill = fill.copy(extraOrder = fill.extraOrder.filter { it != id }),
+        fixed = fixed.filter { it.activity != id },
+    )
+}
+
+/** 묶음(또는 운동+부위)의 주 최소 횟수 바꾸기. 0 이고 상한도 없으면 규칙을 뺌. */
+fun Rules.withMinimum(t: Target, n: Int): Rules {
+    val existing = countRules.firstOrNull { it.target == t }
+    val others = constraints.filter { it !== existing }
+    return when {
+        existing != null && n <= 0 && existing.max == null -> copy(constraints = others)
+        existing != null -> copy(constraints = constraints.map { if (it === existing) existing.copy(min = n) else it })
+        n > 0 -> copy(constraints = constraints + CountRule(t, n))
+        else -> this
+    }
+}
+
+/** 규칙 한 줄 설명 (화면용). */
+fun Rules.describe(c: Constraint): String = when (c) {
+    is CountRule -> Reasons.countRule(this, c)
+    is GapRule -> Reasons.gapRule(this, c)
+    is ExcludeRule -> Reasons.excludeRule(this, c)
+}
+
+/** 주어진 운동 목록에서 규칙 대상 후보: 묶음, 운동(묶음과 이름이 다를 때), 운동+부위. */
+fun Rules.targetChoices(): List<Target> = buildList {
+    groups.forEach { add(Target(group = it)) }
+    activities.forEach { a ->
+        if (a.name != a.groupName) add(Target(activity = a.id))
+        a.parts.forEach { p -> add(Target(activity = a.id, part = p)) }
+    }
+}

@@ -88,11 +88,12 @@ class Store(context: Context) {
         val j = PlanJson.json
         return Snapshot(
             rules = p[K.RULES]?.let { runCatching { PlanJson.rules(it) }.getOrNull() },
-            plan = p[K.PLAN]?.let { runCatching { j.decodeFromString(WeekPlan.serializer(), it) }.getOrNull() },
-            replan = p[K.REPLAN]?.let { runCatching { j.decodeFromString(Replan.serializer(), it) }.getOrNull() },
+            // 예전 모양(칸의 leg 등)이면 PlanJson 이 새 모양으로 바꿔 읽음
+            plan = p[K.PLAN]?.let { runCatching { PlanJson.plan(it) }.getOrNull() },
+            replan = p[K.REPLAN]?.let { runCatching { PlanJson.decode(Replan.serializer(), it) }.getOrNull() },
             alarms = p[K.ALARMS].orEmpty().mapNotNull { it.toIntOrNull() }.toSet(),
             checked = p[K.CHECKED].orEmpty(),
-            pending = p[K.PENDING]?.let { runCatching { j.decodeFromString(PendingReplan.serializer(), it) }.getOrNull() },
+            pending = p[K.PENDING]?.let { runCatching { PlanJson.decode(PendingReplan.serializer(), it) }.getOrNull() },
             weather = p[K.WEATHER]?.let { runCatching { j.decodeFromString(WeatherCache.serializer(), it) }.getOrNull() },
             location = p[K.LOCATION]?.let { runCatching { j.decodeFromString(SavedLocation.serializer(), it) }.getOrNull() },
         )

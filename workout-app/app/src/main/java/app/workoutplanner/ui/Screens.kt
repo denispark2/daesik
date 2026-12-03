@@ -51,9 +51,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.workoutplanner.data.Celebrate
 import app.workoutplanner.data.WorkoutModel
-import app.workoutplanner.planner.Category
+import app.workoutplanner.planner.label
+import app.workoutplanner.planner.minimumRules
 import app.workoutplanner.planner.CheckStatus
-import app.workoutplanner.planner.Minimum
 import app.workoutplanner.planner.PlanJson
 import app.workoutplanner.planner.PlannedSession
 import app.workoutplanner.planner.Reasons
@@ -167,12 +167,16 @@ private fun SessionRow(s: PlannedSession, padding: Int, onDone: (() -> Unit)?) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Rings(model: WorkoutModel) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
-        listOf(Category.GYM to C.gym, Category.RUN to C.run, Category.SWIM to C.swim).forEach { (c, col) ->
+    // 주 최소 횟수 규칙마다 링 하나 (운동을 추가하면 같이 늘어남)
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+        model.rules.minimumRules.forEach { c ->
+            val first = model.rules.activities.firstOrNull { c.target.activity == it.id || (c.target.activity == null && it.groupName == c.target.group) }
+            val col = if (c.target.part != null) C.leg else color(first?.id ?: "", first?.name ?: model.rules.label(c.target))
             val (have, need) = model.progress(c)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
                 Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.size(64.dp)) {
                         val st = 7.dp.toPx()
@@ -184,7 +188,7 @@ private fun Rings(model: WorkoutModel) {
                     }
                     Text("$have/$need", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
-                Text(c.label, fontSize = 11.sp, color = C.sub, modifier = Modifier.padding(top = 6.dp))
+                Text(model.rules.label(c.target), fontSize = 11.sp, color = C.sub, modifier = Modifier.padding(top = 6.dp))
             }
         }
     }
@@ -198,8 +202,8 @@ private fun WeekScreen(model: WorkoutModel) {
     val plan = model.plan ?: return
     val end = plan.weekStart.plusDays(6)
     Title("이번 주 계획", "${plan.weekStart.monthValue}/${plan.weekStart.dayOfMonth} ~ ${end.monthValue}/${end.dayOfMonth}")
-    Row(Modifier.padding(start = 6.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        listOf("헬스" to C.gym, "하체" to C.leg, "러닝" to C.run, "수영" to C.swim).forEach { (n, c) ->
+    FlowRow(Modifier.padding(start = 6.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        plan.sessions.map { Reasons.what(it) to color(it) }.distinct().forEach { (n, c) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(c))
                 Text(" $n", fontSize = 11.sp, color = C.sub)
@@ -325,18 +329,19 @@ private fun RulesScreen(model: WorkoutModel, toReplan: () -> Unit) {
     var msg by remember { mutableStateOf<String?>(null) }
     Title("내 규칙", "바꾸고 저장하면 남은 날을 다시 짜요")
 
-    Section("주 최소 횟수 (상한 없음)")
+    Section("운동 목록 (눌러서 수정·삭제, 직접 추가)")
+    Card { ActivityListEditor(draft, { draft = it }) }
+    Section("운동 규칙 (주 최소/최대, 사이 간격, 같이 못 하는 운동)")
+    Card { ConstraintListEditor(draft) { draft = it } }
+    Section("넣는 순서")
     Card {
-        listOf(Category.GYM, Category.RUN, Category.SWIM).forEach { c ->
-            Stepper(c.label, draft.minimums.firstOrNull { it.category == c }?.perWeek ?: 0, "회") { draft = draft.withMin(c, it) }
-        }
+        Ask("최소 횟수 넣는 순서")
+        PriorityEditor(draft) { draft = it }
+        Ask("빈 시간 채우는 순서")
+        FillOrderEditor(draft) { draft = it }
     }
-    Section("하체")
-    Card {
-        Stepper("주 최소", draft.legs.minPerWeek, "회") { draft = draft.copy(legs = draft.legs.copy(minPerWeek = it)) }
-        Stepper("주 최대", draft.legs.maxPerWeek, "회") { draft = draft.copy(legs = draft.legs.copy(maxPerWeek = it)) }
-        Stepper("하체 사이", draft.legs.minHoursBetween, "시간", step = 12) { draft = draft.copy(legs = draft.legs.copy(minHoursBetween = it)) }
-    }
+    Section("고정 일정 (강습 등)")
+    Card { FixedListEditor(draft) { draft = it } }
     Section("하루")
     Card {
         Stepper("하루 최대", draft.day.maxSessions, "개") { draft = draft.copy(day = draft.day.copy(maxSessions = it)) }
@@ -351,7 +356,7 @@ private fun RulesScreen(model: WorkoutModel, toReplan: () -> Unit) {
             Line(a.days.joinToString("") { Reasons.day(LocalDate.of(2027, 3, 1).plusDays(it.value - 1L)).takeLast(2).take(1) },
                 a.windows.joinToString(", ") { "${it.start}~${it.end}" })
         }
-        draft.fixed.forEach { Line("고정: ${it.label}", "${Reasons.day(LocalDate.of(2027, 3, 1).plusDays(it.day.value - 1L)).takeLast(2).take(1)} ${it.start}") }
+
         draft.exceptions.forEach { Line("예외: ${it.label}", "${it.start.toString().replace('T', ' ')} ~ ${it.end.toString().replace('T', ' ')}") }
         draft.facilities.forEach { f ->
             Line(f.name, "${f.open.start}~${f.open.end}" + f.closures.joinToString("") { " · ${it.label}" })
@@ -385,9 +390,6 @@ private fun RulesScreen(model: WorkoutModel, toReplan: () -> Unit) {
 
     if (jsonOpen) JsonDialog(draft, onClose = { jsonOpen = false }) { draft = it; jsonOpen = false }
 }
-
-private fun Rules.withMin(c: Category, n: Int): Rules =
-    copy(minimums = minimums.filter { it.category != c } + Minimum(c, n))
 
 @Composable
 private fun Stepper(label: String, value: Int, unit: String, step: Int = 1, onChange: (Int) -> Unit) {

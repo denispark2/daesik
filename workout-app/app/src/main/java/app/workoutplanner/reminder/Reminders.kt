@@ -175,7 +175,7 @@ object Reminders {
                 val s = snap.plan?.sessions?.firstOrNull { PlanOps.key(it) == key } ?: return@launch
                 if (s.done || key in snap.checked) return@launch
                 val rules = snap.rules ?: DefaultRules.rules
-                val records = runCatching { HealthRecords.read(ctx, s.start.minusHours(2), s.end.plusHours(2)) }.getOrNull()
+                val records = runCatching { HealthRecords.read(ctx, s.start.minusHours(2), s.end.plusHours(2), rules) }.getOrNull()
                 if (records == null) {
                     // 권한 없음·Health Connect 없음 → 기록을 볼 수 없으니 직접 물음
                     ask(ctx, key, "${s.start.format(HM)} ${Reasons.what(s)} 했어요? (워치 기록을 확인할 수 없어요)", null)
@@ -184,7 +184,7 @@ object Reminders {
                 val v = RecordMatcher.check(listOf(s), records, LocalDateTime.now(), rules).firstOrNull() ?: return@launch
                 when (v.verdict) {
                     Verdict.DONE -> PlanOps.markDone(ctx, key)
-                    else -> ask(ctx, key, v.question ?: return@launch, v.record?.activity?.name)
+                    else -> ask(ctx, key, v.question ?: return@launch, v.record?.activity)
                 }
             } finally {
                 done()

@@ -1,0 +1,406 @@
+package app.workoutplanner.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.workoutplanner.data.Catalog
+import app.workoutplanner.data.HealthTypes
+import app.workoutplanner.planner.ActivityDef
+import app.workoutplanner.planner.Constraint
+import app.workoutplanner.planner.CountRule
+import app.workoutplanner.planner.ExcludeRule
+import app.workoutplanner.planner.FixedSession
+import app.workoutplanner.planner.GapRule
+import app.workoutplanner.planner.Rules
+import app.workoutplanner.planner.Target
+import app.workoutplanner.planner.def
+import app.workoutplanner.planner.describe
+import app.workoutplanner.planner.label
+import app.workoutplanner.planner.removeActivity
+import app.workoutplanner.planner.targetChoices
+import app.workoutplanner.planner.upsertActivity
+import java.time.DayOfWeek
+import java.time.LocalTime
+
+/*
+ * 운동·규칙 편집 부품. 첫 실행 질문(Onboarding)과 '내 규칙' 화면이 같이 씀.
+ * 모두 Rules 를 받아 바뀐 Rules 를 돌려줌 (저장은 부르는 쪽).
+ */
+
+internal val DAY_LABEL = listOf("월", "화", "수", "목", "금", "토", "일")
+
+// ---------- 운동 목록 ----------
+
+/** 운동 한 줄 설명: "수영 · 실내 · 60분 · 워치: 수영(실내)" */
+internal fun summary(a: ActivityDef): String = listOfNotNull(
+    a.group?.takeIf { it != a.name }?.let { "묶음 $it" },
+    if (a.outdoor) "야외" else "실내",
+    "${a.minutes}분",
+    a.parts.takeIf { it.isNotEmpty() }?.let { "부위 ${it.joinToString("·")}" },
+    a.healthTypes.takeIf { it.isNotEmpty() }?.let { "워치: ${it.joinToString("·") { t -> HealthTypes.label(t) }}" } ?: "워치 기록 확인 안 함",
+).joinToString(" · ")
+
+/** 운동 목록: 눌러서 수정, 삭제, 직접 추가. 삭제하면 그 운동 규칙·순서·고정 일정도 같이 지움. */
+@Composable
+internal fun ActivityListEditor(
+    rules: Rules,
+    onChange: (Rules) -> Unit,
+    /** 새 운동 넣기 (기본 규칙·순서도 같이). 수정은 그대로 바꿈 */
+    add: (Rules, ActivityDef) -> Rules = { r, a -> Catalog.add(r, a, resetOrders = false) },
+    remove: (Rules, String) -> Rules = { r, id -> r.removeActivity(id) },
+) {
+    var editing by remember { mutableStateOf<ActivityDef?>(null) }
+    var isNew by remember { mutableStateOf(false) }
+    if (rules.activities.isEmpty()) Hint("운동이 없어요. 아래에서 추가해 주세요")
+    rules.activities.forEachIndexed { i, a ->
+        if (i > 0) HorizontalDivider(color = C.line)
+        Row(Modifier.fillMaxWidth().clickable { editing = a; isNew = false }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(a.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = color(a.id, a.name))
+                Text(summary(a), fontSize = 11.5.sp, color = C.sub)
+            }
+            Text("수정", fontSize = 12.sp, color = C.sub)
+        }
+    }
+    Pill("+ 운동 직접 추가", {
+        editing = ActivityDef(Catalog.newId(rules.activities.map { it.id }), "")
+        isNew = true
+    }, ghost = true)
+    editing?.let { a ->
+        ActivityDialog(
+            initial = a, rules = rules, isNew = isNew,
+            onSave = { onChange(if (isNew) add(rules, it) else rules.upsertActivity(it)); editing = null },
+            onDelete = { onChange(remove(rules, a.id)); editing = null },
+            onClose = { editing = null },
+        )
+    }
+}
+
+/** 운동 추가·수정 창: 이름, 묶음, 실내/야외, 1회 시간, 부위, 워치 기록 종류. */
+@Composable
+internal fun ActivityDialog(
+    initial: ActivityDef, rules: Rules, isNew: Boolean,
+    onSave: (ActivityDef) -> Unit, onDelete: () -> Unit, onClose: () -> Unit,
+) {
+    var name by remember { mutableStateOf(initial.name) }
+    var group by remember { mutableStateOf(initial.group.orEmpty()) }
+    var outdoor by remember { mutableStateOf(initial.outdoor) }
+    var minutes by remember { mutableStateOf(initial.minutes) }
+    var parts by remember { mutableStateOf(initial.parts.joinToString(", ")) }
+    var types by remember { mutableStateOf(initial.healthTypes.toSet()) }
+    var err by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(if (isNew) "운동 추가" else "운동 수정") },
+        text = {
+            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                OutlinedTextField(name, { name = it }, label = { Text("이름 (예: 요가)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(group, { group = it }, label = { Text("묶음 (비우면 이름과 같음, 예: 수영)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                val groups = rules.activities.filter { it.id != initial.id }.map { it.group ?: it.name }.distinct()
+                if (groups.isNotEmpty()) {
+                    Hint("있는 묶음에 넣기 (주 횟수·워치 기록은 묶음으로 셈)")
+                    Chips(groups, group, { it }) { group = if (group == it) "" else it }
+                }
+                Ask("어디서")
+                Chips(listOf(false, true), outdoor, { if (it) "야외 (날씨 기준 적용)" else "실내" }) { outdoor = it }
+                Ask("1회 시간 (준비 포함)")
+                Chips(listOf(30, 45, 50, 60, 80, 90, 120, 180), minutes, { "${it}분" }) { minutes = it }
+                OutlinedTextField(parts, { parts = it }, label = { Text("나눠서 셀 부위 (쉼표로, 예: 하체)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Ask("워치 기록 종류 (이 운동으로 볼 기록)")
+                MultiChips(HealthTypes.labels.map { it.first }, types, { HealthTypes.label(it) }) { types = it }
+                Hint("고르지 않으면 워치 기록으로 확인하지 않고, 운동 끝나고 했는지 물어봐요")
+                err?.let { Text(it, color = C.miss, fontSize = 12.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                val n = name.trim()
+                when {
+                    n.isEmpty() -> err = "이름을 적어 주세요"
+                    rules.activities.any { it.id != initial.id && it.name == n } -> err = "같은 이름의 운동이 있어요"
+                    else -> onSave(
+                        initial.copy(
+                            name = n,
+                            group = group.trim().takeIf { it.isNotEmpty() && it != n },
+                            outdoor = outdoor,
+                            minutes = minutes,
+                            parts = parts.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+                            healthTypes = HealthTypes.labels.map { it.first }.filter { it in types },
+                        ),
+                    )
+                }
+            }) { Text("저장") }
+        },
+        dismissButton = {
+            Row {
+                if (!isNew) TextButton(onDelete) { Text("삭제", color = C.miss) }
+                TextButton(onClose) { Text("닫기") }
+            }
+        },
+    )
+}
+
+// ---------- 운동 규칙 (주 최소/최대, 사이 간격, 같이 못 하는 운동) ----------
+
+/** 규칙 목록: 눌러서 수정, 삭제, 추가. */
+@Composable
+internal fun ConstraintListEditor(rules: Rules, onChange: (Rules) -> Unit) {
+    var editing by remember { mutableStateOf<Pair<Int, Constraint?>?>(null) } // (위치, 규칙) 위치 -1 = 새로
+    if (rules.constraints.isEmpty()) Hint("규칙이 없어요")
+    rules.constraints.forEachIndexed { i, c ->
+        if (i > 0) HorizontalDivider(color = C.line)
+        Row(Modifier.fillMaxWidth().clickable { editing = i to c }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(rules.describe(c), fontSize = 13.5.sp, modifier = Modifier.weight(1f))
+            Text("수정", fontSize = 12.sp, color = C.sub)
+        }
+    }
+    Pill("+ 규칙 추가", { editing = -1 to null }, ghost = true)
+    editing?.let { (i, c) ->
+        ConstraintDialog(
+            initial = c, rules = rules,
+            onSave = { n ->
+                onChange(rules.copy(constraints = if (i < 0) rules.constraints + n else rules.constraints.mapIndexed { j, o -> if (j == i) n else o }))
+                editing = null
+            },
+            onDelete = if (i < 0) null else ({ onChange(rules.copy(constraints = rules.constraints.filterIndexed { j, _ -> j != i })); editing = null }),
+            onClose = { editing = null },
+        )
+    }
+}
+
+private enum class Kind(val label: String) { COUNT("주 몇 회"), GAP("사이 간격"), EXCLUDE("같이 못 하는 운동") }
+
+/** 규칙 추가·수정 창. 운동은 운동 목록(묶음·운동·부위)에서 고름. */
+@Composable
+internal fun ConstraintDialog(
+    initial: Constraint?, rules: Rules,
+    onSave: (Constraint) -> Unit, onDelete: (() -> Unit)?, onClose: () -> Unit,
+) {
+    val choices = rules.targetChoices()
+    val first0 = choices.firstOrNull() ?: Target()
+    var kind by remember { mutableStateOf(when (initial) { is GapRule -> Kind.GAP; is ExcludeRule -> Kind.EXCLUDE; else -> Kind.COUNT }) }
+    var a by remember { mutableStateOf(initial?.targets?.firstOrNull() ?: first0) }
+    var b by remember { mutableStateOf((initial as? ExcludeRule)?.then ?: choices.getOrElse(1) { first0 }) }
+    var min by remember { mutableStateOf((initial as? CountRule)?.min ?: 2) }
+    var max by remember { mutableStateOf((initial as? CountRule)?.max) }
+    var hours by remember { mutableStateOf((initial as? GapRule)?.hours ?: 24) }
+    var days by remember { mutableStateOf((initial as? ExcludeRule)?.days ?: 1) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(if (initial == null) "규칙 추가" else "규칙 수정") },
+        text = {
+            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                if (choices.isEmpty()) {
+                    Hint("먼저 운동을 추가해 주세요")
+                    return@Column
+                }
+                Chips(Kind.entries.toList(), kind, { it.label }) { kind = it }
+                Ask(if (kind == Kind.EXCLUDE) "이 운동 한 날" else "운동")
+                Chips(choices, a, { rules.label(it) }) { a = it }
+                when (kind) {
+                    Kind.COUNT -> {
+                        Ask("주 최소")
+                        Chips((0..7).toList(), min, { "${it}회" }) { min = it }
+                        Ask("주 최대")
+                        Chips(listOf<Int?>(null) + (1..7), max, { it?.let { n -> "${n}회" } ?: "상한 없음" }) { max = it }
+                    }
+                    Kind.GAP -> {
+                        Ask("앞 운동 끝 ~ 다음 운동 시작 최소")
+                        Chips(listOf(12, 24, 36, 48, 72), hours, { "${it}시간" }) { hours = it }
+                    }
+                    Kind.EXCLUDE -> {
+                        Ask("언제까지")
+                        Chips((0..3).toList(), days, { if (it == 0) "그날만" else "다음 ${it}일까지" }) { days = it }
+                        Ask("이 운동 안 함")
+                        Chips(choices, b, { rules.label(it) }) { b = it }
+                    }
+                }
+                Why(previewText(rules, kind, a, b, min, max, hours, days))
+            }
+        },
+        confirmButton = {
+            TextButton({
+                if (choices.isEmpty()) return@TextButton onClose()
+                onSave(
+                    when (kind) {
+                        Kind.COUNT -> CountRule(a, min, max?.coerceAtLeast(min))
+                        Kind.GAP -> GapRule(a, hours)
+                        Kind.EXCLUDE -> ExcludeRule(a, b, days)
+                    },
+                )
+            }) { Text("저장") }
+        },
+        dismissButton = {
+            Row {
+                onDelete?.let { TextButton(it) { Text("삭제", color = C.miss) } }
+                TextButton(onClose) { Text("닫기") }
+            }
+        },
+    )
+}
+
+private fun previewText(r: Rules, kind: Kind, a: Target, b: Target, min: Int, max: Int?, hours: Int, days: Int) = r.describe(
+    when (kind) {
+        Kind.COUNT -> CountRule(a, min, max?.coerceAtLeast(min))
+        Kind.GAP -> GapRule(a, hours)
+        Kind.EXCLUDE -> ExcludeRule(a, b, days)
+    },
+)
+
+// ---------- 순서 (최소 횟수 넣는 순서, 빈 시간 채우는 순서) ----------
+
+/** 순서 목록: ↑ ↓ 로 옮기고 ✕ 로 빼고, 아래 칩으로 추가. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun <T> OrderEditor(items: List<T>, all: List<T>, label: (T) -> String, onChange: (List<T>) -> Unit) {
+    if (items.isEmpty()) Hint("비어 있어요")
+    items.forEachIndexed { i, t ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${i + 1}. ${label(t)}", fontSize = 13.5.sp, modifier = Modifier.weight(1f))
+            Small("↑") { if (i > 0) onChange(items.toMutableList().apply { add(i - 1, removeAt(i)) }) }
+            Small("↓") { if (i < items.lastIndex) onChange(items.toMutableList().apply { add(i + 1, removeAt(i)) }) }
+            Small("✕") { onChange(items.filterIndexed { j, _ -> j != i }) }
+        }
+    }
+    val rest = all.filter { it !in items }
+    if (rest.isNotEmpty()) {
+        Hint("추가")
+        FlowRow { rest.forEach { t -> ChipBox("+ ${label(t)}", false) { onChange(items + t) } } }
+    }
+}
+
+@Composable
+private fun Small(t: String, onClick: () -> Unit) = Text(
+    t, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+    modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(99.dp)).background(C.soft).clickable(onClick = onClick)
+        .padding(horizontal = 10.dp, vertical = 4.dp),
+)
+
+/** 최소 횟수 넣는 순서에 쓸 수 있는 칸: 운동마다 하나 + 부위마다 하나. */
+internal fun priorityChoices(r: Rules): List<Target> =
+    r.activities.flatMap { a -> listOf(Target(activity = a.id)) + a.parts.map { Target(activity = a.id, part = it) } }
+
+@Composable
+internal fun PriorityEditor(rules: Rules, onChange: (Rules) -> Unit) {
+    Hint("최소 횟수를 채울 때 위에서부터 넣고, 다 못 넣으면 위에서부터 하나씩 빼요. 제약이 센 운동(야외·간격 규칙)을 위에 두세요. 목록에 없는 운동은 빈 시간 채우기로만 들어가요")
+    OrderEditor(rules.priority, priorityChoices(rules), { rules.label(it) }) { onChange(rules.copy(priority = it)) }
+}
+
+@Composable
+internal fun FillOrderEditor(rules: Rules, onChange: (Rules) -> Unit) {
+    Hint("최소 횟수를 채운 뒤 운동 없는 날(빈 시간)을 이 순서로 채워요")
+    OrderEditor(rules.fill.extraOrder, rules.activities.map { it.id }, { rules.def(it).name }) {
+        onChange(rules.copy(fill = rules.fill.copy(extraOrder = it)))
+    }
+}
+
+// ---------- 고정 일정 ----------
+
+@Composable
+internal fun FixedListEditor(rules: Rules, onChange: (Rules) -> Unit) {
+    var adding by remember { mutableStateOf(false) }
+    if (rules.fixed.isEmpty()) Hint("고정 일정이 없어요 (예: 수영 강습)")
+    rules.fixed.forEachIndexed { i, f ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${DAY_LABEL[f.day.value - 1]} ${f.start} ${f.label} (${f.minutes}분)", fontSize = 13.5.sp, modifier = Modifier.weight(1f))
+            Small("✕") { onChange(rules.copy(fixed = rules.fixed.filterIndexed { j, _ -> j != i })) }
+        }
+    }
+    Pill("+ 고정 일정 추가", { adding = true }, ghost = true)
+    if (adding) FixedDialog(rules, onSave = { onChange(rules.copy(fixed = rules.fixed + it)); adding = false }, onClose = { adding = false })
+}
+
+/** 고정 일정 추가: 운동, 요일(여러 개), 시작, 길이. 모든 규칙보다 먼저 넣음. */
+@Composable
+internal fun FixedDialog(rules: Rules, onSave: (List<FixedSession>) -> Unit, onClose: () -> Unit) {
+    val acts = rules.activities
+    var act by remember { mutableStateOf(acts.firstOrNull { it.id in Catalog.fixedOnly } ?: acts.firstOrNull()) }
+    var days by remember { mutableStateOf(setOf<DayOfWeek>()) }
+    var hour by remember { mutableStateOf(20) }
+    var minutes by remember { mutableStateOf(act?.minutes ?: 60) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("고정 일정 추가") },
+        text = {
+            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                if (act == null) {
+                    Hint("먼저 운동을 추가해 주세요")
+                    return@Column
+                }
+                Ask("운동")
+                Chips(acts, act!!, { it.name }) { act = it; minutes = it.minutes }
+                Ask("요일")
+                MultiChips(DayOfWeek.entries.toList(), days, { DAY_LABEL[it.value - 1] }) { days = it }
+                Ask("시작")
+                Chips((5..22).toList(), hour, { "${it}시" }) { hour = it }
+                Ask("길이 (준비 포함)")
+                Chips(listOf(30, 45, 50, 60, 80, 90, 120), minutes, { "${it}분" }) { minutes = it }
+                Hint("고정 일정은 운동 가능 시간 밖이어도, 다른 규칙보다 먼저 넣어요 (휴관·예외 일정이면 빼요)")
+            }
+        },
+        confirmButton = {
+            TextButton({
+                val a = act ?: return@TextButton onClose()
+                onSave(days.sorted().map { FixedSession(a.id, it, LocalTime.of(hour, 0), minutes, a.name) })
+            }) { Text("추가") }
+        },
+        dismissButton = { TextButton(onClose) { Text("닫기") } },
+    )
+}
+
+// ---------- 작은 부품 ----------
+
+@Composable
+internal fun Ask(text: String) =
+    Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+
+@Composable
+internal fun Hint(text: String) = Text(text, fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+
+@Composable
+internal fun ChipBox(label: String, on: Boolean, onClick: () -> Unit) = Text(
+    label, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+    color = if (on) Color.White else C.ink,
+    modifier = Modifier.padding(end = 6.dp, bottom = 6.dp).clip(RoundedCornerShape(99.dp))
+        .background(if (on) C.ok else C.soft).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun <T> Chips(options: List<T>, selected: T, label: (T) -> String, onPick: (T) -> Unit) =
+    FlowRow { options.forEach { o -> ChipBox(label(o), o == selected) { onPick(o) } } }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun <T> MultiChips(options: List<T>, selected: Set<T>, label: (T) -> String, onChange: (Set<T>) -> Unit) =
+    FlowRow { options.forEach { o -> ChipBox(label(o), o in selected) { onChange(if (o in selected) selected - o else selected + o) } } }
+
+@Composable
+internal fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) =
+    Row(Modifier.fillMaxWidth()) { ChipBox((if (on) "✓ " else "") + label, on) { onChange(!on) } }

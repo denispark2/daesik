@@ -11,13 +11,12 @@ internal typealias Span = Pair<LocalDateTime, LocalDateTime>
 internal class RuleLogic(val rules: Rules, weatherList: List<WeatherHour>) {
     private val weather = weatherList.associateBy { it.time.truncatedTo(ChronoUnit.HOURS) }
 
-    fun activityRule(a: Activity) =
-        rules.activities.firstOrNull { it.activity == a } ?: ActivityRule(a, 60)
+    fun activityRule(a: String): ActivityDef = rules.def(a)
 
-    fun facility(a: Activity): Facility? =
+    fun facility(a: String): Facility? =
         activityRule(a).facility?.let { id -> rules.facilities.firstOrNull { it.id == id } }
 
-    fun isOutdoor(a: Activity) = activityRule(a).outdoor
+    fun isOutdoor(a: String) = activityRule(a).outdoor
 
     fun windowsFor(date: LocalDate): List<TimeWindow> =
         rules.availability.firstOrNull { date.dayOfWeek in it.days }?.windows.orEmpty()
@@ -68,7 +67,7 @@ internal class RuleLogic(val rules: Rules, weatherList: List<WeatherHour>) {
 
     // ---------- 장소·이동 시간 ----------
 
-    fun place(a: Activity): Place? =
+    fun place(a: String): Place? =
         activityRule(a).place?.let { id -> rules.places.firstOrNull { it.id == id } }
 
     /** 시간대 시작 위치(origin)에서 장소까지 이동 (분). */
@@ -79,7 +78,7 @@ internal class RuleLogic(val rules: Rules, weatherList: List<WeatherHour>) {
     }
 
     /** 두 운동 장소가 다르면 그 사이 이동 (분). */
-    fun travelBetween(a: Activity, b: Activity): Int {
+    fun travelBetween(a: String, b: String): Int {
         val pa = place(a) ?: return 0
         val pb = place(b) ?: return 0
         if (pa.id == pb.id) return 0
@@ -94,7 +93,7 @@ internal class RuleLogic(val rules: Rules, weatherList: List<WeatherHour>) {
         val badness get() = avoid.sumOf { it.second }
     }
 
-    fun hits(a: Activity, start: LocalDateTime, end: LocalDateTime): Hits {
+    fun hits(a: String, start: LocalDateTime, end: LocalDateTime): Hits {
         val all = mutableListOf<Triple<String, Severity, Double>>()
         if (isOutdoor(a)) {
             val w = rules.weather
@@ -127,9 +126,19 @@ internal class RuleLogic(val rules: Rules, weatherList: List<WeatherHour>) {
 
     companion object {
         /** 두 운동 사이(앞 운동의 끝 ~ 뒤 운동 시작)가 hours 시간 미만인지 */
-        fun legTooClose(a: PlannedSession, b: PlannedSession, hours: Long): Boolean {
+        fun tooClose(a: PlannedSession, b: PlannedSession, hours: Long): Boolean {
             val (first, second) = if (a.start <= b.start) a to b else b to a
             return second.start.isBefore(first.end.plusHours(hours))
+        }
+
+        /** "A 한 날(+다음 days일)엔 B 안 함"을 s 가 깨는지 (s 가 A 든 B 든). */
+        fun excluded(r: Rules, x: ExcludeRule, s: PlannedSession, others: List<PlannedSession>): Boolean {
+            val n = x.days.toLong()
+            if (r.matches(x.first, s) &&
+                others.any { it !== s && r.matches(x.then, it) && !it.date.isBefore(s.date) && !it.date.isAfter(s.date.plusDays(n)) }
+            ) return true
+            return r.matches(x.then, s) &&
+                others.any { it !== s && r.matches(x.first, it) && !it.date.isAfter(s.date) && !it.date.isBefore(s.date.minusDays(n)) }
         }
 
         fun isWeekday(d: LocalDate) = d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY
