@@ -93,7 +93,13 @@ internal class RuleLogic(val rules: Rules, weatherList: List<WeatherHour>) {
         val badness get() = avoid.sumOf { it.second }
     }
 
-    fun hits(a: String, start: LocalDateTime, end: LocalDateTime): Hits {
+    // 같은 칸을 탐색 중 수없이 다시 보므로 기억해 둠 (12/04: 계획 짜기 느림)
+    private val hitsCache = HashMap<Triple<String, LocalDateTime, LocalDateTime>, Hits>()
+
+    fun hits(a: String, start: LocalDateTime, end: LocalDateTime): Hits =
+        hitsCache.getOrPut(Triple(a, start, end)) { computeHits(a, start, end) }
+
+    private fun computeHits(a: String, start: LocalDateTime, end: LocalDateTime): Hits {
         val all = mutableListOf<Triple<String, Severity, Double>>()
         if (isOutdoor(a)) {
             val w = rules.weather

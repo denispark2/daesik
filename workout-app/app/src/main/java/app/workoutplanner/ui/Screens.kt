@@ -84,9 +84,13 @@ fun WorkoutApp(model: WorkoutModel) {
     when (model.needsOnboarding) {
         null -> { Box(Modifier.fillMaxSize().background(C.bg)); return }
         true -> {
-            Onboarding {
-                model.finishOnboarding(it); tab = 0
-                if (model.location == null) askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            Box(Modifier.fillMaxSize()) {
+                Onboarding {
+                    if (model.working != null) return@Onboarding // 계산 중에 또 누름
+                    model.finishOnboarding(it); tab = 0
+                    if (model.location == null) askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                }
+                model.working?.let { Working(it) }
             }
             return
         }
@@ -118,6 +122,28 @@ fun WorkoutApp(model: WorkoutModel) {
             }
         }
         model.celebrate?.let { Celebration(it) { model.celebrate = null } }
+        model.working?.let { Working(it) }
+    }
+}
+
+/** 계획 짜는 동안 화면 전체를 덮고 문장 + 도는 표시. 뒤 화면은 눌리지 않음. */
+@Composable
+private fun Working(text: String) {
+    Box(
+        Modifier.fillMaxSize().background(Color(0x66000000))
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.clip(RoundedCornerShape(16.dp)).background(C.card).padding(horizontal = 28.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            androidx.compose.material3.CircularProgressIndicator(color = C.ink, modifier = Modifier.size(36.dp))
+            Spacer(Modifier.height(14.dp))
+            Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = C.ink)
+            Spacer(Modifier.height(4.dp))
+            Text("규칙이 많으면 몇 초 걸려요", fontSize = 12.sp, color = C.sub)
+        }
     }
 }
 
@@ -145,7 +171,14 @@ private fun TodayScreen(model: WorkoutModel, toReplan: () -> Unit) {
 private fun todayWhy(model: WorkoutModel, list: List<PlannedSession>): String {
     val r = model.plan?.reasons.orEmpty()
     val day = list.firstOrNull()?.let { Reasons.day(it.date) }
-    return r.firstOrNull { day != null && it.contains(day) } ?: r.firstOrNull() ?: "규칙대로 짠 계획이에요. 날씨는 다음 단계에서 연결돼요."
+    return r.firstOrNull { day != null && it.contains(day) } ?: r.firstOrNull() ?: defaultWhy(model)
+}
+
+/** 바꾼 이유가 없을 때 (12/04 집 확인: "날씨는 다음 단계에서 연결돼요"가 남아 있었음 — 날씨는 이미 연결됨) */
+private fun defaultWhy(model: WorkoutModel): String = when {
+    model.rules.activities.none { it.outdoor } -> "규칙대로 짠 계획이에요."
+    model.weatherAt != null -> "규칙과 날씨 예보대로 짠 계획이에요."
+    else -> "규칙대로 짠 계획이에요. 날씨 예보를 아직 못 받아 날씨는 안 봤어요 ('규칙' 탭 날씨 칸)."
 }
 
 @Composable

@@ -116,8 +116,11 @@ internal class Planner(private val req: PlanRequest) {
         }
 
         // 피할 시간(날씨·붐빔)은 다른 시간이 없을 때만, 적게 쓰는 안부터
-        fun trySearch(list: List<Item>) =
-            (0..list.size).asSequence().mapNotNull { search(list, base, avoidBudget = it) }.firstOrNull()
+        // 피할 시간을 다 써도(가장 느슨) 안 되면 더 줄여 봐야 안 됨 → 한 번만 찾고 넘어감 (12/04: 느림)
+        fun trySearch(list: List<Item>): List<PlannedSession>? {
+            if (search(list, base, avoidBudget = list.size) == null) return null
+            return (0..list.size).asSequence().mapNotNull { search(list, base, avoidBudget = it) }.firstOrNull()
+        }
         var result = trySearch(items)
         // 다 못 넣으면 우선순위 앞쪽(제약이 센 것)부터 하나씩 뺌. 부위 칸을 빼면 넓은 규칙(예: 헬스 횟수)은 일반 칸으로 채움
         while (result == null && items.isNotEmpty()) {
@@ -145,9 +148,12 @@ internal class Planner(private val req: PlanRequest) {
     private fun search(items: List<Item>, base: List<PlannedSession>, avoidBudget: Int): List<PlannedSession>? {
         nodes = 0
         val cache = items.distinct().associateWith { candidates(it.activity, it.part) }
+        val slotDays = cache.values.flatten().map { it.session.date }.toSet()
         fun dfs(i: Int, placed: List<PlannedSession>): List<PlannedSession>? {
             if (i == items.size) return placed
             if (++nodes > NODE_LIMIT) return null
+            // 남은 날에 들어갈 자리가 남은 운동 수보다 적으면 더 볼 필요 없음 (12/04: 주 중간에 짤 때 느림)
+            if (items.size - i > capacity(slotDays, placed)) return null
             val item = items[i]
             // 같은 운동은 시간순으로만 (중복 탐색 줄임). 사이 간격 규칙이 있는 운동은 서로 멀리 두려고 순서 제한 없음
             val prevSame = if (spreadRules(item).isNotEmpty()) null
@@ -160,6 +166,31 @@ internal class Planner(private val req: PlanRequest) {
             return null
         }
         return dfs(0, base)
+    }
+
+    /**
+     * 더 넣을 수 있는 운동 수의 상한 (하루 최대 개수·평일 2개 주 N회만 봄. 실제로는 이보다 적을 수 있음).
+     * slotDays: 후보 칸이 하나라도 있는 날 (지난 날·휴장 날은 0)
+     */
+    private fun capacity(slotDays: Set<LocalDate>, placed: List<PlannedSession>): Int {
+        val all = done + placed
+        val max = r.day.maxSessions
+        fun load(d: LocalDate) = all.count { it.date == d }
+        var total = 0
+        val extras = mutableListOf<Int>()
+        var doublesUsed = 0
+        for (d in days) {
+            val l = load(d)
+            if (RuleLogic.isWeekday(d) && l >= 2) doublesUsed++
+            if (d !in slotDays) continue
+            val room = (max - l).coerceAtLeast(0)
+            if (!RuleLogic.isWeekday(d)) { total += room; continue }
+            if (l >= 2) { total += room; continue }
+            if (l == 0 && room > 0) total += 1
+            extras += (max - maxOf(l, 1)).coerceAtLeast(0)
+        }
+        val left = (r.day.weekdayDoubleMaxPerWeek - doublesUsed).coerceAtLeast(0)
+        return total + extras.sortedDescending().take(left).sum()
     }
 
     private fun preference(item: Item, placed: List<PlannedSession>): Comparator<Slot> {
@@ -261,8 +292,11 @@ internal class Planner(private val req: PlanRequest) {
                 }
                 // 이동 시간만큼 늦게 시작 (예: 퇴근 18:00 + 회사 근처 헬스장 10분 → 18:10부터)
                 val travel = logic.travelFrom(w.origin, logic.place(a))
-                if (travel > 0) segs = RuleLogic.subtract(segs, date.atTime(w.start) to date.atTime(w.start).plusMinutes(travel.toLong()))
-                segs.flatMap { (s, e) -> slotsIn(s, e, ar, fac, wi, part, exactFirst = travel > 0) }
+                val arrive = date.atTime(w.start).plusMinutes(travel.toLong())
+                if (travel > 0) segs = RuleLogic.subtract(segs, date.atTime(w.start) to arrive)
+                // 도착 시각 그대로 시작하는 건 구간이 도착 시각에서 시작할 때만.
+                // '지금 이후만 짜기'로 잘린 구간(예: 19:39)은 30분 단위로 맞춤 (12/04 집 확인: 19:39 시작)
+                segs.flatMap { (s, e) -> slotsIn(s, e, ar, fac, wi, part, exactFirst = travel > 0 && s == arrive) }
             }
         }
     }
@@ -355,6 +389,7 @@ internal class Planner(private val req: PlanRequest) {
     }
 
     companion object {
-        const val NODE_LIMIT = 20_000
+        /** 탐색 칸 수 한도. 테스트에서 성공한 탐색은 최대 약 1,000칸 → 5배 여유 (12/04: 20,000 → 5,000, 느림) */
+        const val NODE_LIMIT = 5_000
     }
 }

@@ -60,6 +60,16 @@ class WorkoutModel(private val context: Context) {
         private set
     var weatherNote: String? by mutableStateOf(null)
         private set
+    /** 계획 짜는 중이면 화면에 보여줄 문장 (12/04 집 확인: 계산하는 동안 화면 변화가 없어 버튼을 여러 번 누름) */
+    var working: String? by mutableStateOf(null)
+        private set
+
+    /** 안쪽에서 또 부르면 바깥 문장 그대로 두고, 바깥이 끝날 때만 지움 */
+    private suspend fun <T> busy(text: String, block: suspend () -> T): T {
+        val outer = working != null
+        if (!outer) working = text
+        try { return block() } finally { if (!outer) working = null }
+    }
 
     init {
         scope.launch { load() }
@@ -82,7 +92,7 @@ class WorkoutModel(private val context: Context) {
         val week = thisWeek()
         // 새 주 계획은 지금 이후만 짬 (주 중간에 처음 열어도 지난 날을 '못 함'으로 채우지 않음)
         plan = if (saved != null && saved.weekStart == week) saved
-        else commit(compute(rules, week, doneOf(saved), replanFrom = LocalDateTime.now(), previous = null))
+        else busy("이번 주 계획 짜는 중…") { commit(compute(rules, week, doneOf(saved), replanFrom = LocalDateTime.now(), previous = null)) }
         needsOnboarding = false
     }
 
@@ -112,11 +122,14 @@ class WorkoutModel(private val context: Context) {
 
     /** 첫 실행 질문 끝 → 규칙 저장 + 첫 주 계획. */
     fun finishOnboarding(r: Rules) = scope.launch {
-        lock.withLock {
-            rules = r
-            store.writeRules(r)
+        if (working != null) return@launch // 계산 중에 또 누름
+        busy("첫 주 계획 짜는 중…") {
+            lock.withLock {
+                rules = r
+                store.writeRules(r)
+            }
+            load()
         }
-        load()
     }
 
     /**
@@ -193,6 +206,7 @@ class WorkoutModel(private val context: Context) {
 
     /** '오늘은 못 해요' — 오늘 남은 운동은 빼고 내일부터 다시 짬. */
     fun skipToday() = scope.launch {
+        if (working != null) return@launch
         replanFrom(LocalDate.now().plusDays(1).atStartOfDay(), "오늘 운동 못 함", rules, dropTodayFrom = LocalDate.now())
     }
 
@@ -210,7 +224,7 @@ class WorkoutModel(private val context: Context) {
         from: LocalDateTime, cause: String, r: Rules, dropTodayFrom: LocalDate?,
     ) = lock.withLock {
         if (plan == null) return@withLock
-        val rp = PlanOps.replan(context, from, cause, r, dropTodayFrom) ?: return@withLock
+        val rp = busy("계획 다시 짜는 중…") { PlanOps.replan(context, from, cause, r, dropTodayFrom) } ?: return@withLock
         replan = rp
         pending = true
         replanNote = null
