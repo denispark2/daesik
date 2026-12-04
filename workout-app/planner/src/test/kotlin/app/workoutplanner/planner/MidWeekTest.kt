@@ -53,5 +53,7 @@ class MidWeekTest {
         assertTrue(p.sessions.all { !it.start.isBefore(from) })
         // 잘린 시각(지금)에서는 30분 단위로 맞춤. 이동 시간 도착 시각(예: 18:10)만 그대로
         p.sessions.forEach { assertTrue(it.start.minute % 10 == 0, "어긋난 시작: $it") }
+        // 다 못 넣으면 순서 아래(실내)부터 뺌 → 맨 위 러닝은 들어감 (12/04 "실내부터 빼")
+        assertTrue(p.sessions.any { it.activity == "RUN" }, "러닝이 빠짐")
     }
 }

@@ -122,9 +122,9 @@ internal class Planner(private val req: PlanRequest) {
             return (0..list.size).asSequence().mapNotNull { search(list, base, avoidBudget = it) }.firstOrNull()
         }
         var result = trySearch(items)
-        // 다 못 넣으면 우선순위 앞쪽(제약이 센 것)부터 하나씩 뺌. 부위 칸을 빼면 넓은 규칙(예: 헬스 횟수)은 일반 칸으로 채움
+        // 다 못 넣으면 우선순위 뒤쪽(기본 순서면 실내 운동)부터 하나씩 뺌 (12/04 사용자 결정 "실내부터 빼"). 부위 칸을 빼면 넓은 규칙(예: 헬스 횟수)은 일반 칸으로 채움
         while (result == null && items.isNotEmpty()) {
-            val kind = items.first()
+            val kind = items.last()
             caps[kind] = items.count { it == kind } - 1
             items = buildItems(have, caps)
             result = trySearch(items)

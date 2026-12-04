@@ -308,7 +308,7 @@ internal fun priorityChoices(r: Rules): List<Target> =
 
 @Composable
 internal fun PriorityEditor(rules: Rules, onChange: (Rules) -> Unit) {
-    Hint("최소 횟수를 채울 때 위에서부터 넣고, 다 못 넣으면 위에서부터 하나씩 빼요. 제약이 센 운동(야외·간격 규칙)을 위에 두세요. 목록에 없는 운동은 빈 시간 채우기로만 들어가요")
+    Hint("최소 횟수를 채울 때 위에서부터 넣고, 다 못 넣으면 아래에서부터 하나씩 빼요. 꼭 하고 싶은 운동을 위에 두세요. 목록에 없는 운동은 빈 시간 채우기로만 들어가요")
     OrderEditor(rules.priority, priorityChoices(rules), { rules.label(it) }) { onChange(rules.copy(priority = it)) }
 }
 
