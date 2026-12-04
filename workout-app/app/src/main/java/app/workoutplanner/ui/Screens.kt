@@ -360,19 +360,14 @@ private fun RulesScreen(model: WorkoutModel, toReplan: () -> Unit) {
     var draft by remember(model.rules) { mutableStateOf(model.rules) }
     var jsonOpen by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
+    var more by rememberSaveable { mutableStateOf(false) }
     Title("내 규칙", "바꾸고 저장하면 남은 날을 다시 짜요")
 
-    Section("운동 목록 (눌러서 수정·삭제, 직접 추가)")
+    // 자주 고치는 것만 위에, 나머지는 「더 보기」 안 (12/04 사용자 결정 "'내 규칙' 탭도 줄여줘")
+    Section("운동")
     Card { ActivityListEditor(draft, { draft = it }) }
-    Section("운동 규칙 (주 최소/최대, 사이 간격, 같이 못 하는 운동)")
+    Section("운동 규칙")
     Card { ConstraintListEditor(draft) { draft = it } }
-    Section("넣는 순서")
-    Card {
-        Ask("최소 횟수 넣는 순서")
-        PriorityEditor(draft) { draft = it }
-        Ask("빈 시간 채우는 순서")
-        FillOrderEditor(draft) { draft = it }
-    }
     Section("고정 일정 (강습 등)")
     Card { FixedListEditor(draft) { draft = it } }
     Section("하루")
@@ -380,46 +375,60 @@ private fun RulesScreen(model: WorkoutModel, toReplan: () -> Unit) {
         Stepper("하루 최대", draft.day.maxSessions, "개") { draft = draft.copy(day = draft.day.copy(maxSessions = it)) }
         Stepper("운동 사이", draft.day.minGapMinutes, "분", step = 30) { draft = draft.copy(day = draft.day.copy(minGapMinutes = it)) }
         Stepper("평일 2개는 주", draft.day.weekdayDoubleMaxPerWeek, "회까지") { draft = draft.copy(day = draft.day.copy(weekdayDoubleMaxPerWeek = it)) }
-        Stepper("빈 시간 채우기", draft.fill.extraUpToPerDay, "개까지") { draft = draft.copy(fill = draft.fill.copy(extraUpToPerDay = it)) }
-        Stepper("기록 보정", draft.recordPaddingMinutes, "분", step = 5) { draft = draft.copy(recordPaddingMinutes = it) }
     }
-    Section("시간·일정 (JSON 편집에서 바꿈)")
-    Card {
-        draft.availability.forEach { a ->
-            Line(a.days.joinToString("") { Reasons.day(LocalDate.of(2027, 3, 1).plusDays(it.value - 1L)).takeLast(2).take(1) },
-                a.windows.joinToString(", ") { "${it.start}~${it.end}" })
-        }
-
-        draft.exceptions.forEach { Line("예외: ${it.label}", "${it.start.toString().replace('T', ' ')} ~ ${it.end.toString().replace('T', ' ')}") }
-        draft.facilities.forEach { f ->
-            Line(f.name, "${f.open.start}~${f.open.end}" + f.closures.joinToString("") { " · ${it.label}" })
-        }
-    }
-    Section("날씨 (기상청 단기예보 + 에어코리아 미세먼지)")
+    Section("날씨")
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) model.locateAndRefreshWeather() else msg = "위치 권한이 없어 날씨를 못 받아요"
     }
     Card {
-        Line("인증키", if (WeatherSync.hasKey()) "있음" else "없음 (local.properties)", if (WeatherSync.hasKey()) C.ok else C.miss)
-        Line("위치", model.location?.let { it.adminArea ?: "받음 (시·도 모름)" } ?: "없음", if (model.location != null) C.ok else C.warn)
         Line("받은 시각", model.weatherAt?.replace('T', ' ') ?: "아직 없음", if (model.weatherAt != null) C.ok else C.warn)
         model.weatherNote?.let { Why(it) }
-        Why("앱을 열 때(30분에 한 번)와 매일 아침 5시 반쯤 받아요. 비·눈·미세먼지·추위·폭염 판정이 바뀌면 남은 계획을 다시 짜요. 단기예보는 약 3일 뒤까지라 그 뒤는 날씨 없이 짜고, 매일 새로 받을 때 반영돼요.")
-        Pill("위치 다시 받기", { askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }, ghost = true)
-        Pill("날씨 지금 받기", { model.refreshWeather() }, ghost = true)
+        if (model.location == null) Pill("위치 받기", { askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }, ghost = true)
+        else Pill("날씨 지금 받기", { model.refreshWeather() }, ghost = true)
     }
     msg?.let { Why(it) }
     Pill("저장하고 다시 짜기", {
         model.saveRules(draft); toReplan()
     })
-    Pill("규칙 JSON 편집", { jsonOpen = true }, ghost = true)
-    Pill("rules.json 가져오기", {
-        val f = File(ctx.getExternalFilesDir(null), "rules.json")
-        msg = if (!f.exists()) "파일 없음: ${f.absolutePath}" else runCatching { draft = PlanJson.rules(f.readText()); "가져옴 — 저장을 눌러야 적용돼요" }
-            .getOrElse { "읽기 실패: ${it.message}" }
-    }, ghost = true)
-    Pill("알림 테스트 (10초 뒤)", { Reminders.test(ctx); msg = "10초 뒤 알림이 와요 (알림 권한 필요)" }, ghost = true)
-    Pill("처음 질문 다시 하기", { model.restartOnboarding() }, ghost = true)
+    Pill("처음 질문 다시 하기 (운동 시간·장소 바꾸기)", { model.restartOnboarding() }, ghost = true)
+
+    Toggle("더 보기 (넣는 순서·시간표·날씨 자세히·JSON·알림 테스트)", more) { more = it }
+    if (more) {
+        Section("넣는 순서")
+        Card {
+            Ask("최소 횟수 넣는 순서")
+            PriorityEditor(draft) { draft = it }
+            Ask("빈 시간 채우는 순서")
+            FillOrderEditor(draft) { draft = it }
+            Stepper("빈 시간 채우기", draft.fill.extraUpToPerDay, "개까지") { draft = draft.copy(fill = draft.fill.copy(extraUpToPerDay = it)) }
+            Stepper("기록 보정", draft.recordPaddingMinutes, "분", step = 5) { draft = draft.copy(recordPaddingMinutes = it) }
+        }
+        Section("시간·일정 (JSON 편집에서 바꿈)")
+        Card {
+            draft.availability.forEach { a ->
+                Line(a.days.joinToString("") { Reasons.day(LocalDate.of(2027, 3, 1).plusDays(it.value - 1L)).takeLast(2).take(1) },
+                    a.windows.joinToString(", ") { "${it.start}~${it.end}" })
+            }
+            draft.exceptions.forEach { Line("예외: ${it.label}", "${it.start.toString().replace('T', ' ')} ~ ${it.end.toString().replace('T', ' ')}") }
+            draft.facilities.forEach { f ->
+                Line(f.name, "${f.open.start}~${f.open.end}" + f.closures.joinToString("") { " · ${it.label}" })
+            }
+        }
+        Section("날씨 자세히 (기상청 단기예보 + 에어코리아 미세먼지)")
+        Card {
+            Line("인증키", if (WeatherSync.hasKey()) "있음" else "없음 (local.properties)", if (WeatherSync.hasKey()) C.ok else C.miss)
+            Line("위치", model.location?.let { it.adminArea ?: "받음 (시·도 모름)" } ?: "없음", if (model.location != null) C.ok else C.warn)
+            Why("앱을 열 때(30분에 한 번)와 매일 아침 5시 반쯤 받아요. 비·눈·미세먼지·추위·폭염 판정이 바뀌면 남은 계획을 다시 짜요. 단기예보는 약 3일 뒤까지라 그 뒤는 날씨 없이 짜고, 매일 새로 받을 때 반영돼요.")
+            Pill("위치 다시 받기", { askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }, ghost = true)
+        }
+        Pill("규칙 JSON 편집", { jsonOpen = true }, ghost = true)
+        Pill("rules.json 가져오기", {
+            val f = File(ctx.getExternalFilesDir(null), "rules.json")
+            msg = if (!f.exists()) "파일 없음: ${f.absolutePath}" else runCatching { draft = PlanJson.rules(f.readText()); "가져옴 — 저장을 눌러야 적용돼요" }
+                .getOrElse { "읽기 실패: ${it.message}" }
+        }, ghost = true)
+        Pill("알림 테스트 (10초 뒤)", { Reminders.test(ctx); msg = "10초 뒤 알림이 와요 (알림 권한 필요)" }, ghost = true)
+    }
 
     if (jsonOpen) JsonDialog(draft, onClose = { jsonOpen = false }) { draft = it; jsonOpen = false }
 }
