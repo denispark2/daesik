@@ -58,9 +58,12 @@ private class PlaceAnswer(area: Area, travel: Int) {
 
 /** 첫 실행 질문 답 (기본값 미리 골라 둠 — 나중에 '내 규칙'에서 수정). */
 private class Answers {
-    /** 운동 목록·운동 규칙·순서·고정 일정 (질문하면서 바로 고침) */
+    /**
+     * 운동 목록 + 기본 규칙·순서 (질문하면서 바로 고침).
+     * 수영 강습은 기본에서 뺌: 고정 일정 질문을 없애서(12/04) 질문만으로는 강습 시간을 못 넣음 → '내 규칙'에서 추가
+     */
     var draft by mutableStateOf(
-        listOf("GYM", "RUN", "FREE_SWIM", "SWIM_LESSON").fold(Rules(availability = emptyList(), activities = emptyList())) { r, id ->
+        listOf("GYM", "RUN", "FREE_SWIM").fold(Rules(availability = emptyList(), activities = emptyList())) { r, id ->
             Catalog.add(r, Catalog.presets.first { it.id == id })
         },
     )
@@ -139,9 +142,7 @@ fun Onboarding(onDone: (Rules) -> Unit) {
         "언제 운동할 수 있나요?" to { StepTimes(a) },
         "운동은 어디서 하나요?" to { StepPlaces(a) },
         "하루에 몇 개까지, 얼마나 쉬고?" to { StepDay(a) },
-        "운동 규칙" to { StepRules(a) },
-        "고정 일정 (강습 등)" to { FixedListEditor(a.draft) { a.draft = it } },
-        "넣는 순서" to { StepOrder(a) },
+        // 운동 규칙·고정 일정·넣는 순서는 질문에서 뺌 (12/04 사용자 결정): 기본값으로 두고 '내 규칙'에서 고침
         "날씨 기준 (야외 운동)" to { StepWeather(a) },
         "알림" to { StepAlarm(a) },
     )
@@ -167,18 +168,13 @@ fun Onboarding(onDone: (Rules) -> Unit) {
 
 @Composable
 private fun StepActivities(a: Answers) {
-    Ask("목록에서 고르기 (여러 개)")
-    val picked = a.draft.activities.map { it.id }.toSet()
-    MultiChips(Catalog.presets, Catalog.presets.filter { it.id in picked }.toSet(), { it.name }) { now ->
-        val nowIds = now.map { it.id }.toSet()
-        var r = a.draft
-        Catalog.presets.filter { it.id in nowIds && it.id !in picked }.forEach { r = Catalog.add(r, it) }
-        Catalog.presets.filter { it.id !in nowIds && it.id in picked }.forEach { r = Catalog.remove(r, it.id) }
-        a.draft = r
-    }
-    Ask("고른 운동 (눌러서 시간·실내/야외·워치 기록 종류 수정)")
-    ActivityListEditor(a.draft, { a.draft = it }, add = { r, d -> Catalog.add(r, d) }, remove = { r, id -> Catalog.remove(r, id) })
-    Why("목록에 없는 운동은 '운동 직접 추가'로 넣어요. 같은 묶음(예: 수영 강습·자유수영 → 수영)은 주 횟수를 같이 세요.")
+    // 고른 운동만 보여줌 (12/04 사용자 결정). 다른 운동은 「+ 운동 추가」에서
+    ActivityListEditor(
+        a.draft, { a.draft = it },
+        add = { r, d -> Catalog.add(r, d) }, remove = { r, id -> Catalog.remove(r, id) },
+        presets = Catalog.presets.filter { it.id !in Catalog.fixedOnly },
+    )
+    Hint("눌러서 고치거나 빼요. 수영 강습처럼 정해진 시간에 하는 운동은 '내 규칙' → 고정 일정에서 넣어요")
 }
 
 @Composable
@@ -202,7 +198,7 @@ private fun StepCounts(a: Answers) {
             }
         }
     }
-    Hint("상한·사이 간격·같이 못 하는 운동은 다음 '운동 규칙'에서 정해요")
+    Hint("상한·사이 간격·같이 못 하는 운동·넣는 순서는 기본값으로 두고, 나중에 '내 규칙'에서 고쳐요")
 }
 
 @Composable
@@ -254,20 +250,6 @@ private fun StepDay(a: Answers) {
     Chips(listOf(60, 90, 120, 180), a.gap, { if (it % 60 == 0) "${it / 60}시간" else "${it / 60}시간 ${it % 60}분" }) { a.gap = it }
     Ask("평일에 하루 2개는 주 몇 번까지")
     Chips((0..5).toList(), a.weekdayDoubles, { "${it}번" }) { a.weekdayDoubles = it }
-}
-
-@Composable
-private fun StepRules(a: Answers) {
-    Hint("주 최소/최대, 같은 운동 사이 간격, \"A 한 날(+다음 날)엔 B 안 함\"을 운동마다 정할 수 있어요. 눌러서 고치거나 지워요")
-    ConstraintListEditor(a.draft) { a.draft = it }
-}
-
-@Composable
-private fun StepOrder(a: Answers) {
-    Ask("최소 횟수 넣는 순서")
-    PriorityEditor(a.draft) { a.draft = it }
-    Ask("빈 시간 채우는 순서")
-    FillOrderEditor(a.draft) { a.draft = it }
 }
 
 @Composable
