@@ -139,9 +139,9 @@ internal class Checker(
     }
 
     private fun duration(): RuleCheck {
-        val bad = planned.filter { !it.fixed && (it.minutes < r.session.minMinutes || it.minutes > r.session.maxMinutes) }
+        val bad = planned.filter { !it.fixed && it.minutes < r.session.minMinutes }
             .map { "${Reasons.at(it)} ${it.minutes}분" }
-        return check("1회 ${r.session.minMinutes}~${r.session.maxMinutes}분", bad, "지킴")
+        return check("1회 ${r.session.minMinutes}분 이상 (운동마다 정한 시간)", bad, "지킴")
     }
 
     private fun facilities(): RuleCheck {

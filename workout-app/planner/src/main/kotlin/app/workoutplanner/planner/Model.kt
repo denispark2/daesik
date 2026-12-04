@@ -113,8 +113,12 @@ data class DayWindows(val days: List<DayOfWeek>, val windows: List<TimeWindow>)
 @Serializable
 data class Blackout(val start: LocalDateTime, val end: LocalDateTime, val label: String)
 
+/**
+ * 1회 최소 시간. 최대는 없음: 운동마다 정한 시간(ActivityDef.minutes)을 그대로 씀
+ * (12/04: 예전 "1회 30~80분"이 남아 등산 180분이 80분으로 잘림 → 최대 뺌. 예전 JSON 의 maxMinutes 는 읽을 때 무시)
+ */
 @Serializable
-data class SessionLimits(val minMinutes: Int = 30, val maxMinutes: Int = 80)
+data class SessionLimits(val minMinutes: Int = 30)
 
 @Serializable
 data class DayLimits(

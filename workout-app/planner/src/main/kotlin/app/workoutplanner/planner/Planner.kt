@@ -305,7 +305,7 @@ internal class Planner(private val req: PlanRequest) {
         s: LocalDateTime, e: LocalDateTime, ar: ActivityDef, fac: Facility?, wi: Int, part: String?, exactFirst: Boolean = false,
     ): List<Slot> {
         val len = ChronoUnit.MINUTES.between(s, e).toInt()
-        val d = minOf(ar.minutes, r.session.maxMinutes, len)
+        val d = minOf(ar.minutes, len)
         if (d < r.session.minMinutes) return emptyList()
         val step = if (fac?.startOnTheHour == true) 60 else r.slotStepMinutes
         val dayStart = s.toLocalDate().atStartOfDay()
