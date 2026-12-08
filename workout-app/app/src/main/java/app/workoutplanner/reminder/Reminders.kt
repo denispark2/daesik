@@ -60,8 +60,7 @@ object Reminders {
 
     private fun set(ctx: Context, at: Long, pi: PendingIntent) {
         val am = ctx.getSystemService(AlarmManager::class.java)
-        val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
-        if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        if (canBeExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
 
@@ -106,8 +105,16 @@ object Reminders {
         ctx.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 10_000, pi)
     }
 
-    private fun canNotify(ctx: Context) = Build.VERSION.SDK_INT < 33 ||
-        ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    /** 폰에서 이 앱 알림이 켜져 있는지 (권한 + '운동 알림' 채널) */
+    fun canNotify(ctx: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
+        val channel = ctx.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL)
+        return NotificationManagerCompat.from(ctx).areNotificationsEnabled() && channel?.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    /** 정한 시각에 딱 맞춰 울릴 수 있는지. 안드로이드 14부터는 폰 설정에서 따로 켜야 함 */
+    fun canBeExact(ctx: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
     private fun builder(ctx: Context, title: String, text: String, action: String? = null): NotificationCompat.Builder {
         ensureChannel(ctx)

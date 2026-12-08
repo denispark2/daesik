@@ -74,7 +74,7 @@ class PlanEditTest {
         val after = planWeek(PlanRequest(rules, week, w, previous = before.sessions))
         val ch = sessionChanges(before.sessions, after.sessions, rules, w, "날씨 예보 바뀜")
         val c = ch.first { it.from == run.start }
-        assertEquals("월요일 18:00 비·눈 예보라 옮겼어요", c.why)
+        assertEquals("월요일 비·눈 예보를 피해 옮겼어요.", c.why)
         assertEquals(1, after.sessions.count { c.isFor(it) })
         // 안 바뀐 칸에는 표시 없음
         val kept = after.sessions.filter { a -> before.sessions.any { it.activity == a.activity && it.part == a.part && it.start == a.start } }
@@ -86,16 +86,38 @@ class PlanEditTest {
         val run = rules.session("RUN", week.atTime(18, 0), 60)
         val gym = rules.session("GYM", week.plusDays(3).atTime(18, 0), 60)
         val ch = sessionChanges(listOf(run), listOf(run.copy(start = run.start.plusDays(1)), gym), rules, emptyList(), "오늘 운동 못 함", week)
-        assertEquals(listOf("월요일에 쉬어서 옮겼어요 (원래 월요일 18:00)", "새로 넣었어요 (오늘 운동 못 함)"), ch.map { it.why })
+        assertEquals(listOf("월요일에 쉬어서 옮겼어요.", "새로 넣었어요 (오늘 운동 못 함)."), ch.map { it.why })
     }
 
     @Test
     fun `설정 요약 문장`() {
-        assertEquals("헬스 주 4회 · 러닝 주 2회 · 수영 주 2회", Summaries.goals(rules))
-        assertEquals("평일 18:00~21:00 · 주말 09:00~19:00", Summaries.times(rules))
-        assertEquals("없음", Summaries.fixed(rules))
+        assertEquals(listOf("평일" to "18:00 – 21:00", "주말" to "09:00 – 19:00"), Summaries.times(rules))
+        assertEquals("등록된 일정이 없어요", Summaries.fixed(rules))
         val lessons = listOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY).map { FixedSession("FREE_SWIM", it, t(20), 60, "수영 강습") }
         assertEquals("화·목 20:00 수영 강습", Summaries.fixed(rules.copy(fixed = lessons)))
-        assertEquals("헬스 하체 한 날·다음 날 러닝 안 함 외 2개 · 하루 최대 2개", Summaries.conditions(rules))
+        assertEquals("헬스 중 하체", Summaries.partOf(rules, leg))
+        assertEquals(listOf("하체 운동 당일과 다음 날은 러닝 쉬기"), Summaries.rests(rules))
+        assertEquals(listOf("하체 간격 24시간 이상 · 하루 최대 2개", "운동 사이 120분 · 평일 2개는 주 2회까지"), Summaries.limits(rules))
+    }
+
+    @Test
+    fun `오늘 화면 큰 제목`() {
+        val run = rules.session("RUN", week.atTime(18, 40), 60)
+        assertEquals("저녁엔 가볍게\n러닝", Summaries.headline(run))
+        assertEquals("오전엔\n러닝", Summaries.headline(run.copy(start = week.atTime(9, 0), minutes = 90)))
+        assertEquals("저녁엔\n헬스 · 하체", Summaries.headline(rules.session("GYM", week.atTime(18, 10), 60, part = "하체")))
+    }
+
+    @Test
+    fun `한 운동 모음은 같은 주를 다시 넣어도 한 번만 셈`() {
+        val run = rules.session("RUN", week.atTime(18, 0), 60, done = true)
+        val gym = rules.session("GYM", week.plusDays(1).atTime(18, 0), 60)
+        val last = run.copy(start = run.start.minusDays(7))
+        val plan = WeekPlan(week, listOf(run, gym), emptyList(), emptyList(), emptyList())
+        val once = mergeHistory(listOf(last), plan)
+        assertEquals(listOf(last, run), once)
+        assertEquals(once, mergeHistory(once, plan))
+        // 다음 주 계획을 넣어도 지난주 기록은 남음
+        assertEquals(once, mergeHistory(once, plan.copy(weekStart = week.plusDays(7), sessions = listOf(gym.copy(start = gym.start.plusDays(7))))))
     }
 }

@@ -2,15 +2,18 @@ package app.workoutplanner
 
 import android.Manifest
 import android.content.Intent
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import app.workoutplanner.data.WorkoutModel
 import app.workoutplanner.reminder.Reminders
 import app.workoutplanner.ui.WorkoutApp
+import app.workoutplanner.ui.WorkoutTheme
 import app.workoutplanner.weather.WeatherAlarm
 
 class MainActivity : ComponentActivity() {
@@ -19,12 +22,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // 앱은 늘 밝은 화면 → 폰이 어두운 모드여도 위아래 시스템 글자를 진하게
+        enableEdgeToEdge(SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT), SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
         Reminders.ensureChannel(this)
         WeatherAlarm.schedule(this)
         if (Build.VERSION.SDK_INT >= 33) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
         model = WorkoutModel(applicationContext)
-        setContent { WorkoutApp(model) }
+        setContent { WorkoutTheme { WorkoutApp(model) } }
         if (savedInstanceState == null) handle(intent)
     }
 

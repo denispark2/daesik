@@ -75,6 +75,8 @@ data class Snapshot(
     val started: Started? = null,
     /** 워치 기록으로 '함'이 된 칸 (나머지 '함'은 직접 표시) */
     val fromWatch: Set<String> = emptySet(),
+    /** 지금까지 한 운동 (이번 달 기록·지난주 보기) */
+    val history: List<PlannedSession> = emptyList(),
 )
 
 // 프로세스 안에서 하나만 (앱·BootReceiver 같이 씀)
@@ -97,6 +99,7 @@ class Store(context: Context) {
         val CHANGES = stringPreferencesKey("changes")
         val STARTED = stringPreferencesKey("started")
         val FROM_WATCH = stringSetPreferencesKey("from_watch")
+        val HISTORY = stringPreferencesKey("history")
     }
 
     suspend fun read(): Snapshot {
@@ -115,6 +118,7 @@ class Store(context: Context) {
             changes = p[K.CHANGES]?.let { runCatching { j.decodeFromString(CHANGES, it) }.getOrNull() }.orEmpty(),
             started = p[K.STARTED]?.let { runCatching { j.decodeFromString(Started.serializer(), it) }.getOrNull() },
             fromWatch = p[K.FROM_WATCH].orEmpty(),
+            history = p[K.HISTORY]?.let { runCatching { j.decodeFromString(SESSIONS, it) }.getOrNull() }.orEmpty(),
         )
     }
 
@@ -148,8 +152,11 @@ class Store(context: Context) {
 
     suspend fun addFromWatch(key: String) = ds.edit { it[K.FROM_WATCH] = it[K.FROM_WATCH].orEmpty() + key }
 
+    suspend fun writeHistory(h: List<PlannedSession>) = ds.edit { it[K.HISTORY] = PlanJson.json.encodeToString(SESSIONS, h) }
+
     private companion object {
         val CHANGES = ListSerializer(SessionChange.serializer())
+        val SESSIONS = ListSerializer(PlannedSession.serializer())
     }
 
     /** 규칙이 저장돼 있으면 첫 실행 질문을 끝낸 것 */
