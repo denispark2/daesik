@@ -1,17 +1,17 @@
 package app.workoutplanner.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,16 +22,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.workoutplanner.R
 import app.workoutplanner.data.PlanOps
 import app.workoutplanner.data.WorkoutModel
+import app.workoutplanner.planner.CountRule
 import app.workoutplanner.planner.PlannedSession
 import app.workoutplanner.planner.Summaries
 import app.workoutplanner.planner.def
+import app.workoutplanner.planner.label
 import app.workoutplanner.planner.minimumRules
+import app.workoutplanner.reminder.Reminders
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -42,6 +47,7 @@ internal val HM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 internal fun dayLabel(d: LocalDate) = DAY_LABEL[d.dayOfWeek.value - 1]
 internal fun span(s: PlannedSession) = "${s.start.format(HM)}–${s.end.format(HM)}"
 internal fun nameOf(s: PlannedSession) = s.name + (s.part?.let { " · $it" } ?: "")
+internal fun placeOf(model: WorkoutModel, s: PlannedSession) = if (model.rules.def(s.activity).outdoor) "야외" else "실내"
 
 /** 지금 시각 (30초마다 새로) → 운동 전·중·후에 맞춰 버튼이 바뀜 */
 @Composable
@@ -55,7 +61,7 @@ internal fun rememberNow(): LocalDateTime {
     return now
 }
 
-/** 오늘: 다음 운동 하나를 크게, 나머지는 아래 목록 (12/08 피그마 의견). */
+/** 오늘: 다음 운동 하나를 진녹색 카드로 크게, 그 아래 이번 주 횟수 (12/08 피그마 디자인). 종 = 운동 전 알림 설정 */
 @Composable
 internal fun TodayScreen(model: WorkoutModel, toPlan: () -> Unit) {
     val plan = model.plan ?: return
@@ -67,156 +73,171 @@ internal fun TodayScreen(model: WorkoutModel, toPlan: () -> Unit) {
     // 하던 것 → 아직 안 끝난 것 → 시간은 지났는데 기록이 없는 것
     val main = running ?: left.firstOrNull { it.end > now } ?: left.lastOrNull()
     var moving by remember { mutableStateOf<PlannedSession?>(null) }
+    var alarm by remember { mutableStateOf(false) }
+    val alarmOn = model.rules.reminderMinutesBefore > 0 && Reminders.canNotify(LocalContext.current)
 
-    Title("오늘", "${today.monthValue}월 ${today.dayOfMonth}일 ${dayLabel(today)}요일")
-    if (model.pending) PendingBanner(model.replan?.cause.orEmpty(), toPlan)
-
-    if (main == null) {
-        val next = plan.sessions.firstOrNull { !it.done && it.start > now }
-        Card {
-            Text(if (list.isEmpty()) "오늘은 쉬는 날" else "오늘 운동을 다 했어요", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = C.ink)
-            Text(
-                next?.let { "다음은 ${dayLabel(it.date)}요일 ${it.start.format(HM)} ${nameOf(it)}" } ?: "이번 주 남은 운동이 없어요",
-                fontSize = 14.sp, color = C.sub, modifier = Modifier.padding(top = 8.dp),
-            )
-        }
-    } else {
-        NextCard(model, main, now, isRunning = main === running, onMove = { moving = main }, onRest = { model.skipToday(); toPlan() })
+    Title("오늘", "${today.monthValue}월 ${today.dayOfMonth}일 ${dayLabel(today)}요일") {
+        GlyphButton(R.drawable.ic_bell, if (alarmOn) "운동 전 알림 설정, 켜짐" else "운동 전 알림 설정, 꺼짐", if (alarmOn) C.ink else C.sub.copy(alpha = 0.5f), shift = 11) { alarm = true }
     }
-
-    val rest = list.filter { it !== main }
-    if (rest.isNotEmpty()) {
-        Section("오늘 다른 운동")
-        Card {
-            rest.forEachIndexed { i, s ->
-                if (i > 0) HorizontalDivider(color = C.line)
-                SessionItem(model, s, now, onMove = { moving = s })
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (model.pending) PendingBanner(model.replan?.cause.orEmpty(), toPlan)
+        Column {
+            if (main == null) {
+                val next = plan.sessions.firstOrNull { !it.done && it.start > now }
+                DeepCard {
+                    Text(if (list.isEmpty()) "오늘은\n쉬는 날" else "오늘 운동을\n다 했어요", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = C.card, letterSpacing = (-0.6).sp)
+                    Text(
+                        next?.let { "다음은 ${dayLabel(it.date)}요일 ${it.start.format(HM)} ${nameOf(it)}" } ?: "이번 주 남은 운동이 없어요",
+                        fontSize = 13.sp, color = C.deepSub,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+            } else {
+                NextCard(model, main, now, isRunning = main === running, alarmOn = alarmOn)
+                if (main === running) Spacer(Modifier.height(8.dp))
+                else Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally)) {
+                    if (!main.fixed) LinkText("시간 변경") { moving = main }
+                    LinkText("오늘은 쉬기", color = C.sub) { model.skipToday(); toPlan() }
+                }
             }
         }
+        list.filter { it !== main }.takeIf { it.isNotEmpty() }?.let { rest ->
+            Section("오늘 다른 운동")
+            rest.forEach { s -> SessionCard(model, s, now) { moving = s } }
+        }
+        Rhythm(model)
+        Row(Modifier.fillMaxWidth().clip(ITEM_SHAPE).clickable(role = Role.Button, onClick = toPlan).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("다음 운동까지 미리 확인해요", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = C.ink)
+                Text("이번 주 계획 보기", fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(top = 3.dp))
+            }
+            Glyph(R.drawable.ic_chevron_20)
+        }
     }
-    Section("이번 주")
-    Card { Goals(model) }
     moving?.let { MoveDialog(model, it) { moving = null } }
+    if (alarm) ReminderDialog(model, now) { alarm = false }
 }
 
 @Composable
-private fun NextCard(model: WorkoutModel, s: PlannedSession, now: LocalDateTime, isRunning: Boolean, onMove: () -> Unit, onRest: () -> Unit) {
+private fun DeepCard(content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.deep).padding(22.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp), content = content,
+)
+
+@Composable
+private fun NextCard(model: WorkoutModel, s: PlannedSession, now: LocalDateTime, isRunning: Boolean, alarmOn: Boolean) {
     val over = s.end <= now
     val before = model.rules.reminderMinutesBefore
-    Card {
+    DeepCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Dot(color(s))
             Text(
                 when {
                     isRunning -> "운동 중"
                     over -> "기록이 아직 없어요"
-                    else -> "다음 운동"
+                    else -> "NEXT UP"
                 },
-                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = C.sub, modifier = Modifier.padding(start = 8.dp),
+                fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = C.lime, modifier = Modifier.weight(1f),
             )
+            Text("${placeOf(model, s)} · ${s.minutes}분", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.deepSub)
         }
         Text(
-            if (isRunning || over) nameOf(s) else "${Summaries.partOfDay(s.start.toLocalTime())}엔 ${nameOf(s)}",
-            fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, color = C.ink, modifier = Modifier.padding(top = 8.dp),
+            if (isRunning || over) nameOf(s) else Summaries.headline(s),
+            fontSize = 30.sp, fontWeight = FontWeight.Bold, color = C.card, letterSpacing = (-0.6).sp,
         )
-        Text(detail(model, s), fontSize = 15.sp, color = C.ink, modifier = Modifier.padding(top = 6.dp))
+        Row(Modifier.padding(top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(s.start.format(HM), fontSize = 29.sp, fontWeight = FontWeight.SemiBold, color = C.card)
+            Text("— ${s.end.format(HM)}", fontSize = 18.sp, color = C.deepSub)
+        }
         val note = when {
             isRunning -> "${model.started?.at}에 시작했어요"
             over -> "했으면 워치 기록을 확인하거나 직접 표시해요"
-            before > 0 && s.start.minusMinutes(before.toLong()) > now -> "운동 ${before}분 전에 알려드려요"
+            alarmOn && s.start.minusMinutes(before.toLong()) > now -> "시작 ${before}분 전에 알려드려요"
+            s.start > now && !alarmOn -> "알림이 꺼져 있어요. 종을 눌러 켜요"
             s.start > now -> "${ChronoUnit.MINUTES.between(now, s.start) + 1}분 뒤 시작이에요"
             else -> null
         }
-        note?.let { Text(it, fontSize = 13.sp, color = C.sub, modifier = Modifier.padding(top = 4.dp)) }
-        ChangeNote(model, s)
+        note?.let {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Glyph(R.drawable.ic_clock)
+                Text(it, fontSize = 12.sp, color = C.deepSub)
+            }
+        }
+        ChangeBox(model, s)
         // 운동 전 → 시작, 하는 중 → 끝, 시간이 지남 → 기록 확인
         when {
-            isRunning -> Pill("운동 끝", { model.markDone(s) })
-            over -> Pill("기록 확인", { model.checkRecord(s) })
-            else -> Pill("운동 시작", { model.start(s) })
-        }
-        if (!isRunning) {
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                if (!s.fixed) LinkText("시간 변경", onMove)
-                LinkText("오늘은 쉬기", onRest)
-            }
+            isRunning -> LimeButton("운동 끝", R.drawable.ic_check) { model.markDone(s) }
+            over -> LimeButton("기록 확인", R.drawable.ic_check) { model.checkRecord(s) }
+            else -> LimeButton("운동 시작", R.drawable.ic_play) { model.start(s) }
         }
     }
 }
 
-private fun detail(model: WorkoutModel, s: PlannedSession) =
-    "${span(s)} · ${if (model.rules.def(s.activity).outdoor) "야외" else "실내"} · ${s.minutes}분"
-
 @Composable
-internal fun LinkText(text: String, onClick: () -> Unit) = Text(
-    text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = C.ok, textAlign = TextAlign.Center,
-    modifier = Modifier.clip(ITEM_SHAPE).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp),
-)
-
-/** 자동으로 바뀐 칸에만: [자동 변경] (누르는 「시간 변경」과 헷갈리지 않게) + 이유 */
-@Composable
-internal fun ChangeNote(model: WorkoutModel, s: PlannedSession) {
-    val c = model.changes.firstOrNull { it.isFor(s) } ?: return
-    ChangeLine(if (c.from != null) "자동 변경" else "새로 넣음", c.why)
-}
-
-@Composable
-internal fun ChangeLine(badge: String, why: String) =
-    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Chip(badge, C.warn, C.warnSoft)
-        Text(why, fontSize = 12.5.sp, lineHeight = 18.sp, color = C.ink, modifier = Modifier.padding(start = 8.dp))
-    }
-
-/** 운동 한 줄: 이름, 시간, 상태 또는 할 수 있는 일(시간 변경·기록 확인) + 바뀐 이유 */
-@Composable
-internal fun SessionItem(model: WorkoutModel, s: PlannedSession, now: LocalDateTime, onMove: () -> Unit) {
-    val over = !s.done && s.end <= now
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                ExerciseName(s.name, s.part, color(s), fontSize = 16)
-                Text(detail(model, s), fontSize = 13.sp, color = C.sub, modifier = Modifier.padding(start = 17.dp, top = 3.dp))
-            }
-            when {
-                s.done -> Chip("완료", C.ok, C.okSoft)
-                over -> LinkText("기록 확인") { model.checkRecord(s) }
-                s.fixed -> Chip("고정 일정", C.sub, C.soft)
-                else -> LinkText("시간 변경", onMove)
-            }
-        }
-        if (!s.done) ChangeNote(model, s)
-    }
+private fun LimeButton(text: String, icon: Int, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(PANEL_SHAPE).background(C.lime).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 13.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+) {
+    Glyph(icon, C.deep)
+    Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = C.deep)
 }
 
 /** 다시 짠 계획이 기다리는 중 → 플랜 탭에서 고름 */
 @Composable
 private fun PendingBanner(cause: String, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(CARD_SHAPE).background(C.warnSoft).border(1.dp, C.line, CARD_SHAPE)
-        .clickable(onClick = onClick).padding(16.dp),
+    Modifier.fillMaxWidth().clip(PANEL_SHAPE).background(C.warnSoft).clickable(role = Role.Button, onClick = onClick).padding(14.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) {
-        Text("다시 짠 계획이 있어요", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = C.ink)
-        Text(cause, fontSize = 12.5.sp, color = C.sub)
+        Text("다시 짠 계획이 있어요", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = C.warn)
+        Text(cause, fontSize = 12.sp, color = C.sub)
     }
-    Text("보기", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = C.ok)
+    Glyph(R.drawable.ic_chevron_16, C.warn)
 }
 
-/** 주 최소 횟수마다 한 줄: 이름, 한 만큼 채운 칸, "1/4회" */
+/** 이번 주의 리듬: 운동마다 카드 하나(한 줄에 3개), 부위 목표는 아래 한 줄씩 */
 @Composable
-private fun Goals(model: WorkoutModel) {
-    val goals = model.rules.minimumRules
-    if (goals.isEmpty()) Hint("정한 주 횟수가 없어요")
-    goals.forEach { c ->
-        val first = model.rules.activities.firstOrNull { c.target.activity == it.id || (c.target.activity == null && it.groupName == c.target.group) }
-        val name = c.target.activity?.let { model.rules.def(it).name } ?: c.target.group ?: "운동"
-        val (have, need) = model.progress(c)
-        Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(118.dp)) { ExerciseName(name, c.target.part, color(first?.id ?: "", first?.name ?: name), fontSize = 14) }
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                repeat(need) { i -> Box(Modifier.weight(1f).height(6.dp).clip(ITEM_SHAPE).background(if (i < have) C.ok else C.line)) }
+private fun Rhythm(model: WorkoutModel) {
+    val (parts, goals) = model.rules.minimumRules.partition { it.target.part != null }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("이번 주의 리듬", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = C.ink, modifier = Modifier.weight(1f))
+            // 목표보다 더 한 것은 합계에 안 넣음 (헬스 5번으로 러닝 몫을 채운 것처럼 보이지 않게)
+            val have = goals.sumOf { g -> model.progress(g).let { (h, n) -> minOf(h, n) } }
+            if (goals.isNotEmpty()) Text("$have / ${goals.sumOf { it.min }}회", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.sub)
+        }
+        if (goals.isEmpty()) Text("정한 주 횟수가 없어요", fontSize = 13.sp, color = C.sub)
+        goals.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { g -> Box(Modifier.weight(1f)) { GoalCard(model, g) } }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
-            Text("$have/${need}회", fontSize = 13.sp, color = C.ink, textAlign = TextAlign.End, modifier = Modifier.width(52.dp))
+        }
+        parts.forEach { p ->
+            val (have, need) = model.progress(p)
+            Row {
+                Text("${Summaries.partOf(model.rules, p.target)} 목표", fontSize = 12.sp, color = C.sub, modifier = Modifier.weight(1f))
+                Text("$have / ${need}회", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.sub)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoalCard(model: WorkoutModel, g: CountRule) {
+    val (have, need) = model.progress(g)
+    val name = model.rules.label(g.target)
+    val first = model.rules.activities.firstOrNull { g.target.activity == it.id || (g.target.activity == null && it.groupName == g.target.group) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.card).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Dot(color(first?.id ?: "", first?.name ?: name))
+            Text(name, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.ink, maxLines = 1)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("$have", fontSize = 27.sp, fontWeight = FontWeight.SemiBold, color = C.ink)
+            Text("/ $need", fontSize = 13.sp, color = C.sub)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            repeat(need) { i -> Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (i < have) C.ok else C.line)) }
         }
     }
 }

@@ -19,6 +19,7 @@ import app.workoutplanner.planner.RecordMatcher
 import app.workoutplanner.planner.SessionChange
 import app.workoutplanner.planner.Verdict
 import app.workoutplanner.planner.WeatherHour
+import app.workoutplanner.planner.mergeHistory
 import app.workoutplanner.planner.moveOptions
 import app.workoutplanner.planner.moveSession
 import app.workoutplanner.weather.WeatherSync
@@ -87,6 +88,9 @@ class WorkoutModel(private val context: Context) {
     /** 워치 기록으로 '함'이 된 칸 */
     var fromWatch: Set<String> by mutableStateOf(emptySet())
         private set
+    private var pastDone: List<PlannedSession> by mutableStateOf(emptyList())
+    /** 지금까지 한 운동 (이번 주 포함, 시간순) */
+    val history: List<PlannedSession> get() = mergeHistory(pastDone, plan)
     /** 「기록 확인」에서 같은 운동 기록을 못 찾았을 때 물어볼 것 */
     var recordAsk: RecordAsk? by mutableStateOf(null)
     private var weatherHours: List<WeatherHour> = emptyList()
@@ -113,6 +117,7 @@ class WorkoutModel(private val context: Context) {
         changes = snap.changes
         started = snap.started
         fromWatch = snap.fromWatch
+        pastDone = mergeHistory(snap.history, snap.plan)
         if (weatherNote == null) weatherNote = snap.weather?.note
         if (snap.rules == null) {
             needsOnboarding = true
@@ -275,6 +280,15 @@ class WorkoutModel(private val context: Context) {
         }
     }
 
+    /** 운동 전 알림 시간 (0 = 끔). 계획은 그대로 두고 알림만 다시 걺. 폰 권한이 바뀐 뒤에도 부름 */
+    fun setReminder(minutes: Int) = scope.launch {
+        lock.withLock {
+            rules = rules.copy(reminderMinutesBefore = minutes)
+            store.writeRules(rules)
+            store.read().plan?.let { plan = commit(it) }
+        }
+    }
+
     /** '오늘은 쉬기' — 오늘 남은 운동은 빼고 내일부터 다시 짬. */
     fun skipToday() = scope.launch {
         if (working != null) return@launch
@@ -315,6 +329,7 @@ class WorkoutModel(private val context: Context) {
     companion object {
         /** 탭 번호: 오늘 0 / 플랜 1 / 기록 2 / 내 설정 3 */
         const val TAB_PLAN = 1
+        const val TAB_SETTINGS = 3
         private val HM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
     }
 }

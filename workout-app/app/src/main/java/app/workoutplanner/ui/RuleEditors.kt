@@ -1,7 +1,9 @@
 package app.workoutplanner.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -26,7 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.workoutplanner.data.Catalog
@@ -88,7 +93,7 @@ internal fun ActivityListEditor(
         Row(Modifier.fillMaxWidth().clickable { editing = a; isNew = false }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 ExerciseName(a.name, null, color(a.id, a.name))
-                Text(summary(a), fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(start = 17.dp))
+                Text(summary(a), fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(start = 16.dp))
             }
             Text("수정", fontSize = 12.sp, color = C.sub)
         }
@@ -424,13 +429,21 @@ internal fun Ask(text: String) =
 @Composable
 internal fun Hint(text: String) = Text(text, fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
 
+/** 고르는 버튼: 안 고름 = 흰 바탕에 테두리, 고름 = 초록 */
 @Composable
-internal fun ChipBox(label: String, on: Boolean, onClick: () -> Unit) = Text(
-    label, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-    color = if (on) Color.White else C.ink,
-    modifier = Modifier.padding(end = 6.dp, bottom = 6.dp).clip(ITEM_SHAPE)
-        .background(if (on) C.ok else C.soft).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
+internal fun ChipBox(label: String, on: Boolean, modifier: Modifier = Modifier.padding(end = 6.dp, bottom = 6.dp), onClick: () -> Unit) = Text(
+    label, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.Center, maxLines = 1,
+    color = if (on) Color.White else C.sub,
+    modifier = modifier.clip(ITEM_SHAPE).background(if (on) C.ok else C.card).border(1.dp, if (on) C.ok else C.edge, ITEM_SHAPE)
+        .selectable(on, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp),
 )
+
+/** 한 줄에 같은 폭으로 */
+@Composable
+internal fun <T> EvenChips(options: List<T>, isOn: (T) -> Boolean, label: (T) -> String, gap: Int = 8, onPick: (T) -> Unit) =
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap.dp)) {
+        options.forEach { o -> ChipBox(label(o), isOn(o), Modifier.weight(1f)) { onPick(o) } }
+    }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

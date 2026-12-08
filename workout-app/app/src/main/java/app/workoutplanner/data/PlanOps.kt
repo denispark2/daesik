@@ -8,6 +8,7 @@ import app.workoutplanner.planner.PlannedSession
 import app.workoutplanner.planner.Rules
 import app.workoutplanner.planner.WeekPlan
 import app.workoutplanner.planner.def
+import app.workoutplanner.planner.mergeHistory
 import app.workoutplanner.planner.planWeek
 import app.workoutplanner.planner.sessionChanges
 import app.workoutplanner.reminder.Reminders
@@ -43,11 +44,14 @@ object PlanOps {
         planWeek(PlanRequest(r, week, weather = weather, done = done, replanFrom = replanFrom, previous = previous))
     }
 
-    /** 계획 저장 + 알림 다시 걸기 (지난번 건 알림 번호는 저장소에서 읽음). */
+    /** 계획 저장 + 한 운동 모으기 + 알림 다시 걸기 (지난번 건 알림 번호는 저장소에서 읽음). */
     suspend fun commit(ctx: Context, p: WeekPlan, rules: Rules): WeekPlan {
         val store = Store(ctx)
+        val snap = store.read()
+        // 주가 바뀌어 새 계획으로 덮기 전에 지난주 한 것도 모아 둠
+        store.writeHistory(mergeHistory(mergeHistory(snap.history, snap.plan), p))
         store.writePlan(p)
-        store.writeAlarms(Reminders.schedule(ctx, p.sessions, rules, store.read().alarms))
+        store.writeAlarms(Reminders.schedule(ctx, p.sessions, rules, snap.alarms))
         return p
     }
 
