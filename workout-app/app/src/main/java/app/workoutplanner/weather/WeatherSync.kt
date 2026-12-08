@@ -43,10 +43,10 @@ import java.util.Locale
 import kotlin.coroutines.resume
 
 /**
- * 날씨 받기: 기상청 단기예보(시간별 비·눈·기온, 약 3일) + 에어코리아 미세먼지 예보(오늘~모레, 권역 등급).
+ * 날씨 받기: 기상청 단기예보(비·눈·기온, 주는 만큼 최대 5일) + 에어코리아 미세먼지 예보(오늘~모레, 권역 등급).
  * - 위치는 폰 위치 한 번 (대략 위치 권한). 받은 위치는 폰 안에만 저장
  * - 공공데이터포털 인증키: workout-app/local.properties 의 dataGoKrKey (저장소에 안 올림)
- * - 받은 날씨로 앞으로의 비·눈·미세먼지·추위·폭염 판정이 바뀌면 남은 계획을 다시 짬
+ * - 받은 날씨로 앞으로의 실외 운동 조건 판정이 바뀌면 남은 계획을 다시 짬
  */
 object WeatherSync {
     private val AT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
@@ -125,10 +125,13 @@ object WeatherSync {
             return@withContext Outcome(snap.weather?.note ?: "날씨 ${last.format(HM)}에 받음")
         }
         val loc = snap.location ?: locate(ctx)
-            ?: return@withContext Outcome("위치가 없어 날씨를 못 받아요. '내 설정' → 날씨에서 위치 받기를 눌러 주세요")
+            ?: return@withContext Outcome("위치가 없어 날씨를 못 받아요. '내 설정' → 실외 운동 조건에서 위치 받기를 눌러 주세요")
         val key = BuildConfig.DATA_GO_KR_KEY
         val hours = try {
-            KmaForecast.parse(get(KmaForecast.url(key, KmaForecast.baseTime(now), KmaGrid.toGrid(loc.lat, loc.lon))))
+            fun page(n: Int) = get(KmaForecast.url(key, KmaForecast.baseTime(now), KmaGrid.toGrid(loc.lat, loc.lon), n))
+            val first = page(1)
+            val rest = (2..KmaForecast.pages(first)).map { page(it) }
+            KmaForecast.parse(first, *rest.toTypedArray()).ifEmpty { throw WeatherApiException("예보가 비어 있음") }
         } catch (e: Exception) {
             return@withContext Outcome("기상청 예보를 못 받았어요: ${e.message} (전에 받은 날씨로 계속)")
         }
@@ -147,7 +150,8 @@ object WeatherSync {
             emptyMap()
         }
         val merged = mergeDust(hours, dust)
-        val note = listOfNotNull("날씨 ${now.format(HM)}에 받음 (기상청 ${hours.size}시간)", dustNote).joinToString(" · ")
+        val until = hours.last().time
+        val note = listOfNotNull("날씨 ${now.format(HM)}에 받음 (기상청, ${until.monthValue}/${until.dayOfMonth}까지)", dustNote).joinToString(" · ")
         store.writeWeather(WeatherCache(now.format(AT), merged, note))
 
         val rules = snap.rules ?: return@withContext Outcome(note)

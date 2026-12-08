@@ -40,7 +40,7 @@ class KmaWeatherTest {
             ${item("TMP", "20261202", "0600", "-1")},${item("PTY", "20261202", "0600", "0")},${item("SKY", "20261202", "0600", "1")},
             ${item("TMP", "20261202", "0700", "2")},${item("PTY", "20261202", "0700", "3")},
             ${item("PTY", "20261202", "0800", "1")}
-            ]},"pageNo":1,"numOfRows":1500,"totalCount":6}}}"""
+            ]},"pageNo":1,"numOfRows":1000,"totalCount":6}}}"""
         val hours = KmaForecast.parse(json)
         assertEquals(
             listOf(
@@ -49,6 +49,30 @@ class KmaWeatherTest {
             ),
             hours,
         )
+    }
+
+    @Test
+    fun `3시간 간격인 날은 사이 시간을 채우고, 여러 쪽을 합침`() {
+        fun page(total: Int, vararg rows: String) =
+            """{"response":{"header":{"resultCode":"00"},"body":{"items":{"item":[${rows.joinToString(",")}]},"totalCount":$total}}}"""
+        fun at(d: Int, h: Int) = LocalDateTime.of(2026, 12, d, h, 0)
+        val one = page(1168, item("TMP", "20261205", "2300", "0"), item("TMP", "20261206", "0000", "3"), item("PTY", "20261206", "0000", "0"))
+        val two = page(1168, item("TMP", "20261206", "0300", "6"), item("PTY", "20261206", "0300", "1"), item("TMP", "20261207", "0300", "9"))
+        assertEquals(2, KmaForecast.pages(one))
+        assertEquals(1, KmaForecast.pages(page(1000)))
+        assertEquals(1, KmaForecast.pages(page(0)))
+        assertEquals(
+            listOf(
+                WeatherHour(at(5, 23), false, 0.0), WeatherHour(at(6, 0), false, 3.0),
+                WeatherHour(at(6, 1), true, 4.0), WeatherHour(at(6, 2), true, 5.0), WeatherHour(at(6, 3), true, 6.0),
+                WeatherHour(at(7, 3), false, 9.0), // 하루가 통째로 비면 안 채움
+            ),
+            KmaForecast.parse(one, two),
+        )
+        // 마지막 3시간 칸은 끝까지
+        val tail = KmaForecast.parse(page(2, item("TMP", "20261206", "1800", "3"), item("TMP", "20261206", "2100", "0")))
+        assertEquals((18..23).map { at(6, it) }, tail.map { it.time })
+        assertEquals(0.0, tail.last().tempC)
     }
 
     @Test
