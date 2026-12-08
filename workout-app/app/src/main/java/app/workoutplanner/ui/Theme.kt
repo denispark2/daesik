@@ -165,8 +165,9 @@ fun Why(text: String) =
         modifier = Modifier.padding(top = 10.dp).fillMaxWidth().clip(ITEM_SHAPE).background(C.soft).padding(12.dp))
 
 @Composable
-fun Pill(text: String, onClick: () -> Unit, ghost: Boolean = false, modifier: Modifier = Modifier.padding(top = 8.dp)) = Button(
+fun Pill(text: String, onClick: () -> Unit, ghost: Boolean = false, modifier: Modifier = Modifier.padding(top = 8.dp), enabled: Boolean = true) = Button(
     onClick = onClick,
+    enabled = enabled,
     modifier = modifier.fillMaxWidth(),
     shape = PANEL_SHAPE,
     border = if (ghost) BorderStroke(1.dp, C.edge) else null,
