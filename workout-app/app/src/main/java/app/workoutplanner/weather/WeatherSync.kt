@@ -124,7 +124,7 @@ object WeatherSync {
             return@withContext Outcome(snap.weather?.note ?: "날씨 ${last.format(HM)}에 받음")
         }
         val loc = snap.location ?: locate(ctx)
-            ?: return@withContext Outcome("위치가 없어 날씨를 못 받아요. '내 규칙'에서 위치 받기를 눌러 주세요")
+            ?: return@withContext Outcome("위치가 없어 날씨를 못 받아요. '내 설정' → 날씨에서 위치 받기를 눌러 주세요")
         val key = BuildConfig.DATA_GO_KR_KEY
         val hours = try {
             KmaForecast.parse(get(KmaForecast.url(key, KmaForecast.baseTime(now), KmaGrid.toGrid(loc.lat, loc.lon))))
@@ -155,7 +155,7 @@ object WeatherSync {
         }
         val rp = PlanOps.replan(ctx, now, "날씨 예보 바뀜", rules, dropTodayFrom = null, onlyIfChanged = true)
             ?: return@withContext Outcome("$note · 예보가 바뀌었지만 계획은 그대로")
-        Outcome("$note · 예보가 바뀌어 남은 계획을 다시 짰어요 (${rp.at}). '변경' 탭에서 바꿀지 골라 주세요", replanned = true)
+        Outcome("$note · 예보가 바뀌어 남은 계획을 다시 짰어요 (${rp.at}). '플랜' 탭에서 바꿀지 골라 주세요", replanned = true)
     }
 
     private val HM = DateTimeFormatter.ofPattern("M/d HH:mm")

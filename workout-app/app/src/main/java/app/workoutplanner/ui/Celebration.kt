@@ -45,7 +45,7 @@ fun Celebration(kind: Celebrate, onClose: () -> Unit) {
     val spin = remember { Animatable(0f) }
     val fall = remember { Animatable(0f) }
     val pieces = remember {
-        val colors = listOf(C.run, C.swim, C.gym, C.leg, C.ok, C.warn)
+        val colors = listOf(C.run, C.swim, C.gym, C.ok, C.warn)
         List(60) { Confetti(Random.nextFloat(), Random.nextFloat() * 160f - 80f, Random.nextFloat() * 720f, Random.nextFloat() * 0.35f, colors[it % colors.size]) }
     }
     LaunchedEffect(kind) {

@@ -2,6 +2,12 @@ package app.workoutplanner.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,11 +62,11 @@ private class PlaceAnswer(area: Area, travel: Int) {
     var crowded by mutableStateOf(setOf<Crowd>())
 }
 
-/** 첫 실행 질문 답 (기본값 미리 골라 둠 — 나중에 '내 규칙'에서 수정). */
+/** 첫 실행 질문 답 (기본값 미리 골라 둠 — 나중에 '내 설정'에서 수정). */
 private class Answers {
     /**
      * 운동 목록 + 기본 규칙·순서 (질문하면서 바로 고침).
-     * 수영 강습은 기본에서 뺌: 고정 일정 질문을 없애서(12/04) 질문만으로는 강습 시간을 못 넣음 → '내 규칙'에서 추가
+     * 수영 강습은 기본에서 뺌: 고정 일정 질문을 없애서(12/04) 질문만으로는 강습 시간을 못 넣음 → '내 설정'에서 추가
      */
     var draft by mutableStateOf(
         listOf("GYM", "RUN", "FREE_SWIM").fold(Rules(availability = emptyList(), activities = emptyList())) { r, id ->
@@ -142,14 +148,19 @@ fun Onboarding(onDone: (Rules) -> Unit) {
         "언제 운동할 수 있나요?" to { StepTimes(a) },
         "운동은 어디서 하나요?" to { StepPlaces(a) },
         "하루에 몇 개까지, 얼마나 쉬고?" to { StepDay(a) },
-        // 운동 규칙·고정 일정·넣는 순서는 질문에서 뺌 (12/04 사용자 결정): 기본값으로 두고 '내 규칙'에서 고침
+        // 운동 규칙·고정 일정·넣는 순서는 질문에서 뺌 (12/04 사용자 결정): 기본값으로 두고 '내 설정'에서 고침
         "날씨 기준 (야외 운동)" to { StepWeather(a) },
         "알림" to { StepAlarm(a) },
     )
     Column(Modifier.fillMaxSize().background(C.bg)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-            Title(steps[step].first, "${step + 1} / ${steps.size} · 기본값이 골라져 있어요. 나중에 '내 규칙'에서 바꿀 수 있어요")
+            Title(steps[step].first, "기본값이 골라져 있어요. 계획을 본 뒤에도 바꿀 수 있어요")
+            Flow(step)
             Card { steps[step].second() }
+        }
+        // 운동·시간만 정하면 나머지는 기본값으로 바로 계획을 볼 수 있음 (12/08)
+        if (step in TIME_LAST - 1 until steps.lastIndex) Column(Modifier.padding(horizontal = 12.dp)) {
+            Pill("나머지는 기본값으로 계획 보기", { onDone(a.toRules()) }, ghost = true)
         }
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (step > 0) Column(Modifier.weight(1f)) { Pill("이전", { step-- }, ghost = true) }
@@ -159,6 +170,24 @@ fun Onboarding(onDone: (Rules) -> Unit) {
                     step < steps.lastIndex -> Pill("다음", { step++ })
                     else -> Pill("계획 만들기", { onDone(a.toRules()) })
                 }
+            }
+        }
+    }
+}
+
+/** 큰 흐름: 운동 선택(1~2) → 가능한 시간(3~5) → 세부 조건(6~8) → 계획 확인 */
+private const val EXERCISE_LAST = 1
+private const val TIME_LAST = 4
+
+@Composable
+private fun Flow(step: Int) {
+    val now = when { step <= EXERCISE_LAST -> 0; step <= TIME_LAST -> 1; else -> 2 }
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("운동 선택", "가능한 시간", "세부 조건", "계획 확인").forEachIndexed { i, name ->
+            Column(Modifier.weight(1f)) {
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(ITEM_SHAPE).background(if (i <= now) C.ok else C.line))
+                Text(name, fontSize = 11.5.sp, color = if (i == now) C.ink else C.sub,
+                    fontWeight = if (i == now) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(top = 5.dp))
             }
         }
     }
@@ -174,7 +203,7 @@ private fun StepActivities(a: Answers) {
         add = { r, d -> Catalog.add(r, d) }, remove = { r, id -> Catalog.remove(r, id) },
         presets = Catalog.presets.filter { it.id !in Catalog.fixedOnly },
     )
-    Hint("눌러서 고치거나 빼요. 수영 강습처럼 정해진 시간에 하는 운동은 '내 규칙' → 고정 일정에서 넣어요")
+    Hint("눌러서 고치거나 빼요. 수영 강습처럼 정해진 시간에 하는 운동은 '내 설정' → 고정 일정에서 넣어요")
 }
 
 @Composable
@@ -198,7 +227,7 @@ private fun StepCounts(a: Answers) {
             }
         }
     }
-    Hint("상한·사이 간격·같이 못 하는 운동·넣는 순서는 기본값으로 두고, 나중에 '내 규칙'에서 고쳐요")
+    Hint("상한·사이 간격·같이 못 하는 운동·넣는 순서는 기본값으로 두고, 나중에 '내 설정'에서 고쳐요")
 }
 
 @Composable
@@ -256,7 +285,7 @@ private fun StepDay(a: Answers) {
 private fun StepWeather(a: Answers) {
     val outdoor = a.draft.activities.filter { it.outdoor }
     if (outdoor.isEmpty()) {
-        Hint("야외 운동이 없어서 날씨는 상관없어요 (운동을 야외로 바꾸면 '내 규칙'에서 정해요)")
+        Hint("야외 운동이 없어서 날씨는 상관없어요 (운동을 야외로 바꾸면 '내 설정'에서 정해요)")
         return
     }
     Hint("적용: ${outdoor.joinToString("·") { it.name }}")

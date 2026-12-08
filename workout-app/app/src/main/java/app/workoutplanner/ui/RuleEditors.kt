@@ -49,7 +49,7 @@ import java.time.DayOfWeek
 import java.time.LocalTime
 
 /*
- * 운동·규칙 편집 부품. 첫 실행 질문(Onboarding)과 '내 규칙' 화면이 같이 씀.
+ * 운동·규칙 편집 부품. 첫 실행 질문(Onboarding)과 '내 설정' 화면이 같이 씀.
  * 모두 Rules 를 받아 바뀐 Rules 를 돌려줌 (저장은 부르는 쪽).
  */
 
@@ -87,8 +87,8 @@ internal fun ActivityListEditor(
         if (i > 0) HorizontalDivider(color = C.line)
         Row(Modifier.fillMaxWidth().clickable { editing = a; isNew = false }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(a.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = color(a.id, a.name))
-                Text(summary(a), fontSize = 11.5.sp, color = C.sub)
+                ExerciseName(a.name, null, color(a.id, a.name))
+                Text(summary(a), fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(start = 17.dp))
             }
             Text("수정", fontSize = 12.sp, color = C.sub)
         }
@@ -208,19 +208,20 @@ internal fun ActivityDialog(
 
 // ---------- 운동 규칙 (주 최소/최대, 사이 간격, 같이 못 하는 운동) ----------
 
-/** 규칙 목록: 눌러서 수정, 삭제, 추가. */
+/** 규칙 목록: 눌러서 수정, 삭제, 추가. show = 여기서 보여줄 규칙만 (주 최소 횟수는 '운동 목표' 칸에서 고침) */
 @Composable
-internal fun ConstraintListEditor(rules: Rules, onChange: (Rules) -> Unit) {
+internal fun ConstraintListEditor(rules: Rules, show: (Constraint) -> Boolean = { true }, onChange: (Rules) -> Unit) {
     var editing by remember { mutableStateOf<Pair<Int, Constraint?>?>(null) } // (위치, 규칙) 위치 -1 = 새로
-    if (rules.constraints.isEmpty()) Hint("규칙이 없어요")
-    rules.constraints.forEachIndexed { i, c ->
-        if (i > 0) HorizontalDivider(color = C.line)
+    val shown = rules.constraints.withIndex().filter { show(it.value) }
+    if (shown.isEmpty()) Hint("조건이 없어요")
+    shown.forEachIndexed { n, (i, c) ->
+        if (n > 0) HorizontalDivider(color = C.line)
         Row(Modifier.fillMaxWidth().clickable { editing = i to c }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(rules.describe(c), fontSize = 13.5.sp, modifier = Modifier.weight(1f))
             Text("수정", fontSize = 12.sp, color = C.sub)
         }
     }
-    Pill("+ 규칙 추가", { editing = -1 to null }, ghost = true)
+    Pill("+ 조건 추가", { editing = -1 to null }, ghost = true)
     editing?.let { (i, c) ->
         ConstraintDialog(
             initial = c, rules = rules,
@@ -427,7 +428,7 @@ internal fun Hint(text: String) = Text(text, fontSize = 12.sp, color = C.sub, mo
 internal fun ChipBox(label: String, on: Boolean, onClick: () -> Unit) = Text(
     label, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
     color = if (on) Color.White else C.ink,
-    modifier = Modifier.padding(end = 6.dp, bottom = 6.dp).clip(RoundedCornerShape(99.dp))
+    modifier = Modifier.padding(end = 6.dp, bottom = 6.dp).clip(ITEM_SHAPE)
         .background(if (on) C.ok else C.soft).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
 )
 

@@ -39,12 +39,12 @@ class MainActivity : ComponentActivity() {
         model.reload()
     }
 
-    /** 알림 [다시 짜기] → 그 칸 기준으로 남은 계획 다시 짜고 '변경' 탭에서 바꿀지 고르게 함. */
+    /** 알림 [다시 짜기] → 그 칸 기준으로 남은 계획 다시 짜고 '플랜' 탭에서 바꿀지 고르게 함. */
     private fun handle(intent: Intent?) {
-        // 날씨 알림 → '변경' 탭에서 다시 짠 계획 고르기
+        // 날씨 알림 → '플랜' 탭에서 다시 짠 계획 고르기
         if (intent?.action == Reminders.ACTION_SHOW_REPLAN) {
             intent.action = null
-            model.requestedTab = 3
+            model.requestedTab = WorkoutModel.TAB_PLAN
             return
         }
         if (intent?.action != Reminders.ACTION_REPLAN) return
