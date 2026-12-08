@@ -2,6 +2,8 @@
 
 다른 컴퓨터에서 이어서 만들 때 이 파일부터 읽기. 클로드에게도 "workout-app/HANDOFF.md 읽고 이어서 하자"라고 시작하면 됨.
 
+> **2026-12-08 화면 개편:** 피그마 의견 반영 — 탭 4개(오늘/플랜/기록/내 설정), 오늘은 다음 운동 크게, 플랜은 날짜 줄·시간 변경·바뀐 이유, 설정은 문장, 웜 화이트 + 딥그린. 코드·테스트·빌드만, 앱 화면은 아직 안 봄. 집 체크리스트는 [`작업기록_2026-12-08.md`](작업기록_2026-12-08.md).
+
 > **2026-12-04 단순화:** 첫 질문 1단계는 고른 운동만 보이고 「+ 운동 추가」로 나머지, 운동 수정 창은 이름·어디서·시간만(나머지 「자세히」), 첫 질문 11 → 8단계. '내 규칙' 탭은 자주 고치는 것만 위에, 나머지 「더 보기」. 등산 180분이 80분으로 잘리던 것 고침. [`작업기록_2026-12-04.md`](작업기록_2026-12-04.md) 7·8·9번.
 
 > **2026-12-04 갱신:** 집 확인에서 찾은 문제 3개 고침 (계획 짜기 PC 3.2초 → 0.3~0.7초 + "짜는 중…" 표시, 19:39 → 20:00, 오늘 카드 문장). 코드만, 앱 화면은 아직 안 봄. 집 체크리스트·남은 질문은 [`작업기록_2026-12-04.md`](작업기록_2026-12-04.md).
@@ -27,7 +29,7 @@
 | 모듈 | 내용 |
 |---|---|
 | `:planner` | 순수 Kotlin(JVM) 규칙 엔진. `Model.kt`(규칙·운동 모델), `RuleLogic.kt`(시간 창·시설 휴관), `Planner.kt`(배치), `Checker.kt`(규칙 확인표), `Reasons.kt`(배치 이유 문장), `PlanIo.kt`(JSON 입출력) |
-| `:app` | Jetpack Compose 앱. `ui/Screens.kt`(화면 5개), `ui/Celebration.kt`(목표 달성 축하 모션), `reminder/Reminders.kt`(운동 30분 전 알림), `data/Store.kt`(DataStore 규칙 저장), `data/DefaultRules.kt`(처음 설치 시 **예시** 규칙) |
+| `:app` | Jetpack Compose 앱. `ui/Screens.kt`(탭 틀·기록), `ui/Today.kt`·`ui/Plan.kt`·`ui/Settings.kt`, `ui/Celebration.kt`(목표 달성 축하 모션), `reminder/Reminders.kt`(운동 30분 전 알림), `data/Store.kt`(DataStore 규칙 저장), `data/DefaultRules.kt`(처음 설치 시 **예시** 규칙) |
 
 - compileSdk/targetSdk 37, minSdk 28, Java 17, Gradle 9.9.2 (wrapper 포함)
 - 패키지: `app.workoutplanner`

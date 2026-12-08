@@ -9,6 +9,7 @@ import app.workoutplanner.planner.Rules
 import app.workoutplanner.planner.WeekPlan
 import app.workoutplanner.planner.def
 import app.workoutplanner.planner.planWeek
+import app.workoutplanner.planner.sessionChanges
 import app.workoutplanner.reminder.Reminders
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -80,6 +81,7 @@ object PlanOps {
             before = before,
             after = proposed.sessions.filter { !it.done },
             reasons = proposed.reasons,
+            changes = sessionChanges(before, after, r, snap.weather?.hours.orEmpty(), cause, dropTodayFrom),
         )
         store.writeReplan(rp)
         return rp
@@ -115,6 +117,9 @@ object PlanOps {
             return Accept.REPLANNED_AGAIN
         }
         commit(ctx, p.proposed, r)
+        // 바뀐 칸 이유를 남김. 전에 바뀐 칸도 이번 계획에 그대로 있으면 이유 유지
+        val fresh = rp?.changes.orEmpty()
+        store.writeChanges(fresh + snap.changes.filter { c -> fresh.none { it.start == c.start } && p.proposed.sessions.any(c::isFor) })
         store.writePending(null)
         rp?.let { store.writeReplan(it.copy(decision = "바꿈")) }
         return Accept.APPLIED
@@ -128,11 +133,15 @@ object PlanOps {
         rp?.let { if (it.decision == null) store.writeReplan(it.copy(decision = "유지")) }
     }
 
-    /** 그 칸을 '함'으로. actual 이 있으면 다른 종목으로 바꿔서 한 것. */
-    suspend fun markDone(ctx: Context, key: String, actual: String? = null) {
+    /**
+     * 그 칸을 '함'으로. actual 이 있으면 다른 종목으로 바꿔서 한 것. 저장된 계획을 새로 읽어 그 칸만 바꿈
+     * → 직접 표시와 워치 기록이 겹쳐도 한 번만 셈 (이미 '함'이면 그대로 둠).
+     */
+    suspend fun markDone(ctx: Context, key: String, actual: String? = null, fromWatch: Boolean = false) {
         val store = Store(ctx)
         val snap = store.read()
         val plan = snap.plan ?: return
+        if (plan.sessions.none { key(it) == key && !it.done }) return
         val sessions = plan.sessions.map {
             if (key(it) == key) {
                 if (actual == null) it.copy(done = true)
@@ -140,6 +149,8 @@ object PlanOps {
             } else it
         }
         store.addChecked(key)
+        if (fromWatch) store.addFromWatch(if (actual == null) key else "${key.substringBefore('|')}|$actual")
+        if (snap.started?.key == key) store.writeStarted(null)
         commit(ctx, plan.copy(sessions = sessions), snap.rules ?: DefaultRules.rules)
     }
 

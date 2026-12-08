@@ -1,6 +1,8 @@
 package app.workoutplanner.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,45 +28,56 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.workoutplanner.planner.PlannedSession
 
-/** One UI(삼성헬스) 느낌: 회색 바탕 + 흰 둥근 카드, 큰 제목, 초록 강조, 알약 버튼 (시안 색). */
+/**
+ * 웜 화이트 + 딥그린 (12/08 피그마 의견): 옅은 웜 그레이 바탕, 흰 카드에 얇은 경계선, 초록은 주요 버튼·선택에만.
+ * 운동 이름은 진한 글자로 쓰고 운동 색은 작은 점에만 씀. 부위(하체)는 색 대신 배지.
+ */
 object C {
-    val bg = Color(0xFFF4F4F6)
+    val bg = Color(0xFFF6F7F3)
     val card = Color.White
-    val ink = Color(0xFF1A1A1A)
-    val sub = Color(0xFF8A8A8E)
-    val line = Color(0xFFEDEDF0)
-    val run = Color(0xFFF2793D)
-    val swim = Color(0xFF2F9AE0)
-    val gym = Color(0xFF7B61D9)
-    val leg = Color(0xFFD9468A)
-    val ok = Color(0xFF1FA463)
-    val miss = Color(0xFFE5484D)
-    val warn = Color(0xFFE8A317)
-    val soft = Color(0xFFF6F7F8)
+    val ink = Color(0xFF202923)
+    val sub = Color(0xFF5F6B64)
+    val line = Color(0xFFE3E6DF)
+    val run = Color(0xFFC4613C)
+    val swim = Color(0xFF2E7DB8)
+    val gym = Color(0xFF7558C4)
+    val ok = Color(0xFF21654E)
+    val okSoft = Color(0xFFE4EEE9)
+    val miss = Color(0xFFB93A32)
+    val warn = Color(0xFF8F6200)
+    val warnSoft = Color(0xFFF8EFD9)
+    val soft = Color(0xFFF0F2EC)
 }
 
-/** 예시 운동은 정해진 색, 직접 추가한 운동은 이름으로 고른 색 (같은 이름이면 늘 같은 색). */
-private val PALETTE = listOf(Color(0xFF1FA463), Color(0xFFE8A317), Color(0xFF00A3A3), Color(0xFF8E6B3D), Color(0xFF5B7BE0), Color(0xFFB04FC4))
+val CARD_SHAPE = RoundedCornerShape(18.dp)
+val ITEM_SHAPE = RoundedCornerShape(10.dp)
 
-fun color(s: PlannedSession) = if (s.part != null) C.leg else color(s.activity, s.name)
+/** 예시 운동은 정해진 색, 직접 추가한 운동은 이름으로 고른 색 (같은 이름이면 늘 같은 색). */
+private val PALETTE = listOf(Color(0xFF5E7F2F), Color(0xFFB07A10), Color(0xFF1B8585), Color(0xFF806038), Color(0xFF4C68C0), Color(0xFFA04A93))
+
+fun color(s: PlannedSession) = color(s.activity, s.name)
 fun color(id: String, name: String = id) = when (id) {
     "RUN" -> C.run
     "GYM" -> C.gym
     "FREE_SWIM", "SWIM_LESSON" -> C.swim
     else -> PALETTE[Math.floorMod(name.hashCode(), PALETTE.size)]
 }
-fun icon(s: PlannedSession) = when {
-    s.part != null -> "🦵"
-    else -> ICONS[s.activity] ?: s.name.take(1)
+
+/** 운동 색 점 */
+@Composable
+fun Dot(c: Color, size: Int = 9) = Box(Modifier.size(size.dp).clip(CircleShape).background(c))
+
+/** "● 헬스 [하체]" — 이름은 진하게, 색은 점에만, 부위는 배지 */
+@Composable
+fun ExerciseName(name: String, part: String?, c: Color, fontSize: Int = 15) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Dot(c)
+    Text(name, fontSize = fontSize.sp, fontWeight = FontWeight.SemiBold, color = C.ink, modifier = Modifier.padding(start = 8.dp, end = 6.dp))
+    if (part != null) Chip(part, C.ink, C.soft)
 }
-private val ICONS = mapOf(
-    "RUN" to "🏃", "GYM" to "🏋", "FREE_SWIM" to "🏊", "SWIM_LESSON" to "🏊",
-    "YOGA" to "🧘", "PILATES" to "🤸", "BIKE" to "🚴", "HIKE" to "🥾",
-)
 
 @Composable
 fun Title(title: String, sub: String) {
-    Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 40.dp, bottom = 16.dp)) {
+    Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 40.dp, bottom = 16.dp)) {
         Text(title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = C.ink)
         Spacer(Modifier.height(6.dp))
         Text(sub, fontSize = 13.sp, color = C.sub)
@@ -74,7 +87,7 @@ fun Title(title: String, sub: String) {
 @Composable
 fun Card(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(26.dp)).background(C.card).padding(16.dp),
+        Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(CARD_SHAPE).background(C.card).border(1.dp, C.line, CARD_SHAPE).padding(16.dp),
         content = content,
     )
 }
@@ -86,24 +99,19 @@ fun Section(text: String) =
 @Composable
 fun Chip(text: String, fg: Color, bg: Color) =
     Text(text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = fg,
-        modifier = Modifier.clip(RoundedCornerShape(99.dp)).background(bg).padding(horizontal = 9.dp, vertical = 4.dp))
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(bg).padding(horizontal = 8.dp, vertical = 3.dp))
 
 @Composable
 fun Why(text: String) =
-    Text("💡 $text", fontSize = 12.5.sp, color = Color(0xFF444444), lineHeight = 19.sp,
-        modifier = Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.soft).padding(horizontal = 12.dp, vertical = 10.dp))
-
-@Composable
-fun Dot(s: PlannedSession) = Box(
-    Modifier.size(38.dp).clip(CircleShape).background(color(s).copy(alpha = 0.14f)),
-    contentAlignment = Alignment.Center,
-) { Text(icon(s), fontSize = 18.sp) }
+    Text(text, fontSize = 12.5.sp, color = C.ink, lineHeight = 19.sp,
+        modifier = Modifier.padding(top = 10.dp).fillMaxWidth().clip(ITEM_SHAPE).background(C.soft).padding(horizontal = 12.dp, vertical = 10.dp))
 
 @Composable
 fun Pill(text: String, onClick: () -> Unit, ghost: Boolean = false) = Button(
     onClick = onClick,
     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-    shape = RoundedCornerShape(99.dp),
+    shape = RoundedCornerShape(12.dp),
+    border = if (ghost) BorderStroke(1.dp, C.line) else null,
     colors = ButtonDefaults.buttonColors(containerColor = if (ghost) C.card else C.ok, contentColor = if (ghost) C.ink else Color.White),
 ) { Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 4.dp)) }
 

@@ -13,13 +13,28 @@ import app.workoutplanner.planner.DoneRecord
 import app.workoutplanner.planner.PlannedSession
 import app.workoutplanner.planner.Rules
 import app.workoutplanner.planner.WeekPlan
+import app.workoutplanner.health.HealthRecords
+import app.workoutplanner.planner.MoveOption
+import app.workoutplanner.planner.RecordMatcher
+import app.workoutplanner.planner.SessionChange
+import app.workoutplanner.planner.Verdict
+import app.workoutplanner.planner.WeatherHour
+import app.workoutplanner.planner.moveOptions
+import app.workoutplanner.planner.moveSession
 import app.workoutplanner.weather.WeatherSync
+import androidx.core.app.NotificationManagerCompat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
+/** 「기록 확인」 질문. actual = 그 시간에 한 다른 운동 (있으면) */
+data class RecordAsk(val session: PlannedSession, val text: String, val actual: String?)
 
 /**
  * 화면과 규칙 엔진·저장소를 잇는 상태.
@@ -63,6 +78,18 @@ class WorkoutModel(private val context: Context) {
     /** 계획 짜는 중이면 화면에 보여줄 문장 (12/04 집 확인: 계산하는 동안 화면 변화가 없어 버튼을 여러 번 누름) */
     var working: String? by mutableStateOf(null)
         private set
+    /** 자동으로 바뀐 칸과 이유 */
+    var changes: List<SessionChange> by mutableStateOf(emptyList())
+        private set
+    /** 「운동 시작」을 누른 칸 */
+    var started: Started? by mutableStateOf(null)
+        private set
+    /** 워치 기록으로 '함'이 된 칸 */
+    var fromWatch: Set<String> by mutableStateOf(emptySet())
+        private set
+    /** 「기록 확인」에서 같은 운동 기록을 못 찾았을 때 물어볼 것 */
+    var recordAsk: RecordAsk? by mutableStateOf(null)
+    private var weatherHours: List<WeatherHour> = emptyList()
 
     /** 안쪽에서 또 부르면 바깥 문장 그대로 두고, 바깥이 끝날 때만 지움 */
     private suspend fun <T> busy(text: String, block: suspend () -> T): T {
@@ -82,6 +109,10 @@ class WorkoutModel(private val context: Context) {
         pending = snap.pending != null
         location = snap.location
         weatherAt = snap.weather?.fetchedAt
+        weatherHours = snap.weather?.hours.orEmpty()
+        changes = snap.changes
+        started = snap.started
+        fromWatch = snap.fromWatch
         if (weatherNote == null) weatherNote = snap.weather?.note
         if (snap.rules == null) {
             needsOnboarding = true
@@ -143,6 +174,8 @@ class WorkoutModel(private val context: Context) {
             val p = plan ?: return@withLock
             store.addChecked(key)
             if (actual != null) {
+                store.addFromWatch("${key.substringBefore('|')}|$actual")
+                fromWatch = store.read().fromWatch
                 plan = commit(p.copy(sessions = p.sessions.map {
                     if (PlanOps.key(it) == key) it.copy(done = true, activity = actual, part = null, name = rules.def(actual).name) else it
                 }))
@@ -154,10 +187,10 @@ class WorkoutModel(private val context: Context) {
             else -> "${Reasons.at(s)} ${Reasons.what(s)} 안 함"
         }
         replanFrom(LocalDateTime.now(), cause, rules, dropTodayFrom = null)
-        requestedTab = 3
+        requestedTab = TAB_PLAN
     }
 
-    /** '내 규칙' → 처음 질문 다시 하기 (끝내면 규칙을 새로 저장하고 지금 이후 다시 짬). */
+    /** '내 설정' → 처음 질문 다시 하기 (끝내면 규칙을 새로 저장하고 지금 이후 다시 짬). */
     fun restartOnboarding() {
         needsOnboarding = true
     }
@@ -188,23 +221,61 @@ class WorkoutModel(private val context: Context) {
 
     private fun weekMet() = rules.minimumRules.all { m -> progress(m).let { (h, n) -> h >= n } }
 
-    /** '끝!' — 계획한 칸 그대로 한 걸로 표시. */
-    fun markDone(s: PlannedSession) = scope.launch {
-        lock.withLock {
-            val p = plan ?: return@withLock
-            val metBefore = weekMet()
-            val sessions = p.sessions.map { if (it == s) it.copy(done = true) else it }
-            plan = commit(p.copy(sessions = sessions))
-            val today = sessions.filter { it.date == s.date }
-            celebrate = when {
-                !metBefore && weekMet() -> Celebrate.WEEK
-                today.all { it.done } -> Celebrate.DAY
-                else -> null
-            }
+    /** 「운동 시작」 — 시작한 시각만 기억 (계획 시간은 그대로). */
+    fun start(s: PlannedSession) = scope.launch {
+        val st = Started(PlanOps.key(s), LocalDateTime.now().format(HM))
+        store.writeStarted(st)
+        started = st
+    }
+
+    /** 직접 '함' 표시 — 계획한 칸 그대로 한 걸로. 저장된 계획을 새로 읽어 바꾸므로 워치 기록과 겹쳐도 한 번만 셈. */
+    fun markDone(s: PlannedSession) = scope.launch { finish(s, fromWatch = false) }
+
+    private suspend fun finish(s: PlannedSession, fromWatch: Boolean) {
+        val metBefore = weekMet()
+        lock.withLock { PlanOps.markDone(context, PlanOps.key(s), fromWatch = fromWatch) }
+        NotificationManagerCompat.from(context).cancel(PlanOps.key(s).hashCode()) // "했어요?" 알림이 남아 있으면 지움
+        load()
+        val today = plan?.sessions.orEmpty().filter { it.date == s.date }
+        celebrate = when {
+            !metBefore && weekMet() -> Celebrate.WEEK
+            s.date == LocalDate.now() && today.all { it.done } -> Celebrate.DAY
+            else -> null
         }
     }
 
-    /** '오늘은 못 해요' — 오늘 남은 운동은 빼고 내일부터 다시 짬. */
+    /** 「기록 확인」 — 워치 기록을 지금 봄. 같은 운동이 있으면 바로 '함', 없으면 물어봄. */
+    fun checkRecord(s: PlannedSession) = scope.launch {
+        val records = runCatching { HealthRecords.read(context, s.start.minusHours(2), s.end.plusHours(2), rules) }.getOrNull()
+        if (records == null) {
+            recordAsk = RecordAsk(s, "워치 기록을 볼 수 없어요. ${Reasons.at(s)} ${Reasons.what(s)} 했어요?", null)
+            return@launch
+        }
+        // 확인 대기 시간(삼성헬스 동기화)이 안 지났어도 직접 눌렀으니 지금 봄
+        val v = RecordMatcher.check(listOf(s), records, maxOf(LocalDateTime.now(), RecordMatcher.dueAt(s, rules)), rules).firstOrNull()
+        when {
+            v == null -> Unit
+            v.verdict == Verdict.DONE -> finish(s, fromWatch = true)
+            else -> recordAsk = RecordAsk(s, v.question ?: "${Reasons.what(s)} 했어요?", v.record?.activity)
+        }
+    }
+
+    /** 이 칸을 옮길 수 있는 시간 (규칙을 안 깨는 것만). */
+    suspend fun moveChoices(s: PlannedSession): List<MoveOption> {
+        val p = plan ?: return emptyList()
+        return withContext(Dispatchers.Default) { moveOptions(rules, p, s, weatherHours, LocalDateTime.now()) }
+    }
+
+    /** 「시간 변경」 — 고른 시간으로 바로 바꿈 (알림도 새로 걺). */
+    fun move(s: PlannedSession, to: MoveOption) = scope.launch {
+        lock.withLock {
+            val p = store.read().plan ?: return@withLock
+            if (p.sessions.none { PlanOps.key(it) == PlanOps.key(s) && !it.done }) return@withLock
+            plan = commit(moveSession(rules, p, s, to.session))
+        }
+    }
+
+    /** '오늘은 쉬기' — 오늘 남은 운동은 빼고 내일부터 다시 짬. */
     fun skipToday() = scope.launch {
         if (working != null) return@launch
         replanFrom(LocalDate.now().plusDays(1).atStartOfDay(), "오늘 운동 못 함", rules, dropTodayFrom = LocalDate.now())
@@ -240,4 +311,10 @@ class WorkoutModel(private val context: Context) {
     private fun doneOf(p: WeekPlan?): List<DoneRecord> = PlanOps.doneOf(p, rules)
 
     private fun thisWeek(): LocalDate = PlanOps.thisWeek()
+
+    companion object {
+        /** 탭 번호: 오늘 0 / 플랜 1 / 기록 2 / 내 설정 3 */
+        const val TAB_PLAN = 1
+        private val HM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+    }
 }

@@ -40,7 +40,7 @@ object Reminders {
     const val EXTRA_KEY = "key"
     const val EXTRA_ACTUAL = "actual"
     const val ACTION_REPLAN = "app.workoutplanner.REPLAN"
-    /** 알림을 누르면 '변경' 탭 (다시 짠 계획 고르기) */
+    /** 알림을 누르면 '플랜' 탭 (다시 짠 계획 고르기) */
     const val ACTION_SHOW_REPLAN = "app.workoutplanner.SHOW_REPLAN"
     private const val ACTION_DONE = "app.workoutplanner.DONE"
     private const val ACTION_SKIP = "app.workoutplanner.SKIP"
@@ -183,7 +183,7 @@ object Reminders {
                 }
                 val v = RecordMatcher.check(listOf(s), records, LocalDateTime.now(), rules).firstOrNull() ?: return@launch
                 when (v.verdict) {
-                    Verdict.DONE -> PlanOps.markDone(ctx, key)
+                    Verdict.DONE -> PlanOps.markDone(ctx, key, fromWatch = true)
                     else -> ask(ctx, key, v.question ?: return@launch, v.record?.activity)
                 }
             } finally {

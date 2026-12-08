@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>운동 플래너 개편 시연 화면</title>
+<style>
+:root{--bg:#F6F7F3;--ink:#202923;--sub:#5F6B64;--line:#E3E6DF;--ok:#21654E;--oks:#E4EEE9;--warn:#8F6200;--warns:#F8EFD9;--soft:#F0F2EC;--miss:#B93A32}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font-family:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;line-height:1.45}
+main{max-width:1140px;margin:0 auto;padding:24px 14px 40px}
+h1{font-size:22px;margin:0 0 4px}
+.note{font-size:13px;color:var(--sub);margin:0 0 4px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 20px}
+button{font:inherit;cursor:pointer;color:inherit;background:none;border:0;padding:0;text-align:inherit}
+.grid{display:flex;flex-wrap:wrap;gap:24px 20px;justify-content:center;align-items:flex-start}
+.cap{font-size:13px;color:var(--sub);text-align:center;margin:0 0 6px}
+.ph{width:350px;min-height:660px;background:var(--bg);border:8px solid var(--ink);border-radius:32px;position:relative;overflow:hidden;display:flex;flex-direction:column}
+.sc{flex:1;padding:0 12px 14px}
+.tt{padding:26px 8px 14px}.tt b{font-size:25px;display:block}.tt span{font-size:13px;color:var(--sub)}
+.cd{background:#fff;border:1px solid var(--line);border-radius:18px;padding:15px;margin-bottom:10px}
+.sec{font-size:12px;font-weight:700;color:var(--sub);margin:12px 8px 6px}
+.tabs{display:flex;background:#fff;border-top:1px solid var(--line)}
+.tabs span{flex:1;text-align:center;font-size:13px;color:var(--sub);padding:13px 0}.tabs .on{color:var(--ok);font-weight:700}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none}
+.nm{display:flex;align-items:center;gap:8px;font-weight:600}
+.chip{font-size:11px;font-weight:600;border-radius:8px;padding:3px 8px;white-space:nowrap;background:var(--soft)}
+.chip.ok{background:var(--oks);color:var(--ok)}.chip.warn{background:var(--warns);color:var(--warn)}
+.big{font-size:27px;font-weight:700;line-height:1.3;margin:8px 0 6px}
+.s13{font-size:13px;color:var(--sub)}
+.main,.ghost{display:block;width:100%;text-align:center;border-radius:12px;padding:12px;font-weight:700;font-size:15px;margin-top:10px}
+.main{background:var(--ok);color:#fff}.ghost{background:#fff;border:1px solid var(--line)}
+.lk{color:var(--ok);font-weight:600;font-size:14px;padding:10px}
+.row{display:flex;align-items:center;gap:8px;padding:8px 0}.row+.row,.it+.it{border-top:1px solid var(--line)}
+.it{padding:8px 0}.g{flex:1;min-width:0}
+.why{display:flex;gap:8px;align-items:center;font-size:12.5px;margin-top:8px}
+.box{background:var(--soft);border-radius:10px;font-size:12.5px;padding:10px 12px;margin-top:10px}
+.op{display:inline-block;border-radius:10px;padding:7px 12px;font-size:13px;background:var(--soft);margin:0 6px 6px 0}.op.on{background:var(--ok);color:#fff;font-weight:700}
+.days{display:flex;gap:5px;margin:6px 0 10px}
+.days button{flex:1;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 0;text-align:center;font-size:12px;color:var(--sub)}
+.days b{display:block;font-size:16px;color:var(--ink)}.days .td{border-color:var(--ok)}
+.days .on{background:var(--ok);border-color:var(--ok);color:#fff}.days .on b{color:#fff}
+.dots{display:flex;gap:3px;justify-content:center;height:7px;margin-top:4px}.dots i{width:6px;height:6px;border-radius:50%}
+.seg{display:flex;gap:4px;flex:1}.seg i{flex:1;height:6px;border-radius:6px;background:var(--line)}.seg .f{background:var(--ok)}
+.ov{position:absolute;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;z-index:2}
+.dl{background:#fff;border-radius:22px;padding:18px;width:300px;max-height:540px;overflow:auto}
+.st{width:34px;height:34px;border-radius:50%;background:var(--soft);text-align:center;font-weight:700}
+.fl{display:flex;gap:6px;padding:0 8px 12px;font-size:11.5px;color:var(--sub)}.fl div{flex:1}.fl i{display:block;height:4px;border-radius:4px;background:var(--line);margin-bottom:5px}
+.fl .p i{background:var(--ok)}.fl .n{color:var(--ink);font-weight:700}
+</style></head><body><main>
+<h1>운동 플래너 개편 시연 화면</h1>
+<p class="note">2026-12-08 · 피그마 의견을 반영한 앱 코드를 보고 그린 모형이에요. 실제 폰 화면과 조금 다를 수 있어요.</p>
+<p class="note">계획·옮긴 이유·옮길 수 있는 시간은 실제 앱 엔진이 짠 결과예요. 조건은 첫 질문 기본값, 날씨는 예시(화요일 저녁 비)예요.</p>
+<div class="bar"><button class="op" id="b0" onclick="scene(0)">비 예보로 다시 짠 직후</button><button class="op" id="b1" onclick="scene(1)">새 계획으로 바꾼 뒤</button></div>
+<div class="grid" id="grid"></div>
+</main>
+<script>
+const COL={'헬스':'#7558C4','러닝':'#C4613C','자유수영':'#2E7DB8','수영':'#2E7DB8'},DN='월화수목금토일';
+// [운동, 부위, 날짜(12/7=0), 시작, 옮길 수 있는 시간{날짜:[...]}] — 엔진 출력 그대로
+const range=(a,b)=>{const o=[];let [h,m]=a.split(':').map(Number);for(;;){const t=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');o.push(t);if(t===b)return o;m+=30;if(m>=60){m-=60;h++}}};
+const E=['18:40','19:10','19:40'],SUN=range('12:40','17:40'),SW=range('13:40','17:40');
+const tail=[['헬스',null,4,'18:10',{4:E,6:SUN}],['자유수영',null,5,'09:10',{5:range('15:10','17:40'),6:SW}],['자유수영',null,5,'12:10',{5:range('12:40','17:40'),6:SW}],['헬스','하체',6,'09:40',{6:range('10:10','17:40')}]];
+const BEFORE=[['러닝',null,0,'18:40',{0:['19:10','19:40']}],['러닝',null,1,'18:40',{1:['19:10','19:40']}],['헬스','하체',2,'18:10',{2:E}],['헬스',null,3,'18:10',{3:E,6:SUN}],...tail];
+const AFTER=[['러닝',null,0,'18:40',{0:['19:10','19:40']}],['헬스',null,1,'18:10',{1:E,6:SUN},'목요일 18:10에서 옮겼어요 (날씨 예보 바뀜)'],['러닝',null,2,'18:40',{2:['19:10','19:40']},'화요일 18:40 비·눈 예보라 옮겼어요'],['헬스','하체',3,'18:10',{3:E},'수요일 18:10에서 옮겼어요 (날씨 예보 바뀜)'],...tail];
+const mk=l=>l.map(([a,p,d,s,o,why],i)=>({i,a,p,d,s,o,why,done:false}));
+let S;
+function scene(n){S={pending:n===0,list:mk(n?AFTER:BEFORE),day:n?2:0,whole:false,run:false,move:null,pick:null,moved:false,open:'',checks:false,goal:{헬스:4,러닝:2,수영:2},win:[[1080,1260],[540,1140]]};draw()}
+const end=s=>{const [h,m]=s.split(':').map(Number);return String(h+1).padStart(2,'0')+':'+String(m).padStart(2,'0')};
+const span=x=>`${x.s}–${end(x.s)}`,det=x=>`${span(x)} · ${x.a==='러닝'?'야외':'실내'} · 60분`;
+const nm=(a,p,z=15)=>`<span class="nm" style="font-size:${z}px"><i class="dot" style="background:${COL[a]}"></i>${a}${p?`<span class="chip">${p}</span>`:''}</span>`;
+const full=x=>x.a+(x.p?' · '+x.p:''),why=w=>w?`<div class="why"><span class="chip warn">자동 변경</span><span>${w}</span></div>`:'';
+const act=(c,t,k='lk')=>`<button class="${k}" onclick="${c}">${t}</button>`;
+const item=x=>`<div class="it"><div style="display:flex;align-items:center"><div class="g">${nm(x.a,x.p,16)}<div class="s13" style="margin:3px 0 0 17px">${det(x)}</div></div>${x.done?'<span class="chip ok">완료</span>':act(`mv(${x.i})`,'시간 변경')}</div>${x.done?'':why(x.why)}</div>`;
+const title=(a,b)=>`<div class="tt"><b>${a}</b><span>${b}</span></div>`;
+const tabs=n=>`<div class="tabs">${['오늘','플랜','기록','내 설정'].map((t,i)=>`<span class="${i===n?'on':''}">${t}</span>`).join('')}</div>`;
+const phone=(cap,body,tab,ov='')=>`<div><p class="cap">${cap}</p><div class="ph"><div class="sc">${body}</div>${tab===null?'':tabs(tab)}${ov}</div></div>`;
+
+function today(){
+  const x=S.list.filter(v=>v.d===0),m=x.find(v=>!v.done),next=S.list.find(v=>!v.done&&v.d>0);
+  let h=title('오늘','12월 7일 월요일');
+  if(S.pending)h+=`<div class="cd" style="background:var(--warns);display:flex;align-items:center"><div class="g"><b style="font-size:14px">다시 짠 계획이 있어요</b><div class="s13">날씨 예보 바뀜</div></div><span class="lk" style="padding:0">보기</span></div>`;
+  if(m)h+=`<div class="cd"><span class="nm s13"><i class="dot" style="background:${COL[m.a]}"></i>${S.run?'운동 중':'다음 운동'}</span><div class="big">${S.run?'':'저녁엔 '}${full(m)}</div><div style="font-size:15px">${det(m)}</div><div class="s13" style="margin-top:4px">${S.run?`${m.s}에 시작했어요`:'운동 30분 전에 알려드려요'}</div>${S.run?act('fin()','운동 끝','main'):act('S.run=true;draw()','운동 시작','main')}${S.run?'':`<div style="display:flex;justify-content:space-evenly;margin-top:4px">${act(`mv(${m.i})`,'시간 변경')}<span class="lk">오늘은 쉬기</span></div>`}</div>`;
+  else h+=`<div class="cd"><div class="big" style="margin-top:0">${x.length?'오늘 운동을 다 했어요':'오늘은 쉬는 날'}</div><div class="s13" style="font-size:14px">다음은 ${DN[next.d]}요일 ${next.s} ${full(next)}</div></div>`;
+  const c=(a,p)=>S.list.filter(v=>v.done&&(v.a===a||(a==='수영'&&v.a==='자유수영'))&&(!p||v.p===p)).length;
+  h+=`<div class="sec">이번 주</div><div class="cd">${[['헬스',null,4],['헬스','하체',2],['러닝',null,2],['수영',null,2]].map(([a,p,n])=>`<div style="display:flex;align-items:center;padding:7px 0"><div style="width:112px">${nm(a,p,14)}</div><div class="seg">${Array.from({length:n},(_,i)=>`<i class="${i<c(a,p)?'f':''}"></i>`).join('')}</div><span style="width:50px;text-align:right;font-size:13px">${c(a,p)}/${n}회</span></div>`).join('')}</div>`;
+  return phone('오늘',h,0,dialog());
+}
+function dialog(){
+  if(S.move===null)return '';const x=S.list[S.move];
+  return `<div class="ov"><div class="dl"><b style="font-size:18px">${full(x)} 시간 변경</b><div class="s13" style="margin-top:8px">지금 ${DN[x.d]}요일 ${span(x)}</div>${S.moved?'<div class="box">시연에서는 한 번만 옮길 수 있어요. 위 버튼을 누르면 처음으로 돌아가요.</div>':Object.entries(x.o).map(([d,l])=>`<div style="font-weight:600;font-size:14px;margin:12px 0 6px">${DN[d]}요일 12/${7+ +d}</div>${l.map(t=>`<button class="op ${S.pick===d+t?'on':''}" onclick="S.pick='${d+t}';draw()">${t}</button>`).join('')}`).join('')}<div style="text-align:right">${act('S.move=null;draw()','닫기')}${S.moved?'':`<button class="lk" style="${S.pick?'':'opacity:.35'}" onclick="doMove()">바꾸기</button>`}</div></div></div>`;
+}
+function plan(){
+  let h=title('플랜','12/7 ~ 12/13');
+  if(S.pending)h+=`<div class="cd"><b style="font-size:18px">다시 짠 계획</b><div class="s13">12/7 12:00 · 날씨 예보 바뀜</div>${mk(AFTER).map(x=>`<div class="it"><div style="display:flex"><span class="s13" style="width:68px">${DN[x.d]} ${x.s}</span>${nm(x.a,x.p,14)}</div>${why(x.why)}</div>`).join('')}<div class="box">비·눈 예보: 12-08(화) → 그 시간엔 러닝 안 넣음.</div>${act('scene(1)','이걸로 바꾸기','main')}${act('S.pending=false;draw()','지금 계획 유지','ghost')}</div><div class="sec">지금 계획</div>`;
+  h+=`<button class="op ${S.whole?'':'on'}" onclick="S.whole=false;draw()">하루씩</button><button class="op ${S.whole?'on':''}" onclick="S.whole=true;draw()">주간 전체</button>`;
+  const L=d=>S.list.filter(x=>x.d===d).sort((a,b)=>a.s<b.s?-1:1);
+  const rain=S.list.some(x=>x.why);
+  if(S.whole)h+=`<div class="cd">${[0,1,2,3,4,5,6].map(d=>`<div class="it" style="display:flex;cursor:pointer" onclick="S.day=${d};S.whole=false;draw()"><div style="width:50px"><b style="font-size:14px;${d?'':'color:var(--ok)'}">${d?DN[d]:'오늘'}</b><div class="s13" style="font-size:12px">12/${7+d}</div></div><div class="g">${L(d).map(x=>`<div style="display:flex;align-items:center;margin-bottom:5px"><span class="s13" style="width:46px">${x.s}</span><span class="g">${nm(x.a,x.p,14)}</span>${x.done?'<span class="chip ok">완료</span>':x.why?'<span class="chip warn">자동 변경</span>':''}</div>`).join('')||'<span class="s13">쉬는 날</span>'}</div></div>`).join('')}</div>`;
+  else h+=`<div class="days">${[0,1,2,3,4,5,6].map(d=>`<button class="${d?'':'td '}${d===S.day?'on':''}" onclick="S.day=${d};draw()">${d?DN[d]:'오늘'}<b>${7+d}</b><span class="dots">${L(d).map(x=>`<i style="background:${d===S.day?'#fff':COL[x.a]}"></i>`).join('')}</span></button>`).join('')}</div><div class="cd"><b style="font-size:15px">12월 ${7+S.day}일 ${DN[S.day]}요일</b>${L(S.day).map(item).join('')||'<div class="s13" style="padding:8px 0">쉬는 날이에요</div>'}${rain&&S.day===1?'<div class="box">비·눈 예보: 12-08(화) → 그 시간엔 러닝 안 넣음.</div>':''}</div>`;
+  h+=`<div class="cd" style="display:flex"><b class="g" style="font-size:14px;color:var(--ok)">내 조건을 모두 지켰어요</b><span class="s13">자세히</span></div><div class="ghost">계획 조건 수정</div>`;
+  return phone('플랜',h,1);
+}
+function rec(){
+  const x=S.list.filter(v=>v.done);
+  return phone('기록',title('기록',`이번 주 ${x.length}번 했어요`)+`<div class="cd">${x.map(v=>`<div class="it" style="display:flex;align-items:center"><div class="g">${nm(v.a,v.p)}<div class="s13" style="margin:3px 0 0 17px">${DN[v.d]}요일 ${span(v)}</div></div><div style="text-align:right"><span class="chip ok">완료</span><div class="s13" style="font-size:11.5px;margin-top:4px">직접 표시</div></div></div>`).join('')||'<span class="s13" style="font-size:14px">이번 주 지난 운동이 아직 없어요</span>'}</div><div class="sec">데이터 출처</div><div class="cd"><div style="display:flex;font-size:13.5px"><span class="g">삼성헬스 (Health Connect)</span><b style="color:var(--ok);font-size:12.5px">연결됨</b></div><div class="s13" style="font-size:12px;margin-top:10px">운동이 끝나고 60분 뒤 자동으로 확인해요. 직접 표시한 운동은 워치 기록이 와도 한 번만 세요. 걷기는 안 세요</div></div>`,2);
+}
+const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const step=(l,v,a,b)=>`<div style="display:flex;align-items:center;padding:6px 0;font-size:14px"><span class="g">${l}</span><button class="st" onclick="${a}">−</button><b style="width:76px;text-align:center">${v}</b><button class="st" onclick="${b}">+</button></div>`;
+function setWin(i,j,d){const w=[...S.win[i]];w[j]+=d;if(w[1]-w[0]>=30&&w[0]>=0&&w[1]<1440)S.win[i]=w;draw()}
+function settings(){
+  const ed={
+    '운동 목표':()=>['헬스','러닝','자유수영'].map(a=>`<div class="row"><div class="g">${nm(a,null)}<div class="s13" style="margin-left:17px;font-size:12px">${a==='러닝'?'야외 · 60분':a==='헬스'?'실내 · 60분 · 하체 따로 셈':'실내 · 60분'}</div></div><span class="s13">수정</span></div>`).join('')+`<div class="ghost">+ 운동 추가</div><div style="font-weight:600;font-size:14px;margin-top:12px">주에 몇 번 이상</div>`+Object.keys(S.goal).map(g=>step(g,S.goal[g]+'회',`S.goal['${g}']=Math.max(0,S.goal['${g}']-1);draw()`,`S.goal['${g}']=Math.min(7,S.goal['${g}']+1);draw()`)).join(''),
+    '가능한 시간':()=>['평일','주말'].map((n,i)=>`<div style="font-weight:600;font-size:14px;margin-top:8px">${n}</div>`+['시작','끝'].map((t,j)=>step(t,hm(S.win[i][j]),`setWin(${i},${j},-30)`,`setWin(${i},${j},30)`)).join('')).join(''),
+    '고정 일정':()=>'<div class="s13">고정 일정이 없어요 (예: 수영 강습)</div><div class="ghost">+ 고정 일정 추가</div>',
+    '회복·배치 조건':()=>['헬스 하체 주 2회 (최대 2회)','헬스 하체 사이 24시간 이상','헬스 하체 한 날·다음 날 러닝 안 함'].map(t=>`<div class="row" style="font-size:13.5px"><span class="g">${t}</span><span class="s13">수정</span></div>`).join('')+'<div class="ghost">+ 조건 추가</div>'+['하루 최대|2개','운동 사이|120분','평일 2개는 주|2회까지'].map(t=>step(...t.split('|'),'','')).join(''),
+    '날씨':()=>'<div class="s13">앱을 열 때와 매일 아침 5시 반쯤 받아요. 예보가 바뀌면 남은 계획을 다시 짜서 물어봐요.</div><div class="ghost">날씨 지금 받기</div>'};
+  const sum={'운동 목표':Object.entries(S.goal).filter(e=>e[1]).map(([g,n])=>`${g} 주 ${n}회`).join(' · ')||'헬스 · 러닝 · 자유수영 (횟수 안 정함)','가능한 시간':S.win.map((w,i)=>`${['평일','주말'][i]} ${hm(w[0])}~${hm(w[1])}`).join("<br>"),'고정 일정':'없음','회복·배치 조건':'헬스 하체 한 날·다음 날 러닝 안 함 외 2개 · 하루 최대 2개','날씨':'2026-12-07 12:00에 받음'};
+  const ch=JSON.stringify([S.goal,S.win])!=='[{"헬스":4,"러닝":2,"수영":2},[[1080,1260],[540,1140]]]';
+  return phone('내 설정',title('내 설정',ch?'아직 저장 안 했어요. 아래 저장 버튼을 눌러야 반영돼요':'누르면 펼쳐서 고칠 수 있어요')+Object.keys(sum).map(k=>`<div class="cd"><button style="display:flex;width:100%;align-items:center" onclick="S.open=S.open==='${k}'?'':'${k}';draw()"><span class="g"><span class="s13">${k}</span><br><b style="font-size:15px;font-weight:600">${sum[k]}</b></span><span class="lk" style="padding:0 0 0 12px;font-size:13px">${S.open===k?'접기':'수정'}</span></button>${S.open===k?`<div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px">${ed[k]()}</div>`:''}</div>`).join('')+(ch?'<div class="main">저장하고 다시 짜기</div><div class="ghost" style="margin-bottom:12px">바꾼 것 취소</div>':'')+'<span class="op">더 보기</span>',3);
+}
+function first(){
+  return phone('첫 질문 (4번째)',title('언제 운동할 수 있나요?','기본값이 골라져 있어요. 계획을 본 뒤에도 바꿀 수 있어요')+`<div class="fl">${['운동 선택','가능한 시간','세부 조건','계획 확인'].map((t,i)=>`<div class="${i<2?'p':''} ${i===1?'n':''}"><i></i>${t}</div>`).join('')}</div><div class="cd"><b style="font-size:14px">평일 (여러 개 고르기)</b><div style="margin-top:6px"><span class="op">출근 전</span><br><span class="op">점심</span><br><span class="op on">✓ 퇴근 후</span></div><b style="font-size:14px">퇴근 후 몇 시까지</b><div style="margin-top:6px"><span class="op">20시</span><span class="op on">21시</span><span class="op">22시</span></div><b style="font-size:14px">주말</b><div style="margin-top:6px"><span class="op on">✓ 주말에도 운동</span><br><span class="op">7시부터</span><span class="op">8시부터</span><span class="op on">9시부터</span><span class="op">10시부터</span><br><span class="op">18시까지</span><span class="op on">19시까지</span><span class="op">20시까지</span><span class="op">21시까지</span></div></div><div class="ghost">나머지는 기본값으로 계획 보기</div><div style="display:flex;gap:8px"><div class="ghost">이전</div><div class="main">다음</div></div>`,null);
+}
+function mv(i){S.move=i;S.pick=null;draw();document.querySelector('.ov').scrollIntoView({block:'center'})}
+function doMove(){if(!S.pick)return;const x=S.list[S.move];x.d=+S.pick[0];x.s=S.pick.slice(1);x.why=null;S.day=x.d;S.move=null;S.moved=true;draw()}
+function fin(){S.list.find(v=>v.d===0&&!v.done).done=true;S.run=false;draw()}
+function draw(){b0.className='op '+(S.pending?'on':'');b1.className='op '+(S.list.some(x=>x.why)?'on':'');grid.innerHTML=today()+plan()+rec()+settings()+first()}
+scene(1);
+</script></body></html>

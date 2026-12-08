@@ -14,6 +14,8 @@ import app.workoutplanner.planner.WeekPlan
 import app.workoutplanner.planner.WeatherHour
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import app.workoutplanner.planner.SessionChange
 
 /**
  * 다시 짠 기록 (다시 짜기 화면용): 언제·왜, 다시 짠 남은 계획, 이유 문장.
@@ -27,7 +29,13 @@ data class Replan(
     val after: List<PlannedSession>,
     val reasons: List<String>,
     val decision: String? = null,
+    /** 바뀐 칸마다 이유 (12/08). 예전 저장값에는 없음 */
+    val changes: List<SessionChange> = emptyList(),
 )
+
+/** 「운동 시작」을 누른 칸 (key = PlanOps.key). */
+@Serializable
+data class Started(val key: String, val at: String)
 
 /**
  * 다시 짠 계획 (사용자가 [이걸로 바꾸기]를 누르기 전까지는 적용 안 함).
@@ -62,6 +70,11 @@ data class Snapshot(
     val pending: PendingReplan? = null,
     val weather: WeatherCache? = null,
     val location: SavedLocation? = null,
+    /** 지금 계획에서 자동으로 바뀐 칸 (이유 표시용) */
+    val changes: List<SessionChange> = emptyList(),
+    val started: Started? = null,
+    /** 워치 기록으로 '함'이 된 칸 (나머지 '함'은 직접 표시) */
+    val fromWatch: Set<String> = emptySet(),
 )
 
 // 프로세스 안에서 하나만 (앱·BootReceiver 같이 씀)
@@ -81,6 +94,9 @@ class Store(context: Context) {
         val PENDING = stringPreferencesKey("pending_replan")
         val WEATHER = stringPreferencesKey("weather")
         val LOCATION = stringPreferencesKey("location")
+        val CHANGES = stringPreferencesKey("changes")
+        val STARTED = stringPreferencesKey("started")
+        val FROM_WATCH = stringSetPreferencesKey("from_watch")
     }
 
     suspend fun read(): Snapshot {
@@ -96,6 +112,9 @@ class Store(context: Context) {
             pending = p[K.PENDING]?.let { runCatching { PlanJson.decode(PendingReplan.serializer(), it) }.getOrNull() },
             weather = p[K.WEATHER]?.let { runCatching { j.decodeFromString(WeatherCache.serializer(), it) }.getOrNull() },
             location = p[K.LOCATION]?.let { runCatching { j.decodeFromString(SavedLocation.serializer(), it) }.getOrNull() },
+            changes = p[K.CHANGES]?.let { runCatching { j.decodeFromString(CHANGES, it) }.getOrNull() }.orEmpty(),
+            started = p[K.STARTED]?.let { runCatching { j.decodeFromString(Started.serializer(), it) }.getOrNull() },
+            fromWatch = p[K.FROM_WATCH].orEmpty(),
         )
     }
 
@@ -120,6 +139,18 @@ class Store(context: Context) {
 
     suspend fun writeLocation(l: SavedLocation) =
         ds.edit { it[K.LOCATION] = PlanJson.json.encodeToString(SavedLocation.serializer(), l) }
+
+    suspend fun writeChanges(c: List<SessionChange>) = ds.edit { it[K.CHANGES] = PlanJson.json.encodeToString(CHANGES, c) }
+
+    suspend fun writeStarted(s: Started?) = ds.edit {
+        if (s == null) it.remove(K.STARTED) else it[K.STARTED] = PlanJson.json.encodeToString(Started.serializer(), s)
+    }
+
+    suspend fun addFromWatch(key: String) = ds.edit { it[K.FROM_WATCH] = it[K.FROM_WATCH].orEmpty() + key }
+
+    private companion object {
+        val CHANGES = ListSerializer(SessionChange.serializer())
+    }
 
     /** 규칙이 저장돼 있으면 첫 실행 질문을 끝낸 것 */
     suspend fun hasRules(): Boolean = ds.data.first()[K.RULES] != null
