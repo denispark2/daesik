@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>운동 플래너 시연 화면</title>
+<style>
+:root{--text-secondary:#5F5F66;--border-accent:#1FA463}
+body{margin:0;background:#fff;color:#1A1A1A;font-family:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;line-height:1.5}
+main{max-width:760px;margin:0 auto;padding:24px 12px 40px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:32px 0 4px}
+.note{font-size:13px;color:#5F5F66;margin:0}
+button{font:inherit;font-size:13px;padding:8px 12px;border-radius:99px;border:1px solid #D5D5DA;background:#fff;color:#1A1A1A;cursor:pointer}
+#s1 .ph{width:320px;background:#F4F4F6;border-radius:28px;border:8px solid #1A1A1A;padding:14px 10px;box-sizing:border-box;color:#1A1A1A;font-size:13px;position:relative;min-height:600px}
+#s1 .tt{font-size:18px;font-weight:500;margin:4px 4px 2px}
+#s1 .st{font-size:11px;color:#8A8A8E;margin:0 4px 10px}
+#s1 .cd{background:#fff;border-radius:14px;padding:6px 12px;margin-bottom:10px}
+#s1 .rw{display:flex;align-items:center;padding:8px 0;border-top:1px solid #EDEDF0;cursor:pointer}
+#s1 .rw:first-child{border-top:none}
+#s1 .nm{font-weight:500;font-size:14px}
+#s1 .sm{font-size:11.5px;color:#8A8A8E}
+#s1 .pl{display:block;text-align:center;border-radius:99px;padding:9px;margin:6px 0;font-size:13px;cursor:pointer;background:#F6F7F8;color:#1A1A1A;border:1px solid #EDEDF0}
+#s1 .pl.main{background:#1FA463;color:#fff;border:none}
+#s1 .ch{display:inline-block;border-radius:99px;padding:6px 11px;margin:0 5px 6px 0;background:#F6F7F8;font-size:12.5px;cursor:pointer;color:#1A1A1A}
+#s1 .ch.on{background:#1FA463;color:#fff;font-weight:500}
+#s1 .sec{font-size:12px;color:#8A8A8E;margin:10px 4px 4px}
+#s1 .hn{font-size:11.5px;color:#8A8A8E;margin:6px 0}
+#s1 .ov{position:absolute;inset:0;background:rgba(0,0,0,.4);border-radius:20px;display:flex;align-items:center;justify-content:center}
+#s1 .dl{background:#fff;border-radius:18px;padding:14px;width:270px;max-height:520px;overflow:auto}
+#s1 .ask{font-weight:500;font-size:13px;margin:10px 0 5px}
+#s1 .in{border:1px solid #ccc;border-radius:6px;padding:7px;font-size:13px;margin:4px 0;color:#1A1A1A}
+#s1 .ln{display:flex;justify-content:space-between;padding:5px 0;font-size:12.5px}
+#s2 .ph{width:330px;background:#F4F4F6;border-radius:28px;border:8px solid #1A1A1A;padding:14px 10px;box-sizing:border-box;color:#1A1A1A;font-size:13px}
+#s2 .tt{font-size:18px;font-weight:500;margin:4px 4px 2px}
+#s2 .st{font-size:11px;color:#8A8A8E;margin:0 4px 10px}
+#s2 .cd{background:#fff;border-radius:14px;padding:8px 12px;margin-bottom:10px}
+#s2 .sec{font-size:12px;color:#8A8A8E;margin:10px 4px 4px}
+#s2 .dy{display:flex;padding:7px 0;border-top:1px solid #EDEDF0;gap:8px}
+#s2 .dy:first-child{border-top:none}
+#s2 .dl{width:52px;font-size:12px;color:#8A8A8E;padding-top:3px}
+#s2 .ss{border-radius:8px;padding:4px 8px;margin-bottom:4px;font-size:12.5px}
+#s2 .ln{display:flex;justify-content:space-between;gap:8px;padding:4px 0;font-size:12px}
+#s2 .tab{display:flex;justify-content:space-around;font-size:11px;color:#8A8A8E;background:#fff;border-radius:14px;padding:8px 0}
+#s2 .tab b{color:#1FA463;font-weight:500}
+#s2 .rg{display:flex;gap:10px;justify-content:center}
+#s2 .ring{width:56px;text-align:center;font-size:11px}
+#s2 .ring div{width:44px;height:44px;border-radius:50%;margin:0 auto 3px;display:flex;align-items:center;justify-content:center;font-weight:500;font-size:12px}
+</style></head><body><main>
+<h1>운동 플래너 시연 화면</h1>
+<p class="note">2026-12-08 · 앱 코드를 보고 그린 모형이에요. 실제 폰 화면과 조금 다를 수 있어요.</p>
+<section id="s1"><h2>1. 운동 고르기와 내 규칙</h2>
+<p class="note">운동 이름, 「+ 운동 추가」, 「자세히」, 「더 보기」를 눌러볼 수 있어요. (운동 고르기는 왼쪽 화면에서만)</p>
+<div style="display:flex;gap:20px;flex-wrap:wrap;justify-content:center;padding:1rem 0">
+<div>
+<p style="font-size:13px;color:var(--text-secondary);margin:0 0 6px;text-align:center">첫 질문 1 / 8단계</p>
+<div class="ph" id="p1">
+<div class="tt">어떤 운동을 하나요?</div>
+<div class="st">1 / 8 · 기본값이 골라져 있어요. 나중에 '내 규칙'에서 바꿀 수 있어요</div>
+<div class="cd"><div id="list"></div><span class="pl" onclick="openAdd()">+ 운동 추가</span>
+<div class="hn">눌러서 고치거나 빼요. 수영 강습처럼 정해진 시간에 하는 운동은 '내 규칙' → 고정 일정에서 넣어요</div></div>
+<div style="position:absolute;bottom:14px;left:10px;right:10px"><span class="pl main">다음</span></div>
+<div id="ov1"></div>
+</div>
+</div>
+<div>
+<p style="font-size:13px;color:var(--text-secondary);margin:0 0 6px;text-align:center">내 규칙 탭</p>
+<div class="ph">
+<div class="tt">내 규칙</div><div class="st">바꾸고 저장하면 남은 날을 다시 짜요</div>
+<div class="sec">운동</div>
+<div class="cd"><div class="rw"><div style="flex:1"><div class="nm" style="color:#7B61D9">헬스</div><div class="sm">실내 · 60분 · 하체 따로 셈</div></div><span class="sm">수정</span></div>
+<div class="rw"><div style="flex:1"><div class="nm" style="color:#F2793D">러닝</div><div class="sm">야외 · 60분</div></div><span class="sm">수정</span></div>
+<div class="rw"><div style="flex:1"><div class="nm" style="color:#2F9AE0">자유수영</div><div class="sm">실내 · 60분</div></div><span class="sm">수정</span></div>
+<span class="pl">+ 운동 추가</span></div>
+<div class="sec">운동 규칙</div>
+<div class="cd" style="font-size:12.5px"><div class="ln">헬스 주 4회 이상<span class="sm">수정</span></div><div class="ln">러닝 주 2회 이상<span class="sm">수정</span></div><div class="ln">수영 주 2회 이상<span class="sm">수정</span></div><div class="ln">헬스 하체 주 2회 (최대 2회)<span class="sm">수정</span></div><div class="ln">헬스 하체 사이 24시간 이상<span class="sm">수정</span></div><div class="ln">헬스 하체 한 날·다음 날 러닝 안 함<span class="sm">수정</span></div><span class="pl">+ 규칙 추가</span></div>
+<div class="sec">고정 일정 (강습 등)</div>
+<div class="cd"><div class="hn">고정 일정이 없어요 (예: 수영 강습)</div><span class="pl">+ 고정 일정 추가</span></div>
+<div class="sec">하루</div>
+<div class="cd"><div class="ln">하루 최대<b style="color:#1FA463;font-weight:500">2개</b></div><div class="ln">운동 사이<b style="color:#1FA463;font-weight:500">120분</b></div><div class="ln">평일 2개는 주<b style="color:#1FA463;font-weight:500">2회까지</b></div></div>
+<div class="sec">날씨</div>
+<div class="cd"><div class="ln">받은 시각<span style="color:#E8A317">아직 없음</span></div><span class="pl">위치 받기</span></div>
+<span class="pl main">저장하고 다시 짜기</span>
+<span class="pl">처음 질문 다시 하기 (운동 시간·장소 바꾸기)</span>
+<span class="ch" id="moreBtn" onclick="toggleMore()" style="margin-top:6px">더 보기 (넣는 순서·시간표·날씨 자세히·JSON·알림 테스트)</span>
+<div id="more" style="display:none">
+<div class="sec">넣는 순서</div>
+<div class="cd"><div class="ask">최소 횟수 넣는 순서</div><div class="ln">1. 러닝</div><div class="ln">2. 헬스 하체</div><div class="ln">3. 헬스</div><div class="ln">4. 자유수영</div><div class="ask">빈 시간 채우는 순서</div><div class="ln">1. 러닝</div><div class="ln">2. 헬스</div><div class="ln">3. 자유수영</div><div class="ln">빈 시간 채우기<span>1개까지</span></div><div class="ln">기록 보정<span>15분</span></div></div>
+<div class="sec">시간·일정 (JSON 편집에서 바꿈)</div>
+<div class="cd"><div class="ln">월화수목금<span>18:00~21:00</span></div><div class="ln">토일<span>09:00~19:00</span></div></div>
+<div class="sec">날씨 자세히</div>
+<div class="cd"><div class="ln">인증키<span style="color:#E5484D">없음 (local.properties)</span></div><div class="ln">위치<span style="color:#E8A317">없음</span></div><span class="pl">위치 다시 받기</span></div>
+<span class="pl">규칙 JSON 편집</span><span class="pl">rules.json 가져오기</span><span class="pl">알림 테스트 (10초 뒤)</span>
+</div>
+</div>
+</div>
+</div>
+<script>
+const P=[{id:'GYM',n:'헬스',o:0,m:60,c:'#7B61D9',p:'하체'},{id:'RUN',n:'러닝',o:1,m:60,c:'#F2793D'},{id:'FREE_SWIM',n:'자유수영',o:0,m:60,c:'#2F9AE0'},{id:'YOGA',n:'요가',o:0,m:60,c:'#00A3A3'},{id:'PILATES',n:'필라테스',o:0,m:60,c:'#5B7BE0'},{id:'BIKE',n:'자전거',o:1,m:60,c:'#8E6B3D'},{id:'HIKE',n:'등산',o:1,m:180,c:'#B04FC4'}];
+let picked=P.slice(0,3).map(x=>({...x}));
+const sum=a=>[(a.o?'야외':'실내'),a.m+'분',a.p?a.p+' 따로 셈':null].filter(Boolean).join(' · ');
+function draw(){document.getElementById('list').innerHTML=picked.map((a,i)=>`<div class="rw" onclick="openEdit(${i})"><div style="flex:1"><div class="nm" style="color:${a.c}">${a.n}</div><div class="sm">${sum(a)}</div></div><span class="sm">수정</span></div>`).join('')}
+const ov=()=>document.getElementById('ov1');
+function close1(){ov().innerHTML=''}
+function openAdd(){const rest=P.filter(p=>!picked.some(x=>x.id===p.id));ov().innerHTML=`<div class="ov"><div class="dl"><div style="font-size:16px;font-weight:500;margin-bottom:10px">운동 추가</div>${rest.map(p=>`<span class="ch" onclick="addP('${p.id}')">${p.n}</span>`).join('')}<span class="pl" onclick="openEdit(-1)">목록에 없어요 · 직접 입력</span><div style="text-align:right"><span class="sm" style="cursor:pointer;color:#1FA463" onclick="close1()">닫기</span></div></div></div>`}
+function addP(id){picked.push({...P.find(p=>p.id===id)});close1();draw()}
+let ed=null,more=false;
+function openEdit(i){ed=i<0?{n:'',o:0,m:60,c:'#1FA463',isNew:1}:{...picked[i],i};more=false;renderEdit()}
+function renderEdit(){const a=ed;const mins=[30,45,60,90,120,180];ov().innerHTML=`<div class="ov"><div class="dl"><div style="font-size:16px;font-weight:500">${a.isNew?'운동 추가':'운동 수정'}</div><div class="in">${a.n||'<span style="color:#8A8A8E">이름 (예: 요가)</span>'}</div><div class="ask">어디서</div><span class="ch ${!a.o?'on':''}" onclick="ed.o=0;renderEdit()">실내</span><span class="ch ${a.o?'on':''}" onclick="ed.o=1;renderEdit()">야외 (날씨 기준 적용)</span><div class="ask">1회 시간 (준비 포함)</div>${mins.map(m=>`<span class="ch ${a.m===m?'on':''}" onclick="ed.m=${m};renderEdit()">${m}분</span>`).join('')}<div><span class="ch ${more?'on':''}" onclick="more=!more;renderEdit()">${more?'✓ ':''}자세히 (묶음·부위·워치 기록 종류)</span></div>${more?`<div class="in"><span style="color:#8A8A8E">묶음 (비우면 이름과 같음)</span></div><div class="in">${a.p||'<span style="color:#8A8A8E">나눠서 셀 부위</span>'}</div><div class="ask">워치 기록 종류</div>${['근력 운동','웨이트','맨몸 운동','달리기','러닝머신','수영(실내)','자전거','요가','…외 19개'].map(t=>`<span class="ch">${t}</span>`).join('')}`:''}<div style="text-align:right;margin-top:8px">${a.isNew?'':'<span class="sm" style="cursor:pointer;color:#E5484D;margin-right:14px" onclick="delE()">삭제</span>'}<span class="sm" style="cursor:pointer;margin-right:14px" onclick="close1()">닫기</span><span class="sm" style="cursor:pointer;color:#1FA463" onclick="saveE()">저장</span></div></div></div>`}
+function saveE(){if(!ed.isNew){picked[ed.i]={...picked[ed.i],o:ed.o,m:ed.m}}close1();draw()}
+function delE(){picked.splice(ed.i,1);close1();draw()}
+function toggleMore(){const m=document.getElementById('more'),b=document.getElementById('moreBtn');const on=m.style.display==='none';m.style.display=on?'block':'none';b.classList.toggle('on',on);b.textContent=(on?'✓ ':'')+'더 보기 (넣는 순서·시간표·날씨 자세히·JSON·알림 테스트)'}
+draw();
+</script></section>
+<section id="s2"><h2>2. 짜여진 주간 계획</h2>
+<p class="note">버튼으로 운동 조합을 바꿔요. 계획은 실제 앱 엔진이 첫 질문 기본값으로 짠 결과이고, 날씨는 예시(수요일 저녁 비)예요.</p>
+<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:0.5rem 0 1rem" id="combos"></div>
+<div style="display:flex;gap:20px;justify-content:center;flex-wrap:wrap">
+<div><p style="font-size:13px;color:var(--text-secondary);margin:0 0 6px;text-align:center">오늘 탭 (월 12/7)</p><div class="ph" id="today"></div></div>
+<div><p style="font-size:13px;color:var(--text-secondary);margin:0 0 6px;text-align:center">이번 주 탭</p><div class="ph" id="week"></div></div>
+</div>
+<script>
+const COL={'러닝':'#F2793D','헬스':'#7B61D9','헬스 하체':'#D9468A','자유수영':'#2F9AE0','요가':'#00A3A3','자전거':'#8E6B3D','등산':'#B04FC4'};
+const D=['12/7 월','12/8 화','12/9 수','12/10 목','12/11 금','12/12 토','12/13 일'];
+const C=[
+{name:'헬스·러닝·자유수영 (기본)',days:[[['18:40~19:40','러닝']],[['18:40~19:40','러닝']],[['18:10~19:10','헬스 하체']],[['18:10~19:10','헬스']],[['18:10~19:10','헬스']],[['09:10~10:10','자유수영'],['12:10~13:10','자유수영']],[['09:40~10:40','헬스 하체']]],
+rings:[['헬스',4],['러닝',2],['수영',2],['헬스 하체',2]],warn:[],why:'비 예보: 12/9(수) 저녁 → 그 시간엔 러닝 안 넣음'},
+{name:'+ 요가',days:[[['18:40~19:40','러닝']],[['18:40~19:40','러닝']],[['18:10~19:10','헬스 하체']],[['18:10~19:10','헬스']],[['18:10~19:10','헬스']],[['09:10~10:10','자유수영'],['12:10~13:10','자유수영']],[['09:40~10:40','헬스 하체'],['13:40~14:40','요가']]],
+rings:[['헬스',4],['러닝',2],['수영',2],['요가',2],['헬스 하체',2]],warn:['요가 주 2회 중 1회만 넣음 — 하루 최대 개수·운동 사이 간격·운동 규칙과 겹침'],why:'비 예보: 12/9(수) 저녁 → 그 시간엔 러닝 안 넣음'},
+{name:'러닝·자전거·등산 (야외만)',days:[[['18:40~19:40','러닝']],[['18:40~19:40','러닝']],[],[['18:40~19:40','자전거']],[['18:40~19:40','자전거']],[['09:10~12:10','등산']],[['09:10~12:10','등산']]],
+rings:[['러닝',2],['자전거',2],['등산',2]],warn:[],why:'비 예보: 12/9(수) 저녁 → 그 시간엔 러닝·자전거·등산 안 넣음'}];
+let cur=0;
+function pill(t,n){const c=COL[n];return `<div class="ss" style="background:${c}1A;color:${c}"><span style="font-weight:500">${n}</span> <span style="color:#8A8A8E">${t}</span></div>`}
+function render(){
+const c=C[cur];
+document.getElementById('combos').innerHTML=C.map((x,i)=>`<button onclick="cur=${i};render()" style="${i===cur?'border:2px solid var(--border-accent)':''}">${x.name}</button>`).join('');
+const cnt={};c.days.flat().forEach(([,n])=>{const g=n==='헬스 하체'?['헬스','헬스 하체']:n==='자유수영'?['수영']:[n];g.forEach(k=>cnt[k]=(cnt[k]||0)+1)});
+const td=c.days[0];
+document.getElementById('today').innerHTML=`<div class="tt">오늘 할 운동</div><div class="st">12월 7일 (월) · 주간 계획 1일째</div>
+<div class="cd">${td.map(([t,n])=>`<div style="padding:6px 0"><div style="font-size:16px;font-weight:500;color:${COL[n]}">${n}</div><div style="font-size:12px;color:#8A8A8E">${t} · 운동 30분 전 알림</div><div style="display:flex;gap:6px;margin-top:8px"><span style="flex:1;text-align:center;border-radius:99px;padding:8px;background:#1FA463;color:#fff">끝!</span><span style="flex:1;text-align:center;border-radius:99px;padding:8px;background:#F6F7F8">오늘은 못 해요</span></div></div>`).join('')}
+<div style="font-size:12px;color:#444;background:#F6F7F8;border-radius:10px;padding:8px;margin-top:6px">규칙과 날씨 예보대로 짠 계획이에요.</div></div>
+<div class="sec">이번 주 목표 (한 횟수 / 최소)</div>
+<div class="cd"><div class="rg">${c.rings.map(([n,m])=>`<div class="ring"><div style="border:4px solid ${COL[n]||COL['자유수영']}33;color:${COL[n]||COL['자유수영']}">0/${m}</div>${n}</div>`).join('')}</div></div>
+<div class="tab"><b>오늘</b><span>이번 주</span><span>기록</span><span>변경</span><span>내 규칙</span></div>`;
+document.getElementById('week').innerHTML=`<div class="tt">이번 주 계획</div><div class="st">12/7 ~ 12/13</div>
+<div class="cd">${c.days.map((d,i)=>`<div class="dy"><div class="dl">${D[i]}</div><div style="flex:1">${d.length?d.map(([t,n])=>pill(t,n)).join(''):'<div style="font-size:12px;color:#8A8A8E;padding-top:3px">쉬는 날</div>'}</div></div>`).join('')}</div>
+<div class="sec">규칙 확인</div>
+<div class="cd">${c.rings.map(([n,m])=>{const have=cnt[n]||0;const ok=have>=m;return `<div class="ln"><span>${n} 주 ${m}회 이상</span><span style="color:${ok?'#1FA463':'#E8A317'}">${ok?'✓':'⚠'} ${have}회</span></div>`}).join('')}
+<div class="ln"><span>날씨·하루 최대·운동 사이 등</span><span style="color:#1FA463">✓ 지킴</span></div></div>
+${c.warn.length?`<div class="sec">지킬 수 없는 규칙</div><div class="cd">${c.warn.map(w=>`<div style="font-size:12px;color:#E8A317;padding:3px 0">${w}</div>`).join('')}</div>`:''}
+<div class="sec">바꾼 이유</div><div class="cd"><div style="font-size:12px">${c.why}</div></div>`;
+}
+render();
+</script></section>
+</main></body></html>
