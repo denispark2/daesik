@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -62,16 +63,16 @@ internal val DAY_LABEL = listOf("월", "화", "수", "목", "금", "토", "일")
 
 // ---------- 운동 목록 ----------
 
-/** 운동 한 줄 설명 (짧게): "야외 · 60분 · 하체 따로 셈" */
+/** 운동 한 줄 설명 (짧게): "실외 · 60분 · 하체 따로 셈" */
 internal fun summary(a: ActivityDef): String = listOfNotNull(
-    if (a.outdoor) "야외" else "실내",
+    if (a.outdoor) "실외" else "실내",
     "${a.minutes}분",
     a.parts.takeIf { it.isNotEmpty() }?.let { "${it.joinToString("·")} 따로 셈" },
 ).joinToString(" · ")
 
 /**
- * 운동 목록: 고른 운동만 보여줌 (12/04 사용자 결정 "고른 것만 보이기").
- * 눌러서 수정·삭제. 「+ 운동 추가」 → 아직 안 고른 예시 운동 칩 + 직접 입력.
+ * 운동 목록: 고른 운동만 보여줌 (12/04 사용자 결정 "고른 것만 보이기"). 앱이 미리 골라 두지 않음 (12/08).
+ * 눌러서 수정·삭제. 「목록에서 고르기」 = 아직 안 고른 예시 운동, 「직접 추가」 = 이름·실내/실외·시간 직접 입력.
  * 삭제하면 그 운동 규칙·순서·고정 일정도 같이 지움.
  */
 @Composable
@@ -87,7 +88,7 @@ internal fun ActivityListEditor(
     var editing by remember { mutableStateOf<ActivityDef?>(null) }
     var isNew by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
-    if (rules.activities.isEmpty()) Hint("운동이 없어요. 「+ 운동 추가」로 넣어 주세요")
+    if (rules.activities.isEmpty()) Hint("아직 고른 운동이 없어요. 내가 하는 운동만 넣어 주세요")
     rules.activities.forEachIndexed { i, a ->
         if (i > 0) HorizontalDivider(color = C.line)
         Row(Modifier.fillMaxWidth().clickable { editing = a; isNew = false }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -98,20 +99,11 @@ internal fun ActivityListEditor(
             Text("수정", fontSize = 12.sp, color = C.sub)
         }
     }
-    Pill("+ 운동 추가", { picking = true }, ghost = true)
-    if (picking) {
-        val taken = rules.activities.map { it.id }.toSet()
-        AddActivityDialog(
-            presets = presets.filter { it.id !in taken },
-            onPick = { onChange(add(rules, it)); picking = false },
-            onCustom = {
-                picking = false
-                editing = ActivityDef(Catalog.newId(taken), "")
-                isNew = true
-            },
-            onClose = { picking = false },
-        )
-    }
+    val taken = rules.activities.map { it.id }.toSet()
+    val choices = presets.filter { it.id !in taken }
+    if (choices.isNotEmpty()) Pill("목록에서 고르기", { picking = true }, ghost = true)
+    Pill("+ 직접 추가", { editing = ActivityDef(Catalog.newId(taken), ""); isNew = true }, ghost = true)
+    if (picking) AddActivityDialog(choices, onSave = { picked -> onChange(picked.fold(rules, add)); picking = false }, onClose = { picking = false })
     editing?.let { a ->
         ActivityDialog(
             initial = a, rules = rules, isNew = isNew,
@@ -122,27 +114,22 @@ internal fun ActivityListEditor(
     }
 }
 
-/** 운동 추가: 아직 안 고른 예시 운동 중 하나 누르기, 없으면 직접 입력. */
-@OptIn(ExperimentalLayoutApi::class)
+/** 목록에서 고르기: 아직 안 고른 예시 운동 (여러 개) */
 @Composable
-private fun AddActivityDialog(presets: List<ActivityDef>, onPick: (ActivityDef) -> Unit, onCustom: () -> Unit, onClose: () -> Unit) {
+private fun AddActivityDialog(presets: List<ActivityDef>, onSave: (List<ActivityDef>) -> Unit, onClose: () -> Unit) {
+    var picked by remember { mutableStateOf(setOf<ActivityDef>()) }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("운동 추가") },
-        text = {
-            Column {
-                if (presets.isNotEmpty()) FlowRow { presets.forEach { p -> ChipBox(p.name, false) { onPick(p) } } }
-                Pill("목록에 없어요 · 직접 입력", onCustom, ghost = true)
-            }
-        },
-        confirmButton = {},
+        title = { Text("내가 하는 운동") },
+        text = { MultiChips(presets, picked, { it.name }) { picked = it } },
+        confirmButton = { TextButton({ onSave(presets.filter { it in picked }) }, enabled = picked.isNotEmpty()) { Text("추가") } },
         dismissButton = { TextButton(onClose) { Text("닫기") } },
     )
 }
 
 /**
- * 운동 추가·수정 창. 기본은 이름·어디서·1회 시간만.
- * 묶음·부위·워치 기록 종류는 「자세히」를 눌러야 보임 (예시 운동은 워치 종류가 이미 정해져 있음).
+ * 운동 추가·수정 창. 이름·실내/실외·1회 시간은 직접 정함 (새 운동은 앱이 미리 골라 두지 않음).
+ * 직접 추가한 운동은 삼성헬스에서 어떤 종류로 기록되는지도 여기서 고름 (예시 운동은 이미 정해져 있어 「자세히」에).
  */
 @Composable
 internal fun ActivityDialog(
@@ -151,50 +138,62 @@ internal fun ActivityDialog(
 ) {
     var name by remember { mutableStateOf(initial.name) }
     var group by remember { mutableStateOf(initial.group.orEmpty()) }
-    var outdoor by remember { mutableStateOf(initial.outdoor) }
-    var minutes by remember { mutableStateOf(initial.minutes) }
+    var outdoor by remember { mutableStateOf(if (isNew) null else initial.outdoor) }
+    var minutes by remember { mutableStateOf(if (isNew) "" else "${initial.minutes}") }
+    val custom = Catalog.presets.none { it.id == initial.id }
     var parts by remember { mutableStateOf(initial.parts.joinToString(", ")) }
     var types by remember { mutableStateOf(initial.healthTypes.toSet()) }
     var more by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(if (isNew) "운동 추가" else "운동 수정") },
+        modifier = Modifier.imePadding(),
+        properties = KeyboardDialog,
+        title = { Text(if (isNew) "운동 직접 추가" else "운동 수정") },
         text = {
-            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
-                OutlinedTextField(name, { name = it }, label = { Text("이름 (예: 요가)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Ask("어디서")
-                Chips(listOf(false, true), outdoor, { if (it) "야외 (날씨 기준 적용)" else "실내" }) { outdoor = it }
-                Ask("1회 시간 (준비 포함)")
-                Chips((listOf(30, 45, 60, 90, 120, 180) + initial.minutes).distinct().sorted(), minutes, { "${it}분" }) { minutes = it }
-                Toggle("자세히 (묶음·부위·워치 기록 종류)", more) { more = it }
-                if (more) {
-                    OutlinedTextField(group, { group = it }, label = { Text("묶음 (비우면 이름과 같음, 예: 수영)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    val groups = rules.activities.filter { it.id != initial.id }.map { it.group ?: it.name }.distinct()
-                    if (groups.isNotEmpty()) {
-                        Hint("있는 묶음에 넣기 (주 횟수·워치 기록은 묶음으로 셈)")
-                        Chips(groups, group, { it }) { group = if (group == it) "" else it }
+            Column {
+                Column(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(name, { name = it }, label = { Text("운동 이름") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Ask("실내 / 실외")
+                    Chips(listOf<Boolean?>(false, true), outdoor, { if (it == true) "실외 (날씨 확인)" else "실내" }) { outdoor = it }
+                    MinutesField(minutes, "1회 소요 시간 (분)") { minutes = it }
+                    val healthPicker = @Composable {
+                        Ask("삼성헬스 운동 종류")
+                        Hint("고른 종류로 기록되면 이 운동을 한 걸로 자동 연동해요. 모르면 '기타 운동'. 안 고르면 기록 제목이 이름과 같을 때만 연동돼요")
+                        MultiChips(HealthTypes.labels.map { it.first }, types, { HealthTypes.label(it) }) { types = it }
                     }
-                    OutlinedTextField(parts, { parts = it }, label = { Text("나눠서 셀 부위 (쉼표로, 예: 하체)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Ask("워치 기록 종류 (이 운동으로 볼 기록)")
-                    MultiChips(HealthTypes.labels.map { it.first }, types, { HealthTypes.label(it) }) { types = it }
-                    Hint("고르지 않으면 워치 기록으로 확인하지 않고, 운동 끝나고 했는지 물어봐요")
+                    if (custom) healthPicker()
+                    Toggle("자세히 (묶음·부위${if (custom) "" else "·삼성헬스 종류"})", more) { more = it }
+                    if (more) {
+                        OutlinedTextField(group, { group = it }, label = { Text("묶음 (비우면 이름과 같음, 예: 수영)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        val groups = rules.activities.filter { it.id != initial.id }.map { it.group ?: it.name }.distinct()
+                        if (groups.isNotEmpty()) {
+                            Hint("있는 묶음에 넣기 (주 횟수·삼성헬스 기록은 묶음으로 셈)")
+                            Chips(groups, group, { it }) { group = if (group == it) "" else it }
+                        }
+                        OutlinedTextField(parts, { parts = it }, label = { Text("나눠서 셀 부위 (쉼표로, 예: 하체)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        if (!custom) healthPicker()
+                    }
                 }
-                err?.let { Text(it, color = C.miss, fontSize = 12.sp) }
+                err?.let { Text(it, color = C.miss, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
             }
         },
         confirmButton = {
             TextButton({
                 val n = name.trim()
+                val m = minutes.toIntOrNull() ?: 0
+                val out = outdoor
                 when {
                     n.isEmpty() -> err = "이름을 적어 주세요"
                     rules.activities.any { it.id != initial.id && it.name == n } -> err = "같은 이름의 운동이 있어요"
+                    out == null -> err = "실내인지 실외인지 골라 주세요"
+                    m !in 10..MAX_MINUTES -> err = "소요 시간은 10~${MAX_MINUTES}분으로 적어 주세요"
                     else -> onSave(
                         initial.copy(
                             name = n,
                             group = group.trim().takeIf { it.isNotEmpty() && it != n },
-                            outdoor = outdoor,
-                            minutes = minutes,
+                            outdoor = out,
+                            minutes = m,
                             parts = parts.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
                             healthTypes = HealthTypes.labels.map { it.first }.filter { it in types },
                         ),
@@ -437,13 +436,6 @@ internal fun ChipBox(label: String, on: Boolean, modifier: Modifier = Modifier.p
     modifier = modifier.clip(ITEM_SHAPE).background(if (on) C.ok else C.card).border(1.dp, if (on) C.ok else C.edge, ITEM_SHAPE)
         .selectable(on, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp),
 )
-
-/** 한 줄에 같은 폭으로 */
-@Composable
-internal fun <T> EvenChips(options: List<T>, isOn: (T) -> Boolean, label: (T) -> String, gap: Int = 8, onPick: (T) -> Unit) =
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap.dp)) {
-        options.forEach { o -> ChipBox(label(o), isOn(o), Modifier.weight(1f)) { onPick(o) } }
-    }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

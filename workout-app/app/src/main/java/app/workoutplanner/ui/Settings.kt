@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,7 +47,8 @@ import app.workoutplanner.planner.PlanJson
 import app.workoutplanner.planner.Rules
 import app.workoutplanner.planner.Summaries
 import app.workoutplanner.planner.Target
-import app.workoutplanner.planner.TimeWindow
+import app.workoutplanner.planner.DayWindows
+import app.workoutplanner.planner.TimeChoices
 import app.workoutplanner.planner.countRules
 import app.workoutplanner.planner.groups
 import app.workoutplanner.planner.label
@@ -54,13 +56,12 @@ import app.workoutplanner.planner.minimumRules
 import app.workoutplanner.planner.withMinimum
 import app.workoutplanner.weather.WeatherSync
 import java.io.File
-import java.time.Duration
+import java.time.DayOfWeek
 import java.time.LocalDateTime
-import java.time.LocalTime
 
 /**
  * 내 설정: 목표는 큰 숫자, 나머지는 카드 없이 짧은 문장. 누르면 그 칸만 펼쳐서 고침 (12/08 피그마 디자인).
- * 운동 목표 / 가능한 시간 / 고정 일정 / 회복·배치 조건 / 날씨. 나머지는 「더 보기」.
+ * 운동 목표 / 가능한 시간 / 고정 일정 / 회복·배치 조건 / 실외 운동 조건. 나머지는 「더 보기」.
  */
 @Composable
 internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
@@ -71,6 +72,12 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
     var msg by remember { mutableStateOf<String?>(null) }
     var more by rememberSaveable { mutableStateOf(false) }
     val changed = draft != model.rules
+    val problem = when {
+        draft.activities.isEmpty() -> "운동을 하나 이상 넣어 주세요"
+        draft.availability.all { it.windows.isEmpty() } -> "운동할 시간을 하나 이상 넣어 주세요"
+        draft.availability.any { TimeChoices.overlaps(it.windows) } -> "가능한 시간이 서로 겹쳐요"
+        else -> null
+    }
     val toggle = { title: String -> open = if (open == title) "" else title }
 
     Title("내 설정", if (changed) "아직 저장 안 했어요. 아래 저장 버튼을 눌러야 반영돼요" else "나에게 맞는 운동 리듬")
@@ -110,7 +117,13 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
         val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
             if (ok) model.locateAndRefreshWeather() else msg = "위치 권한이 없어 날씨를 못 받아요"
         }
-        Setting("날씨", open, toggle, icon = R.drawable.ic_chevron_18, summary = { Small(weatherText(model.weatherAt)) }) {
+        Setting("실외 운동 조건", open, toggle, summary = {
+            Text(Summaries.outdoor(draft.weather), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.ink, modifier = Modifier.padding(top = 8.dp))
+            Small("날씨 예보: ${weatherText(model.weatherAt)}")
+        }) {
+            OutdoorEditor(draft.weather) { draft = draft.copy(weather = it) }
+            HorizontalDivider(Modifier.padding(top = 14.dp, bottom = 8.dp), color = C.line)
+            Ask("날씨 예보")
             model.weatherNote?.let { Why(it) }
             Line("인증키", if (WeatherSync.hasKey()) "있음" else "없음 (local.properties)", if (WeatherSync.hasKey()) C.ok else C.miss)
             Line("위치", model.location?.let { it.adminArea ?: "받음 (시·도 모름)" } ?: "없음", if (model.location != null) C.ok else C.warn)
@@ -120,7 +133,8 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
         }
         msg?.let { Why(it) }
         if (changed) Column {
-            Pill("저장하고 다시 짜기", { model.saveRules(draft); toPlan() })
+            problem?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.miss) }
+            Pill("저장하고 다시 짜기", { model.saveRules(draft); toPlan() }, enabled = problem == null)
             Pill("바꾼 것 취소", { draft = model.rules }, ghost = true)
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LinkText(if (more) "접기" else "더 보기", 12, C.sub) { more = !more } }
@@ -142,7 +156,7 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
                 }
             }
             Column {
-                Pill("처음 질문 다시 하기 (장소·날씨 기준)", { model.restartOnboarding() }, ghost = true)
+                Pill("처음 질문 다시 하기", { model.restartOnboarding() }, ghost = true)
                 Pill("규칙 JSON 편집", { jsonOpen = true }, ghost = true)
                 Pill("rules.json 가져오기", {
                     val f = File(ctx.getExternalFilesDir(null), "rules.json")
@@ -226,32 +240,19 @@ private fun Editor(content: @Composable ColumnScope.() -> Unit) {
     Card(content)
 }
 
-/** 시간대마다 시작·끝을 30분씩. 시간대를 새로 넣거나 빼는 것은 처음 질문에서 */
+/** 평일·주말 시간대 고르기·더하기·빼기 (첫 질문과 같은 칸). 요일을 따로 나눈 규칙이면 나눈 그대로 */
 @Composable
 private fun TimeEditor(rules: Rules, onChange: (Rules) -> Unit) {
-    fun set(ai: Int, wi: Int, w: TimeWindow) {
-        if (Duration.between(w.start, w.end).toMinutes() < 30) return // 시작이 끝을 넘거나 30분보다 짧아짐
-        onChange(rules.copy(availability = rules.availability.mapIndexed { i, a ->
-            if (i != ai) a else a.copy(windows = a.windows.mapIndexed { j, o -> if (j == wi) w else o })
-        }))
-    }
-    rules.availability.forEachIndexed { ai, a ->
-        a.windows.forEachIndexed { wi, w ->
-            Ask(Summaries.days(a.days) + if (a.windows.size > 1) " ${wi + 1}" else "")
-            TimeRow("시작", w.start) { set(ai, wi, w.copy(start = it)) }
-            TimeRow("끝", w.end) { set(ai, wi, w.copy(end = it)) }
+    val weekend = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
+    val rest = DayOfWeek.entries.filter { d -> rules.availability.none { d in it.days } }
+    // 시간을 다 빼서 규칙에 없는 요일도 다시 넣을 수 있게
+    val all = rules.availability + rest.groupBy { it in weekend }.values.map { DayWindows(it, emptyList()) }
+    all.forEachIndexed { i, a ->
+        if (i > 0) HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 18.dp), color = C.line)
+        Times(Summaries.days(a.days), a.windows, if (weekend.containsAll(a.days)) TimeChoices.weekendIdeas else TimeChoices.weekdayIdeas) { w ->
+            onChange(rules.copy(availability = all.mapIndexed { j, o -> if (j == i) o.copy(windows = w) else o }.filter { it.windows.isNotEmpty() || it in rules.availability || it.days == a.days }))
         }
     }
-    Hint("출근 전·점심처럼 시간대를 더 넣거나 빼려면 「더 보기」 → 처음 질문 다시 하기")
-}
-
-@Composable
-private fun TimeRow(label: String, t: LocalTime, onChange: (LocalTime) -> Unit) {
-    val m = t.hour * 60 + t.minute
-    fun at(x: Int) {
-        if (x in 0..23 * 60 + 59) onChange(LocalTime.of(x / 60, x % 60))
-    }
-    StepRow(label, "$t", { at(m - 30) }, { at(m + 30) })
 }
 
 @Composable

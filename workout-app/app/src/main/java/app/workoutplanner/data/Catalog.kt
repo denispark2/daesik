@@ -95,7 +95,7 @@ object HealthTypes {
         "RUNNING" to "달리기",
         "RUNNING_TREADMILL" to "러닝머신",
         "SWIMMING_POOL" to "수영(실내)",
-        "SWIMMING_OPEN_WATER" to "수영(야외)",
+        "SWIMMING_OPEN_WATER" to "수영(실외)",
         "BIKING" to "자전거",
         "BIKING_STATIONARY" to "실내 자전거",
         "HIKING" to "등산",

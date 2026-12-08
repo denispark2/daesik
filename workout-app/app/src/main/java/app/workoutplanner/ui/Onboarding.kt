@@ -46,17 +46,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.workoutplanner.R
 import app.workoutplanner.data.Catalog
-import app.workoutplanner.planner.Area
+import app.workoutplanner.data.WorkoutModel
 import app.workoutplanner.planner.CountRule
-import app.workoutplanner.planner.CrowdWindow
 import app.workoutplanner.planner.DayLimits
 import app.workoutplanner.planner.DayWindows
-import app.workoutplanner.planner.Place
-import app.workoutplanner.planner.RecordCheckRules
 import app.workoutplanner.planner.Rules
 import app.workoutplanner.planner.Severity
 import app.workoutplanner.planner.Target
-import app.workoutplanner.planner.TempRule
+import app.workoutplanner.planner.TempChoices
 import app.workoutplanner.planner.TimeChoices
 import app.workoutplanner.planner.TimeWindow
 import app.workoutplanner.planner.WeatherRules
@@ -65,44 +62,17 @@ import app.workoutplanner.planner.groups
 import app.workoutplanner.planner.label
 import app.workoutplanner.planner.withMinimum
 import java.time.DayOfWeek
-import java.time.LocalTime
 
-/** 붐비는 시간 칩 → 시간대 */
-private enum class Crowd(val label: String, val weekend: Boolean, val from: Int, val to: Int) {
-    WD_MORNING("평일 아침 6~9시", false, 6, 9),
-    WD_LUNCH("평일 점심 12~13시", false, 12, 13),
-    WD_EVENING("평일 저녁 18~21시", false, 18, 21),
-    WE_MORNING("주말 오전 9~12시", true, 9, 12),
-    WE_AFTERNOON("주말 오후 13~18시", true, 13, 18),
-}
+private val WEEKEND = listOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
+private val WEEKDAYS = DayOfWeek.entries - WEEKEND.toSet()
 
-/** 묶음별 장소 답 */
-private class PlaceAnswer(area: Area, travel: Int) {
-    var area by mutableStateOf(area)
-    var travel by mutableIntStateOf(travel)
-    var crowded by mutableStateOf(setOf<Crowd>())
-}
-
-/** 첫 실행 질문 답 (기본값 미리 골라 둠 — 나중에 '내 설정'에서 수정). */
-private class Answers {
-    /**
-     * 운동 목록 + 기본 규칙·순서 (질문하면서 바로 고침).
-     * 수영 강습은 기본에서 뺌: 고정 일정 질문을 없애서(12/04) 질문만으로는 강습 시간을 못 넣음 → '내 설정'에서 추가
-     */
-    var draft by mutableStateOf(
-        listOf("GYM", "RUN", "FREE_SWIM").fold(Rules(availability = emptyList(), activities = emptyList())) { r, id ->
-            Catalog.add(r, Catalog.presets.first { it.id == id })
-        },
-    )
-    var workStart by mutableIntStateOf(9)
-    var workEnd by mutableIntStateOf(18)
-    var commute by mutableIntStateOf(30)
-    /** 평일 시간을 직접 고치기 전에는 퇴근 시각을 따라감 */
-    private var weekdayPicked by mutableStateOf<List<TimeWindow>?>(null)
-    var weekday: List<TimeWindow>
-        get() = weekdayPicked ?: listOf(TimeChoices.evening(workEnd))
-        set(v) { weekdayPicked = v }
-    var weekend by mutableStateOf(listOf(TimeChoices.weekend))
+/** 질문 답. old = 질문을 다시 하는 거면 지금 규칙 (그대로 채워 둠). 처음이면 운동은 비어 있고 (12/08: 앱이 운동을 정하지 않음) 나머지만 기본값 */
+private class Answers(old: Rules?) {
+    /** 운동 목록 + 규칙·순서 (질문하면서 바로 고침) */
+    var draft by mutableStateOf(old ?: Rules(availability = emptyList(), activities = emptyList()))
+    private fun times(old: Rules?, day: DayOfWeek, first: TimeWindow) = if (old == null) listOf(first) else old.availability.firstOrNull { day in it.days }?.windows.orEmpty()
+    var weekday by mutableStateOf(times(old, DayOfWeek.MONDAY, TimeChoices.weekday))
+    var weekend by mutableStateOf(times(old, DayOfWeek.SATURDAY, TimeChoices.weekend))
     /** 시간 답이 이상하면 이유 (다음으로 못 넘어감) */
     val timeProblem get() = when {
         weekday.isEmpty() && weekend.isEmpty() -> "운동할 시간을 하나 이상 넣어 주세요"
@@ -110,69 +80,40 @@ private class Answers {
         TimeChoices.overlaps(weekend) -> "주말 시간이 서로 겹쳐요"
         else -> null
     }
-    /** 묶음 이름 → 장소 답 (헬스는 회사 근처, 나머지는 집 근처가 기본) */
-    private val places = mutableMapOf<String, PlaceAnswer>()
-    fun place(group: String) = places.getOrPut(group) { PlaceAnswer(if (group == "헬스") Area.WORK else Area.HOME, 10) }
-    var dayMax by mutableIntStateOf(2)
-    var gap by mutableIntStateOf(120)
-    var weekdayDoubles by mutableIntStateOf(2)
-    var rain by mutableStateOf(Severity.FORBID)
-    var coldAt by mutableStateOf(0.0)
-    var cold by mutableStateOf(Severity.AVOID)
-    var heatAt by mutableStateOf(33.0)
-    var heat by mutableStateOf(Severity.AVOID)
-    var dust by mutableStateOf(Severity.AVOID)
-    var remindBefore by mutableIntStateOf(30)
-    var checkDelay by mutableIntStateOf(60)
+    private val day = old?.day ?: DayLimits()
+    var dayMax by mutableIntStateOf(day.maxSessions)
+    var gap by mutableIntStateOf(day.minGapMinutes)
+    var weekdayDoubles by mutableIntStateOf(day.weekdayDoubleMaxPerWeek)
+    /** 실외 운동 조건. 처음엔 아무것도 안 고름 (안 고르면 날씨를 안 봄) */
+    var weather by mutableStateOf(old?.weather ?: WeatherRules.NONE)
 
-    fun toRules(): Rules {
-        fun t(h: Int, m: Int = 0) = LocalTime.of(h.coerceIn(0, 23), m)
-        val weekdays = listOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)
-        val wd = weekday.map { it.copy(origin = TimeChoices.weekdayOrigin(it, workStart, workEnd, commute)) }
-        val we = weekend.map { it.copy(origin = Area.HOME) }
-        // 장소는 묶음마다 하나 (예: 수영 강습·자유수영 → 같은 수영장)
-        val groups = draft.groups
-        val placeId = groups.withIndex().associate { (i, g) -> g to "place_${i + 1}" }
-        val places = groups.map { g ->
-            val a = place(g)
-            Place(placeId.getValue(g), g, a.area, a.travel, a.crowded.map { cr ->
-                CrowdWindow(if (cr.weekend) listOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY) else weekdays, t(cr.from), t(cr.to))
-            })
-        }
-        return draft.copy(
-            availability = listOfNotNull(
-                DayWindows(weekdays, wd).takeIf { wd.isNotEmpty() },
-                DayWindows(listOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY), we).takeIf { we.isNotEmpty() },
-            ),
-            day = DayLimits(maxSessions = dayMax, minGapMinutes = gap, weekdayDoubleMaxPerWeek = weekdayDoubles),
-            activities = draft.activities.map { it.copy(place = placeId[it.groupName]) },
-            weather = WeatherRules(rain, TempRule(coldAt, cold), TempRule(heatAt, heat), dust),
-            places = places,
-            commuteMinutes = commute,
-            reminderMinutesBefore = remindBefore,
-            recordCheck = RecordCheckRules(delayMinutes = checkDelay),
-        )
-    }
+    fun toRules(): Rules = draft.copy(
+        availability = listOfNotNull(
+            DayWindows(WEEKDAYS, weekday).takeIf { weekday.isNotEmpty() },
+            DayWindows(WEEKEND, weekend).takeIf { weekend.isNotEmpty() },
+        ),
+        day = DayLimits(maxSessions = dayMax, minGapMinutes = gap, weekdayDoubleMaxPerWeek = weekdayDoubles),
+        weather = weather,
+    )
 }
 
 /** 첫 실행 질문 화면: 순서대로, 칩·버튼만. 끝나면 규칙 저장 + 첫 주 계획. */
 @Composable
-fun Onboarding(onDone: (Rules) -> Unit) {
-    val a = remember { Answers() }
+fun Onboarding(model: WorkoutModel, onDone: (Rules) -> Unit) {
+    val again = model.hasRules
+    val a = remember { Answers(if (again) model.rules else null) }
     var step by rememberSaveable { mutableIntStateOf(0) }
-    val steps: List<Pair<String, @Composable () -> Unit>> = listOf(
+    val steps: List<Pair<String, @Composable () -> Unit>> = listOfNotNull(
         "어떤 운동을 하나요?" to { StepActivities(a) },
         "주에 몇 번 이상 할까요?" to { StepCounts(a) },
-        "평일 근무 시간은요?" to { StepWork(a) },
         "언제 운동할 수 있나요?" to { StepTimes(a) },
-        "운동은 어디서 하나요?" to { StepPlaces(a) },
         "하루에 몇 개까지, 얼마나 쉬고?" to { StepDay(a) },
         // 운동 규칙·고정 일정·넣는 순서는 질문에서 뺌 (12/04 사용자 결정): 기본값으로 두고 '내 설정'에서 고침
-        "날씨 기준 (야외 운동)" to { StepWeather(a) },
-        "알림" to { StepAlarm(a) },
+        if (a.draft.activities.any { it.outdoor }) "실외 운동 조건" to { OutdoorEditor(a.weather) { a.weather = it } } else null,
+        "삼성헬스와 연결할게요" to { StepHealth(model) },
     )
     val stage = stageOf(step)
-    BackHandler(step > 0) { step-- }
+    BackHandler(step > 0 || again) { if (step > 0) step-- else model.cancelOnboarding() }
     Column(Modifier.fillMaxSize().background(C.bg).statusBarsPadding().navigationBarsPadding()) {
         Column(Modifier.weight(1f).verticalScroll(remember(step) { ScrollState(0) }).padding(horizontal = 24.dp)) {
             Text(steps[step].first, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = C.ink, modifier = Modifier.padding(top = 24.dp, bottom = 18.dp))
@@ -193,6 +134,7 @@ fun Onboarding(onDone: (Rules) -> Unit) {
             if (step in STEP_TIMES until steps.lastIndex && problem == null) Pill("나머지는 기본값으로 계획 보기", { onDone(a.toRules()) }, ghost = true, modifier = Modifier)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (step > 0) Pill("이전", { step-- }, ghost = true, modifier = Modifier.weight(1f))
+                else if (again) Pill("그만두기", { model.cancelOnboarding() }, ghost = true, modifier = Modifier.weight(1f))
                 val last = step == steps.lastIndex
                 Pill(if (last) "계획 만들기" else "다음", { if (last) onDone(a.toRules()) else step++ }, modifier = Modifier.weight(1f), enabled = problem == null)
             }
@@ -200,9 +142,9 @@ fun Onboarding(onDone: (Rules) -> Unit) {
     }
 }
 
-/** 큰 흐름: 운동 선택(1~2) → 가능한 시간(3~5) → 세부 조건(6~8) → 계획 확인 */
-private fun stageOf(step: Int) = when { step <= 1 -> 0; step <= 4 -> 1; else -> 2 }
-private const val STEP_TIMES = 3
+/** 큰 흐름: 운동 선택(1~2) → 가능한 시간(3) → 세부 조건(4~) → 계획 확인 */
+private fun stageOf(step: Int) = when { step <= 1 -> 0; step == STEP_TIMES -> 1; else -> 2 }
+private const val STEP_TIMES = 2
 
 @Composable
 private fun Flow(now: Int) {
@@ -221,7 +163,6 @@ private fun Flow(now: Int) {
 
 @Composable
 private fun StepActivities(a: Answers) {
-    // 고른 운동만 보여줌 (12/04 사용자 결정). 다른 운동은 「+ 운동 추가」에서
     ActivityListEditor(
         a.draft, { a.draft = it },
         add = { r, d -> Catalog.add(r, d) }, remove = { r, id -> Catalog.remove(r, id) },
@@ -255,59 +196,49 @@ private fun StepCounts(a: Answers) {
 }
 
 @Composable
-private fun StepWork(a: Answers) {
-    Ask("출근")
-    Chips(listOf(7, 8, 9, 10), a.workStart, { "${it}시" }) { a.workStart = it }
-    Ask("퇴근")
-    Chips(listOf(17, 18, 19, 20), a.workEnd, { "${it}시" }) { a.workEnd = it }
-    Ask("집 ↔ 회사 (편도)")
-    Chips(listOf(10, 20, 30, 45, 60), a.commute, { "${it}분" }) { a.commute = it }
-}
-
-@Composable
 private fun StepTimes(a: Answers) {
-    Times("평일", a.weekday, TimeChoices.weekdayIdeas(a.workStart, a.workEnd, a.commute)) { a.weekday = it }
+    Times("평일", a.weekday, TimeChoices.weekdayIdeas) { a.weekday = it }
     HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 18.dp), color = C.line)
     Times("주말", a.weekend, TimeChoices.weekendIdeas) { a.weekend = it }
 }
 
 /** 시간대마다 [시작] – [끝] 한 줄. 「빼기」는 맨 아래 줄부터 뺌 (다 빼면 그날은 운동 안 함) */
 @Composable
-private fun Times(title: String, list: List<TimeWindow>, ideas: List<TimeWindow>, onChange: (List<TimeWindow>) -> Unit) {
+internal fun Times(title: String, list: List<TimeWindow>, ideas: List<TimeWindow>, onChange: (List<TimeWindow>) -> Unit) {
     Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = C.ink)
     if (list.isEmpty()) Text("운동 안 해요", fontSize = 14.sp, color = C.sub, modifier = Modifier.padding(top = 10.dp))
     list.forEachIndexed { i, w ->
         fun set(n: TimeWindow) = onChange(list.mapIndexed { j, o -> if (j == i) n else o })
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TimePick("$title 시작", w.start, TimeChoices.starts, Modifier.weight(1f)) { set(TimeChoices.withStart(w, it)) }
+            RangePick("$title 시작 시각", w.start, TimeChoices.starts, { "$it" }, Modifier.weight(1f)) { set(TimeChoices.withStart(w, it)) }
             Text("–", fontSize = 16.sp, color = C.ink)
-            TimePick("$title 끝", w.end, TimeChoices.ends(w.start), Modifier.weight(1f)) { set(w.copy(end = it)) }
+            RangePick("$title 끝 시각", w.end, TimeChoices.ends(w.start), { "$it" }, Modifier.weight(1f)) { set(w.copy(end = it)) }
         }
     }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        TimeChoices.next(list, ideas)?.let { n -> TimeAction("+  시간 추가", "$title 시간 추가", C.ok) { onChange(list + n) } }
+        TimeChoices.next(list, ideas)?.let { n -> RangeAction("+  시간 추가", "$title 시간 추가", C.ok) { onChange(list + n) } }
         Spacer(Modifier.weight(1f))
-        if (list.isNotEmpty()) TimeAction("빼기", "$title 마지막 시간 빼기", C.sub) { onChange(list.dropLast(1)) }
+        if (list.isNotEmpty()) RangeAction("빼기", "$title 마지막 시간 빼기", C.sub) { onChange(list.dropLast(1)) }
     }
 }
 
 @Composable
-private fun TimeAction(text: String, label: String, color: Color, onClick: () -> Unit) = Text(
+private fun RangeAction(text: String, label: String, color: Color, onClick: () -> Unit) = Text(
     text, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = color,
     modifier = Modifier.clip(ITEM_SHAPE).clickable(role = Role.Button, onClickLabel = label, onClick = onClick).padding(10.dp),
 )
 
-/** 누르면 시각 목록이 열리는 칸. 목록은 지금 시각이 보이게 열림 */
+/** 누르면 목록이 열리는 칸 (시각·기온). 목록은 지금 값이 보이게 열림 */
 @Composable
-private fun TimePick(label: String, now: LocalTime, options: List<LocalTime>, modifier: Modifier, onPick: (LocalTime) -> Unit) {
+private fun <T> RangePick(label: String, now: T, options: List<T>, text: (T) -> String, modifier: Modifier, onPick: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         Row(
             Modifier.fillMaxWidth().clip(ITEM_SHAPE).background(C.soft).border(1.dp, C.edge, ITEM_SHAPE)
-                .clickable(role = Role.DropdownList, onClickLabel = "$label 시각 고르기") { open = true }.padding(horizontal = 12.dp, vertical = 11.dp),
+                .clickable(role = Role.DropdownList, onClickLabel = "$label 고르기") { open = true }.padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("$now", fontSize = 16.sp, color = C.ink, maxLines = 1, modifier = Modifier.weight(1f).semantics { contentDescription = "$label $now" })
+            Text(text(now), fontSize = 16.sp, color = C.ink, maxLines = 1, modifier = Modifier.weight(1f).semantics { contentDescription = "$label ${text(now)}" })
             Glyph(R.drawable.ic_chevron_16, C.ink, Modifier.rotate(90f))
         }
         if (open) {
@@ -315,24 +246,11 @@ private fun TimePick(label: String, now: LocalTime, options: List<LocalTime>, mo
             val scroll = rememberScrollState(((options.indexOf(now) - 2) * row).coerceAtLeast(0))
             DropdownMenu(true, { open = false }, Modifier.heightIn(max = 320.dp), scrollState = scroll, shape = ITEM_SHAPE, containerColor = C.card, border = BorderStroke(1.dp, C.edge)) {
                 options.forEach { t ->
-                    DropdownMenuItem({ Text("$t", fontSize = 15.sp, color = if (t == now) C.ok else C.ink, fontWeight = if (t == now) FontWeight.Bold else FontWeight.Normal) }, { open = false; onPick(t) })
+                    DropdownMenuItem({ Text(text(t), fontSize = 15.sp, color = if (t == now) C.ok else C.ink, fontWeight = if (t == now) FontWeight.Bold else FontWeight.Normal) }, { open = false; onPick(t) })
                 }
             }
         }
     }
-}
-
-@Composable
-private fun StepPlaces(a: Answers) {
-    a.draft.groups.forEach { g ->
-        val p = a.place(g)
-        Ask(g)
-        Chips(Area.entries.toList(), p.area, { it.label }) { p.area = it }
-        Chips(listOf(0, 10, 20, 30, 45, 60), p.travel, { if (it == 0) "바로 앞" else "${it}분" }) { p.travel = it }
-        Hint("붐벼서 피하고 싶은 시간 (안 고르면 상관없음)")
-        MultiChips(Crowd.entries.toList(), p.crowded, { it.label }) { p.crowded = it }
-    }
-    Why("예: 퇴근 18시 + 회사 근처 10분 → 18:10부터. 집 근처면 퇴근길 ${a.commute}분을 더해요. 장소가 다른 두 운동 사이에도 이동 시간을 더해요.")
 }
 
 @Composable
@@ -345,32 +263,39 @@ private fun StepDay(a: Answers) {
     Chips((0..5).toList(), a.weekdayDoubles, { "${it}번" }) { a.weekdayDoubles = it }
 }
 
+/** 실외 운동 조건 (첫 질문·내 설정 같이 씀). 모든 실외 운동에 똑같이 적용. 다 안 골라도 됨 */
 @Composable
-private fun StepWeather(a: Answers) {
-    val outdoor = a.draft.activities.filter { it.outdoor }
-    if (outdoor.isEmpty()) {
-        Hint("야외 운동이 없어서 날씨는 상관없어요 (운동을 야외로 바꾸면 '내 설정'에서 정해요)")
-        return
-    }
-    Hint("적용: ${outdoor.joinToString("·") { it.name }}")
+internal fun OutdoorEditor(w: WeatherRules, onChange: (WeatherRules) -> Unit) {
+    Hint("실외 운동 전체에 적용돼요. 안 고른 조건은 신경 쓰지 않아요")
     Ask("비·눈")
-    Chips(Severity.entries.toList(), a.rain, { it.label }) { a.rain = it }
-    Ask("추위")
-    Chips(listOf(0.0, 5.0, 10.0), a.coldAt, { if (it == 0.0) "영하" else "${it.toInt()}℃ 미만" }) { a.coldAt = it }
-    Chips(Severity.entries.toList(), a.cold, { it.label }) { a.cold = it }
-    Ask("폭염")
-    Chips(listOf(30.0, 33.0, 35.0), a.heatAt, { "${it.toInt()}℃ 이상" }) { a.heatAt = it }
-    Chips(Severity.entries.toList(), a.heat, { it.label }) { a.heat = it }
+    Condition(w.precipitation) { onChange(w.copy(precipitation = it)) }
     Ask("미세먼지 나쁨 이상")
-    Chips(Severity.entries.toList(), a.dust, { it.label }) { a.dust = it }
-    Why("가능하면 피함 = 다른 시간이 있으면 피하고, 없으면 가장 덜 나쁜 시간에 넣고 이유를 알려줘요.")
+    Condition(w.dust) { onChange(w.copy(dust = it)) }
+    Ask("기온")
+    val t = w.temp
+    if (t == null) RangeAction("+  기온 범위 추가", "기온 범위 추가", C.ok) { onChange(w.copy(temp = TempChoices.first)) }
+    else {
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            RangePick("최저 기온", t.min, TempChoices.mins, { "$it℃" }, Modifier.weight(1f)) { onChange(w.copy(temp = TempChoices.withMin(t, it))) }
+            Text("–", fontSize = 16.sp, color = C.ink)
+            RangePick("최고 기온", t.max, TempChoices.maxes(t.min), { "$it℃" }, Modifier.weight(1f)) { onChange(w.copy(temp = t.copy(max = it))) }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("이 기온일 때만 넣어요", fontSize = 12.sp, color = C.sub, modifier = Modifier.weight(1f))
+            RangeAction("빼기", "기온 범위 빼기", C.sub) { onChange(w.copy(temp = null)) }
+        }
+    }
+    if (w.precipitation == Severity.AVOID || w.dust == Severity.AVOID) Why("가능하면 피함 = 다른 시간이 있으면 피하고, 없으면 가장 덜 나쁜 시간에 넣고 이유를 알려줘요.")
 }
 
+/** 고른 것을 다시 누르면 안 고른 것(상관없음)으로 */
 @Composable
-private fun StepAlarm(a: Answers) {
-    Ask("운동 전 알림")
-    Chips(listOf(10, 30, 60, 0), a.remindBefore, { if (it == 0) "안 받음" else "${it}분 전" }) { a.remindBefore = it }
-    Ask("운동 끝나고 워치 기록 확인")
-    Chips(listOf(30, 60), a.checkDelay, { if (it == 60) "1시간 뒤" else "${it}분 뒤" }) { a.checkDelay = it }
-    Hint("기록이 없으면 \"계획을 다시 짤까요?\" 하고 물어봐요")
+private fun Condition(now: Severity, onChange: (Severity) -> Unit) =
+    Chips(listOf(Severity.FORBID, Severity.AVOID), now, { it.label }) { onChange(if (it == now) Severity.IGNORE else it) }
+
+@Composable
+private fun StepHealth(model: WorkoutModel) {
+    HealthLink(model)
+    Why("운동하면 삼성헬스 기록이 실제 시각과 시간 그대로 들어와요. 삼성헬스에서 지우면 여기서도 취소돼요. 기록이 없으면 직접 입력할 수 있어요.")
+    Hint("운동 시작 30분 전에 알려드려요")
 }

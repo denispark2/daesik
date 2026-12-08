@@ -33,7 +33,7 @@ data class Replan(
     val changes: List<SessionChange> = emptyList(),
 )
 
-/** 「운동 시작」을 누른 칸 (key = PlanOps.key). */
+/** 「운동 시작」을 누른 칸 (key = PlanOps.key). at = 시작한 날짜·시각 (예전 저장값은 시각만) */
 @Serializable
 data class Started(val key: String, val at: String)
 
@@ -64,7 +64,7 @@ data class Snapshot(
     val plan: WeekPlan?,
     val replan: Replan?,
     val alarms: Set<Int>,
-    /** 워치 기록 확인을 끝낸 칸 (다시 안 물음) */
+    /** 기록 확인을 끝낸 칸 (다시 안 물음) */
     val checked: Set<String> = emptySet(),
     /** 다시 짠 계획 (바꿀지 유지할지 고르는 중) */
     val pending: PendingReplan? = null,
@@ -73,8 +73,6 @@ data class Snapshot(
     /** 지금 계획에서 자동으로 바뀐 칸 (이유 표시용) */
     val changes: List<SessionChange> = emptyList(),
     val started: Started? = null,
-    /** 워치 기록으로 '함'이 된 칸 (나머지 '함'은 직접 표시) */
-    val fromWatch: Set<String> = emptySet(),
     /** 지금까지 한 운동 (이번 달 기록·지난주 보기) */
     val history: List<PlannedSession> = emptyList(),
 )
@@ -98,7 +96,6 @@ class Store(context: Context) {
         val LOCATION = stringPreferencesKey("location")
         val CHANGES = stringPreferencesKey("changes")
         val STARTED = stringPreferencesKey("started")
-        val FROM_WATCH = stringSetPreferencesKey("from_watch")
         val HISTORY = stringPreferencesKey("history")
     }
 
@@ -117,7 +114,6 @@ class Store(context: Context) {
             location = p[K.LOCATION]?.let { runCatching { j.decodeFromString(SavedLocation.serializer(), it) }.getOrNull() },
             changes = p[K.CHANGES]?.let { runCatching { j.decodeFromString(CHANGES, it) }.getOrNull() }.orEmpty(),
             started = p[K.STARTED]?.let { runCatching { j.decodeFromString(Started.serializer(), it) }.getOrNull() },
-            fromWatch = p[K.FROM_WATCH].orEmpty(),
             history = p[K.HISTORY]?.let { runCatching { j.decodeFromString(SESSIONS, it) }.getOrNull() }.orEmpty(),
         )
     }
@@ -132,6 +128,8 @@ class Store(context: Context) {
     suspend fun writeAlarms(codes: Set<Int>) = ds.edit { it[K.ALARMS] = codes.map(Int::toString).toSet() }
 
     suspend fun addChecked(key: String) = ds.edit { it[K.CHECKED] = it[K.CHECKED].orEmpty() + key }
+
+    suspend fun removeChecked(key: String) = ds.edit { it[K.CHECKED] = it[K.CHECKED].orEmpty() - key }
 
     suspend fun writePending(p: PendingReplan?) = ds.edit {
         it.remove(K.BEFORE)
@@ -149,8 +147,6 @@ class Store(context: Context) {
     suspend fun writeStarted(s: Started?) = ds.edit {
         if (s == null) it.remove(K.STARTED) else it[K.STARTED] = PlanJson.json.encodeToString(Started.serializer(), s)
     }
-
-    suspend fun addFromWatch(key: String) = ds.edit { it[K.FROM_WATCH] = it[K.FROM_WATCH].orEmpty() + key }
 
     suspend fun writeHistory(h: List<PlannedSession>) = ds.edit { it[K.HISTORY] = PlanJson.json.encodeToString(SESSIONS, h) }
 

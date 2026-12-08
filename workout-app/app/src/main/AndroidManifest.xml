@@ -3,10 +3,13 @@
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- 허용돼 있으면 정확한 시각, 아니면 대략 시각으로 알림 -->
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- 30분 전 알림을 정시에. 13부터는 USE_EXACT_ALARM 이라 폰 설정에서 따로 켤 필요 없음 (플레이 스토어에 올리면 심사 대상) -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- 삼성헬스 → Health Connect 운동 기록 읽기 (계획 끝 + N분 뒤 자동 확인) -->
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <!-- 앱을 안 열어도 자동 확인 (지원하는 폰만) -->
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
     <!-- 날씨: 기상청·에어코리아 예보 받기, 폰 위치 한 번 (대략 위치) -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -49,6 +52,7 @@
         <receiver android:name=".reminder.BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
     </application>

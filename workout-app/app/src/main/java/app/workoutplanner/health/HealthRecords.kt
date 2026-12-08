@@ -2,43 +2,76 @@ package app.workoutplanner.health
 
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import app.workoutplanner.planner.Rules
-import app.workoutplanner.planner.activityForHealthType
+import app.workoutplanner.planner.activityForRecord
 import app.workoutplanner.planner.WorkoutRecord
 import java.time.LocalDateTime
 import java.time.ZoneId
 
 /**
  * Health Connect 운동 기록 읽기 (갤럭시 워치 → 삼성헬스 → Health Connect). 폰 안에서만 처리.
- * 판정(함·바꿔서 함·안 함)은 :planner 의 RecordMatcher.
+ * 앱 기록과 맞추기(추가·수정·삭제)는 :planner 의 RecordMatcher.sync.
  */
 object HealthRecords {
-    val PERMISSIONS = setOf(HealthPermission.getReadPermission(ExerciseSessionRecord::class))
+    private val READ = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+    private const val BACKGROUND = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
+
+    /** 요청할 권한. 폰이 지원하면 앱을 안 열어도 읽기(운동 끝난 뒤 자동 확인)까지 */
+    fun permissions(ctx: Context): Set<String> {
+        val background = runCatching {
+            HealthConnectClient.getOrCreate(ctx).features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) ==
+                HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+        }.getOrDefault(false)
+        return if (background) setOf(READ, BACKGROUND) else setOf(READ)
+    }
 
     fun available(ctx: Context) = HealthConnectClient.getSdkStatus(ctx) == HealthConnectClient.SDK_AVAILABLE
 
-    suspend fun granted(ctx: Context): Boolean {
-        if (!available(ctx)) return false
-        return HealthConnectClient.getOrCreate(ctx).permissionController.getGrantedPermissions().containsAll(PERMISSIONS)
+    /** NO_APP = Health Connect 없음, OFF = 권한 없음, PARTIAL = 앱을 열 때만 읽음, ON = 자동 확인까지 */
+    enum class Link { NO_APP, OFF, PARTIAL, ON }
+
+    suspend fun link(ctx: Context): Link {
+        if (!available(ctx)) return Link.NO_APP
+        val have = runCatching { HealthConnectClient.getOrCreate(ctx).permissionController.getGrantedPermissions() }.getOrDefault(emptySet())
+        return when {
+            READ !in have -> Link.OFF
+            have.containsAll(permissions(ctx)) -> Link.ON
+            else -> Link.PARTIAL
+        }
     }
 
-    /** 기간 안의 운동 기록. 권한·앱이 없으면 null (= 확인 못 함). 운동 종류는 규칙의 운동 목록(healthTypes)으로 맞춤. */
+    private suspend fun granted(ctx: Context) = link(ctx).let { it == Link.ON || it == Link.PARTIAL }
+
+    /**
+     * 기간 안의 운동 기록 전부. 권한·앱이 없거나 읽다가 실패하면 null 또는 예외 (= 확인 못 함. 빈 목록 = 기록이 정말 없음).
+     * 일부만 읽으면 나머지를 '지운 기록'으로 잘못 보므로 끝 쪽까지 다 읽음.
+     */
     suspend fun read(ctx: Context, from: LocalDateTime, to: LocalDateTime, rules: Rules): List<WorkoutRecord>? {
         if (!granted(ctx)) return null
         val zone = ZoneId.systemDefault()
-        val res = HealthConnectClient.getOrCreate(ctx).readRecords(
-            ReadRecordsRequest(
-                ExerciseSessionRecord::class,
-                timeRangeFilter = TimeRangeFilter.between(from.atZone(zone).toInstant(), to.atZone(zone).toInstant()),
-            ),
-        )
-        return res.records.map {
+        val client = HealthConnectClient.getOrCreate(ctx)
+        val all = mutableListOf<ExerciseSessionRecord>()
+        var page: String? = null
+        do {
+            val res = client.readRecords(
+                ReadRecordsRequest(
+                    ExerciseSessionRecord::class,
+                    timeRangeFilter = TimeRangeFilter.between(from.atZone(zone).toInstant(), to.atZone(zone).toInstant()),
+                    pageToken = page,
+                ),
+            )
+            all += res.records
+            page = res.pageToken
+        } while (!page.isNullOrEmpty())
+        return all.map {
             WorkoutRecord(
-                activity = nameOf(it.exerciseType)?.let { n -> rules.activityForHealthType(n) },
+                id = it.metadata.id,
+                activity = rules.activityForRecord(nameOf(it.exerciseType), it.title),
                 start = LocalDateTime.ofInstant(it.startTime, zone),
                 end = LocalDateTime.ofInstant(it.endTime, zone),
             )

@@ -28,7 +28,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.workoutplanner.R
+import app.workoutplanner.data.ManualEntry
 import app.workoutplanner.data.PlanOps
+import app.workoutplanner.health.HealthRecords
 import app.workoutplanner.data.WorkoutModel
 import app.workoutplanner.planner.CountRule
 import app.workoutplanner.planner.PlannedSession
@@ -45,9 +47,9 @@ import java.time.temporal.ChronoUnit
 
 internal val HM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 internal fun dayLabel(d: LocalDate) = DAY_LABEL[d.dayOfWeek.value - 1]
-internal fun span(s: PlannedSession) = "${s.start.format(HM)}–${s.end.format(HM)}"
+internal fun span(s: PlannedSession) = "${s.start.format(HM)}–${s.shownEnd.format(HM)}"
 internal fun nameOf(s: PlannedSession) = s.name + (s.part?.let { " · $it" } ?: "")
-internal fun placeOf(model: WorkoutModel, s: PlannedSession) = if (model.rules.def(s.activity).outdoor) "야외" else "실내"
+internal fun placeOf(model: WorkoutModel, s: PlannedSession) = if (model.rules.def(s.activity).outdoor) "실외" else "실내"
 
 /** 지금 시각 (30초마다 새로) → 운동 전·중·후에 맞춰 버튼이 바뀜 */
 @Composable
@@ -80,6 +82,7 @@ internal fun TodayScreen(model: WorkoutModel, toPlan: () -> Unit) {
         GlyphButton(R.drawable.ic_bell, if (alarmOn) "운동 전 알림 설정, 켜짐" else "운동 전 알림 설정, 꺼짐", if (alarmOn) C.ink else C.sub.copy(alpha = 0.5f), shift = 11) { alarm = true }
     }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (model.health == HealthRecords.Link.OFF) Card { HealthLink(model) }
         if (model.pending) PendingBanner(model.replan?.cause.orEmpty(), toPlan)
         Column {
             if (main == null) {
@@ -94,16 +97,19 @@ internal fun TodayScreen(model: WorkoutModel, toPlan: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
             } else {
                 NextCard(model, main, now, isRunning = main === running, alarmOn = alarmOn)
-                if (main === running) Spacer(Modifier.height(8.dp))
-                else Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally)) {
-                    if (!main.fixed) LinkText("시간 변경") { moving = main }
-                    LinkText("오늘은 쉬기", color = C.sub) { model.skipToday(); toPlan() }
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally)) {
+                    if (main === running) LinkText("시작 취소", color = C.sub) { model.cancelStart() }
+                    else {
+                        if (!main.fixed) LinkText("시간 변경") { moving = main }
+                        LinkText("직접 입력") { model.manual = ManualEntry(main) }
+                        LinkText("오늘은 쉬기", color = C.sub) { model.skipToday(); toPlan() }
+                    }
                 }
             }
         }
-        list.filter { it !== main }.takeIf { it.isNotEmpty() }?.let { rest ->
-            Section("오늘 다른 운동")
-            rest.forEach { s -> SessionCard(model, s, now) { moving = s } }
+        listOf("오늘 남은 운동" to left.filter { it !== main }, "오늘 한 운동" to list.filter { it.done }).forEach { (title, some) ->
+            if (some.isNotEmpty()) Section(title)
+            some.forEach { s -> SessionCard(model, s, now) { moving = s } }
         }
         Rhythm(model)
         Row(Modifier.fillMaxWidth().clip(ITEM_SHAPE).clickable(role = Role.Button, onClick = toPlan).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -149,8 +155,8 @@ private fun NextCard(model: WorkoutModel, s: PlannedSession, now: LocalDateTime,
             Text("— ${s.end.format(HM)}", fontSize = 18.sp, color = C.deepSub)
         }
         val note = when {
-            isRunning -> "${model.started?.at}에 시작했어요"
-            over -> "했으면 워치 기록을 확인하거나 직접 표시해요"
+            isRunning -> "${model.startedAt?.format(HM)}에 시작했어요"
+            over -> "했으면 삼성헬스 기록을 확인하거나 직접 입력해요"
             alarmOn && s.start.minusMinutes(before.toLong()) > now -> "시작 ${before}분 전에 알려드려요"
             s.start > now && !alarmOn -> "알림이 꺼져 있어요. 종을 눌러 켜요"
             s.start > now -> "${ChronoUnit.MINUTES.between(now, s.start) + 1}분 뒤 시작이에요"
@@ -165,7 +171,7 @@ private fun NextCard(model: WorkoutModel, s: PlannedSession, now: LocalDateTime,
         ChangeBox(model, s)
         // 운동 전 → 시작, 하는 중 → 끝, 시간이 지남 → 기록 확인
         when {
-            isRunning -> LimeButton("운동 끝", R.drawable.ic_check) { model.markDone(s) }
+            isRunning -> LimeButton("운동 끝", R.drawable.ic_check) { model.finish(s) }
             over -> LimeButton("기록 확인", R.drawable.ic_check) { model.checkRecord(s) }
             else -> LimeButton("운동 시작", R.drawable.ic_play) { model.start(s) }
         }

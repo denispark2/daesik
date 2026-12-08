@@ -10,7 +10,7 @@ import java.time.format.DateTimeFormatter
 
 /** 짜여진 계획을 한 칸씩 고치기(시간 변경)와, 다시 짠 계획에서 무엇이 왜 바뀌었는지. */
 
-/** 옮길 수 있는 시간. caution = 가능하면 피하려던 조건 (예: "헬스 붐비는 시간"), 없으면 null */
+/** 옮길 수 있는 시간. caution = 가능하면 피하려던 조건 (예: "비·눈"), 없으면 null */
 data class MoveOption(val session: PlannedSession, val caution: String?)
 
 private fun same(a: PlannedSession, b: PlannedSession) = a.activity == b.activity && a.part == b.part && a.start == b.start
@@ -32,15 +32,16 @@ fun moveOptions(r: Rules, plan: WeekPlan, s: PlannedSession, weather: List<Weath
 /** 한 칸을 옮긴 계획. 확인표는 날짜가 적힌 횟수 줄만 새로 씀 (moveOptions 로 고른 시간은 다른 규칙을 안 깸). */
 fun moveSession(r: Rules, plan: WeekPlan, s: PlannedSession, to: PlannedSession): WeekPlan {
     val sessions = plan.sessions.map { if (same(it, s)) to else it }.sortedBy { it.start }
+    return withSessions(r, plan, sessions).copy(reasons = plan.reasons.filter { "${Reasons.at(s)} ${Reasons.what(s)}" !in it })
+}
+
+/** 칸만 바꾼 계획 (옮기기·기록 연동·취소). 확인표는 횟수 줄만 새로 씀 */
+fun withSessions(r: Rules, plan: WeekPlan, sessions: List<PlannedSession>): WeekPlan {
     val days = (0L..6L).map { plan.weekStart.plusDays(it) }
     val counts = r.countRules.map { Reasons.countRule(r, it) }.toSet()
     val fresh = Checker(PlanRequest(r, plan.weekStart), RuleLogic(r, emptyList()), days, sessions, plan.unmet, emptyList())
         .run().associateBy { it.rule }
-    return plan.copy(
-        sessions = sessions,
-        checks = plan.checks.map { if (it.rule in counts) fresh[it.rule] ?: it else it },
-        reasons = plan.reasons.filter { "${Reasons.at(s)} ${Reasons.what(s)}" !in it },
-    )
+    return plan.copy(sessions = sessions, checks = plan.checks.map { if (it.rule in counts) fresh[it.rule] ?: it else it })
 }
 
 /** 자동으로 바뀐 칸 하나: 지금 칸(activity·part·start)과 이유. from = 옮기기 전 시작 (null = 새로 넣음) */
@@ -75,7 +76,7 @@ fun sessionChanges(
         val why = if (old == null) "새로 넣었어요 ($cause)." else {
             val day = "${dayName(old.date.dayOfWeek)}요일"
             val h = logic.hits(old.activity, old.start, old.end)
-            val bad = h.forbidden ?: h.avoid.firstOrNull { "붐비는" !in it.first }?.first
+            val bad = h.forbidden ?: h.avoid.firstOrNull()?.first
             when {
                 old.date == restDay -> "${day}에 쉬어서 옮겼어요."
                 bad != null -> "$day $bad 예보를 피해 옮겼어요."

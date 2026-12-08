@@ -19,7 +19,8 @@ internal class Planner(private val req: PlanRequest) {
     private val logic = RuleLogic(r, req.weather)
     private val days: List<LocalDate> = (0L..6L).map { req.weekStart.plusDays(it) }
     private val done: List<PlannedSession> = req.done.map {
-        r.session(it.activity, it.start, it.recordedMinutes + r.recordPaddingMinutes, part = it.part, done = true)
+        val s = r.session(it.activity, it.start, it.recordedMinutes + r.recordPaddingMinutes, part = it.part, done = true)
+        s.copy(record = it.record, name = it.name ?: s.name)
     }
     private val reasons = mutableListOf<String>()
     private val unmet = mutableListOf<UnmetRule>()
@@ -115,7 +116,7 @@ internal class Planner(private val req: PlanRequest) {
             items = buildItems(have, caps)
         }
 
-        // 피할 시간(날씨·붐빔)은 다른 시간이 없을 때만, 적게 쓰는 안부터
+        // 피할 시간(날씨)은 다른 시간이 없을 때만, 적게 쓰는 안부터
         // 피할 시간을 다 써도(가장 느슨) 안 되면 더 줄여 봐야 안 됨 → 한 번만 찾고 넘어감 (12/04: 느림)
         fun trySearch(list: List<Item>): List<PlannedSession>? {
             if (search(list, base, avoidBudget = list.size) == null) return null
@@ -132,7 +133,7 @@ internal class Planner(private val req: PlanRequest) {
         val out = result ?: base
         out.filter { !it.done && !it.fixed }.forEach { s ->
             val h = logic.hits(s.activity, s.start, s.end)
-            if (h.avoidCount > 0) reasons += Reasons.avoided(s, h.avoid.map { it.first }, logic.minTemp(s.start, s.end))
+            if (h.avoidCount > 0) reasons += Reasons.avoided(s, h.avoid.map { it.first })
         }
         return out
     }
@@ -197,12 +198,12 @@ internal class Planner(private val req: PlanRequest) {
         val all = done + placed
         fun load(s: Slot) = all.count { it.date == s.session.date }
         val byDefault = compareBy<Slot>({ load(it) }, { it.session.date }, { it.windowIndex }, { it.session.start })
-        // 피할 조건이 적은 칸 → 덜 나쁜 칸 (예: 영하뿐이면 가장 덜 추운 때) 먼저
+        // 피할 조건이 적은 칸 → 덜 나쁜 칸 먼저
         fun hits(s: Slot) = logic.hits(s.session.activity, s.session.start, s.session.end)
         val avoidFirst = compareBy<Slot>({ hits(it).avoidCount }, { hits(it).badness })
         val spread = spreadRules(item)
         return avoidFirst then when {
-            // 야외 운동은 같은 날이면 더 따뜻한 때
+            // 실외 운동은 같은 날이면 더 따뜻한 때
             logic.isOutdoor(item.activity) -> compareBy<Slot>(
                 { load(it) },
                 { it.session.date },
@@ -250,7 +251,7 @@ internal class Planner(private val req: PlanRequest) {
         if (slots.isEmpty()) return "운동 가능한 시간이 없음"
         if (slots.all { forbidden(it) != null }) {
             val what = slots.mapNotNull { forbidden(it) }.distinct().joinToString("·")
-            return "운동 가능한 시간이 모두 $what 예보 (절대 안 함이 우선)"
+            return "운동 가능한 시간이 모두 $what 예보 (실외 운동 조건이 우선)"
         }
         return "하루 최대 개수·운동 사이 간격·운동 규칙과 겹침"
     }
@@ -290,29 +291,22 @@ internal class Planner(private val req: PlanRequest) {
                     segs = RuleLogic.intersect(segs, date.atTime(fac.open.start) to date.atTime(fac.open.end))
                     fac.closedTimes.forEach { segs = RuleLogic.subtract(segs, date.atTime(it.start) to date.atTime(it.end)) }
                 }
-                // 이동 시간만큼 늦게 시작 (예: 퇴근 18:00 + 회사 근처 헬스장 10분 → 18:10부터)
-                val travel = logic.travelFrom(w.origin, logic.place(a))
-                val arrive = date.atTime(w.start).plusMinutes(travel.toLong())
-                if (travel > 0) segs = RuleLogic.subtract(segs, date.atTime(w.start) to arrive)
-                // 도착 시각 그대로 시작하는 건 구간이 도착 시각에서 시작할 때만.
-                // '지금 이후만 짜기'로 잘린 구간(예: 19:39)은 30분 단위로 맞춤 (12/04 집 확인: 19:39 시작)
-                segs.flatMap { (s, e) -> slotsIn(s, e, ar, fac, wi, part, exactFirst = travel > 0 && s == arrive) }
+                segs.flatMap { (s, e) -> slotsIn(s, e, ar, fac, wi, part) }
             }
         }
     }
 
     private fun slotsIn(
-        s: LocalDateTime, e: LocalDateTime, ar: ActivityDef, fac: Facility?, wi: Int, part: String?, exactFirst: Boolean = false,
+        s: LocalDateTime, e: LocalDateTime, ar: ActivityDef, fac: Facility?, wi: Int, part: String?,
     ): List<Slot> {
         val len = ChronoUnit.MINUTES.between(s, e).toInt()
         val d = minOf(ar.minutes, len)
-        if (d < r.session.minMinutes) return emptyList()
+        if (d < r.shortest(ar.id)) return emptyList()
         val step = if (fac?.startOnTheHour == true) 60 else r.slotStepMinutes
         val dayStart = s.toLocalDate().atStartOfDay()
         val fromMidnight = ChronoUnit.MINUTES.between(dayStart, s)
-        // 이동 시간이 있으면 도착 시각 그대로 시작, 아니면 step 단위로 맞춤
-        var t = if (exactFirst && fac?.startOnTheHour != true) s
-        else dayStart.plusMinutes(((fromMidnight + step - 1) / step) * step)
+        // 시작은 step 단위로 맞춤 (12/04 집 확인: 지금 시각 19:39 에 시작하던 것)
+        var t = dayStart.plusMinutes(((fromMidnight + step - 1) / step) * step)
         val out = mutableListOf<Slot>()
         while (!t.plusMinutes(d.toLong()).isAfter(e)) {
             out += Slot(r.session(ar.id, t, d, part = part), wi)
@@ -330,8 +324,7 @@ internal class Planner(private val req: PlanRequest) {
         run {
             if (sameDay.size >= r.day.maxSessions) return "하루 최대"
             for (o in sameDay) {
-                // 장소가 다르면 간격에 이동 시간 더함
-                val gap = r.day.minGapMinutes.toLong() + logic.travelBetween(o.activity, s.activity)
+                val gap = r.day.minGapMinutes.toLong()
                 val okGap = if (o.start <= s.start) !s.start.isBefore(o.end.plusMinutes(gap))
                 else !o.start.isBefore(s.end.plusMinutes(gap))
                 if (!okGap) return "간격"
@@ -367,7 +360,7 @@ internal class Planner(private val req: PlanRequest) {
 
     private fun weatherReasons(placed: List<PlannedSession>) {
         val outdoor = r.activities.filter { it.outdoor }
-        if (outdoor.isEmpty()) return
+        if (outdoor.isEmpty() || !r.weather.used) return
         val rainDays = outdoor.flatMap { a ->
             candidates(a.id, null).filter { logic.hasPrecip(it.session.start, it.session.end) }.map { it.session.date }
         }.distinct().sorted()

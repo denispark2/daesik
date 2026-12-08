@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
         model.reload()
     }
 
-    /** 알림 [다시 짜기] → 그 칸 기준으로 남은 계획 다시 짜고 '플랜' 탭에서 바꿀지 고르게 함. */
+    /** 알림 [다시 짜기] → 남은 계획 다시 짜고 '플랜' 탭에서 바꿀지 고르게 함. [직접 입력] → 입력 창. */
     private fun handle(intent: Intent?) {
         // 날씨 알림 → '플랜' 탭에서 다시 짠 계획 고르기
         if (intent?.action == Reminders.ACTION_SHOW_REPLAN) {
@@ -51,11 +51,11 @@ class MainActivity : ComponentActivity() {
             model.requestedTab = WorkoutModel.TAB_PLAN
             return
         }
-        if (intent?.action != Reminders.ACTION_REPLAN) return
+        val action = intent?.action
+        if (action != Reminders.ACTION_REPLAN && action != Reminders.ACTION_MANUAL) return
         val key = intent.getStringExtra(Reminders.EXTRA_KEY) ?: return
-        val actual = intent.getStringExtra(Reminders.EXTRA_ACTUAL)
         intent.action = null
         androidx.core.app.NotificationManagerCompat.from(this).cancel(key.hashCode())
-        model.replanAfterCheck(key, actual)
+        if (action == Reminders.ACTION_REPLAN) model.replanAfterCheck(key) else model.enterFor(key)
     }
 }

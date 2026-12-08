@@ -17,35 +17,35 @@ import app.workoutplanner.MainActivity
 import app.workoutplanner.data.DefaultRules
 import app.workoutplanner.data.PlanOps
 import app.workoutplanner.data.Store
-import app.workoutplanner.health.HealthRecords
 import app.workoutplanner.planner.PlannedSession
 import app.workoutplanner.planner.Reasons
 import app.workoutplanner.planner.RecordMatcher
 import app.workoutplanner.planner.Rules
-import app.workoutplanner.planner.Verdict
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 /**
- * 알람 두 종류: ① 운동 N분 전 알림 ② 계획 끝 + 지연 시간 뒤 워치 기록 확인.
+ * 알람 두 종류: ① 운동 30분 전 알림 ② 계획 끝 + 지연 시간 뒤 삼성헬스 기록 확인.
  * 정확 알람 권한이 없으면 대략 시각(몇 분 오차)으로.
  */
 object Reminders {
     const val CHANNEL = "workout"
     const val EXTRA_KEY = "key"
-    const val EXTRA_ACTUAL = "actual"
     const val ACTION_REPLAN = "app.workoutplanner.REPLAN"
     /** 알림을 누르면 '플랜' 탭 (다시 짠 계획 고르기) */
     const val ACTION_SHOW_REPLAN = "app.workoutplanner.SHOW_REPLAN"
-    private const val ACTION_DONE = "app.workoutplanner.DONE"
+    /** 앱을 열어 실제 시각·시간 직접 입력 */
+    const val ACTION_MANUAL = "app.workoutplanner.MANUAL"
     private const val ACTION_SKIP = "app.workoutplanner.SKIP"
     private const val EXTRA_TITLE = "title"
     private const val EXTRA_TEXT = "text"
+    private const val EXTRA_START = "start"
     private val HM = DateTimeFormatter.ofPattern("HH:mm")
 
     fun ensureChannel(ctx: Context) {
@@ -80,6 +80,7 @@ object Reminders {
                 val at = millis(s.start.minusMinutes(rules.reminderMinutesBefore.toLong()))
                 if (at > now) {
                     val i = Intent(ctx, ReminderReceiver::class.java)
+                        .putExtra(EXTRA_START, millis(s.start))
                         .putExtra(EXTRA_TITLE, "${s.start.format(HM)} ${Reasons.what(s)} — ${rules.reminderMinutesBefore}분 전")
                         .putExtra(EXTRA_TEXT, "준비 포함 ${s.minutes}분 (기록 ${s.minutes - rules.recordPaddingMinutes}분까지). 출발 준비하세요")
                     val c = code(s, 0)
@@ -136,25 +137,27 @@ object Reminders {
         NotificationManagerCompat.from(ctx).notify(id, builder(ctx, title, text, action).build())
     }
 
-    /** "18:00 헬스 기록이 없어요. 계획을 다시 짤까요?" [다시 짜기] [했어요 (워치 안 참)] [이번 건 넘기기] */
-    fun ask(ctx: Context, key: String, question: String, actual: String?) {
+    /** "18:00 헬스 기록이 삼성헬스에 없어요…" [직접 입력] [다시 짜기] [넘기기] */
+    fun ask(ctx: Context, key: String, question: String) {
         if (!canNotify(ctx)) return
         val id = key.hashCode()
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val replan = PendingIntent.getActivity(
-            ctx, id, Intent(ctx, MainActivity::class.java).setAction(ACTION_REPLAN).putExtra(EXTRA_KEY, key).putExtra(EXTRA_ACTUAL, actual)
+        fun open(a: String) = PendingIntent.getActivity(
+            ctx, id, Intent(ctx, MainActivity::class.java).setAction(a).putExtra(EXTRA_KEY, key)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), flags,
         )
-        fun action(a: String) = PendingIntent.getBroadcast(ctx, id, Intent(ctx, ActionReceiver::class.java).setAction(a).putExtra(EXTRA_KEY, key), flags)
+        val skip = PendingIntent.getBroadcast(ctx, id, Intent(ctx, ActionReceiver::class.java).setAction(ACTION_SKIP).putExtra(EXTRA_KEY, key), flags)
         val n = builder(ctx, "운동 확인", question)
-            .addAction(0, "다시 짜기", replan)
-            .addAction(0, "했어요 (워치 안 참)", action(ACTION_DONE))
-            .addAction(0, "이번 건 넘기기", action(ACTION_SKIP))
+            .addAction(0, "직접 입력", open(ACTION_MANUAL))
+            .addAction(0, "다시 짜기", open(ACTION_REPLAN))
+            .addAction(0, "넘기기", skip)
             .build()
         NotificationManagerCompat.from(ctx).notify(id, n)
     }
 
     internal fun onAlarm(ctx: Context, intent: Intent) {
+        // 알람이 늦게 와서 이미 시작 시각이 지났으면 'n분 전'은 틀린 말 → 안 띄움
+        if (System.currentTimeMillis() >= intent.getLongExtra(EXTRA_START, Long.MAX_VALUE)) return
         show(ctx, intent.getStringExtra(EXTRA_TITLE) ?: "운동 알림", intent.getStringExtra(EXTRA_TEXT) ?: "", intent.hashCode())
     }
 
@@ -163,35 +166,31 @@ object Reminders {
         NotificationManagerCompat.from(ctx).cancel(key.hashCode())
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                when (intent.action) {
-                    ACTION_DONE -> PlanOps.markDone(ctx, key)
-                    ACTION_SKIP -> PlanOps.skip(ctx, key)
-                }
+                if (intent.action == ACTION_SKIP) PlanOps.lock.withLock { PlanOps.skip(ctx, key) }
             } finally {
                 done()
             }
         }
     }
 
-    /** 계획 끝 + 지연 뒤: 워치 기록과 맞춰 보고, 했으면 조용히 '함', 아니면 물어봄. */
+    /** 계획 끝 + 지연 뒤: 삼성헬스 기록과 맞춰 보고, 했으면 조용히 '함', 아니면 물어봄. */
     internal fun onCheck(ctx: Context, intent: Intent, done: () -> Unit) {
         val key = intent.getStringExtra(EXTRA_KEY) ?: return done()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val snap = Store(ctx).read()
-                val s = snap.plan?.sessions?.firstOrNull { PlanOps.key(it) == key } ?: return@launch
-                if (s.done || key in snap.checked) return@launch
-                val rules = snap.rules ?: DefaultRules.rules
-                val records = runCatching { HealthRecords.read(ctx, s.start.minusHours(2), s.end.plusHours(2), rules) }.getOrNull()
-                if (records == null) {
-                    // 권한 없음·Health Connect 없음 → 기록을 볼 수 없으니 직접 물음
-                    ask(ctx, key, "${s.start.format(HM)} ${Reasons.what(s)} 했어요? (워치 기록을 확인할 수 없어요)", null)
-                    return@launch
-                }
-                val v = RecordMatcher.check(listOf(s), records, LocalDateTime.now(), rules).firstOrNull() ?: return@launch
-                when (v.verdict) {
-                    Verdict.DONE -> PlanOps.markDone(ctx, key, fromWatch = true)
-                    else -> ask(ctx, key, v.question ?: return@launch, v.record?.activity)
+                PlanOps.lock.withLock {
+                    val synced = PlanOps.sync(ctx)
+                    val snap = Store(ctx).read()
+                    val list = snap.plan?.sessions.orEmpty()
+                    val s = list.firstOrNull { PlanOps.key(it) == key && !it.done } ?: return@withLock
+                    // '운동 중'이면 아직 안 끝난 것 → 묻지 않음
+                    if (key in snap.checked || snap.started?.key == key) return@withLock
+                    val rules = snap.rules ?: DefaultRules.rules
+                    ask(
+                        ctx, key,
+                        if (synced != null) RecordMatcher.question(s, list, rules)
+                        else "${s.start.format(HM)} ${Reasons.what(s)} 했어요? 삼성헬스 기록을 읽을 수 없어서 직접 입력해 주세요.",
+                    )
                 }
             } finally {
                 done()
@@ -221,14 +220,14 @@ class ActionReceiver : BroadcastReceiver() {
 /** 폰 재부팅하면 알람이 지워짐 → 저장된 계획으로 다시 걸기. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val store = Store(context)
                 val snap = store.read()
                 val plan = snap.plan ?: return@launch
-                store.writeAlarms(Reminders.schedule(context, plan.sessions, snap.rules ?: DefaultRules.rules, emptySet()))
+                store.writeAlarms(Reminders.schedule(context, plan.sessions, snap.rules ?: DefaultRules.rules, snap.alarms))
                 app.workoutplanner.weather.WeatherAlarm.schedule(context)
             } finally {
                 pending.finish()

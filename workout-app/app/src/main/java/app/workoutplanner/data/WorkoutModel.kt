@@ -5,11 +5,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.workoutplanner.planner.CountRule
-import app.workoutplanner.planner.def
 import app.workoutplanner.planner.matches
 import app.workoutplanner.planner.minimumRules
 import app.workoutplanner.planner.Reasons
 import app.workoutplanner.planner.DoneRecord
+import app.workoutplanner.planner.REMINDER_MINUTES
 import app.workoutplanner.planner.PlannedSession
 import app.workoutplanner.planner.Rules
 import app.workoutplanner.planner.WeekPlan
@@ -17,25 +17,26 @@ import app.workoutplanner.health.HealthRecords
 import app.workoutplanner.planner.MoveOption
 import app.workoutplanner.planner.RecordMatcher
 import app.workoutplanner.planner.SessionChange
-import app.workoutplanner.planner.Verdict
 import app.workoutplanner.planner.WeatherHour
 import app.workoutplanner.planner.mergeHistory
 import app.workoutplanner.planner.moveOptions
 import app.workoutplanner.planner.moveSession
 import app.workoutplanner.weather.WeatherSync
-import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
+import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 
-/** 「기록 확인」 질문. actual = 그 시간에 한 다른 운동 (있으면) */
-data class RecordAsk(val session: PlannedSession, val text: String, val actual: String?)
+/** 「기록 확인」에서 삼성헬스 기록을 못 찾았을 때 물어볼 것 */
+data class RecordAsk(val session: PlannedSession, val text: String)
+
+/** 직접 입력 창. session = 이 칸의 기록 (null = 계획에 없던 운동) */
+data class ManualEntry(val session: PlannedSession?)
 
 /**
  * 화면과 규칙 엔진·저장소를 잇는 상태.
@@ -43,12 +44,13 @@ data class RecordAsk(val session: PlannedSession, val text: String, val actual: 
  * - 주가 바뀌면 지난주 기록을 넣어 새로 짬 (하체 간격 등 이어서 지킴)
  * - 규칙 저장 / 오늘 못 함 / 알림 [다시 짜기] / 날씨 → 남은 시간만 다시 짜서 보여주고,
  *   [이걸로 바꾸기]를 눌러야 계획이 바뀜 ([지금 계획 유지]면 그대로)
+ * - 삼성헬스: 앱 열 때마다 기록을 맞춤 — 새 기록·시간 수정·삭제가 그대로 앱 기록이 됨 (PlanOps.sync)
  * - 날씨: 앱 열 때·매일 아침 기상청·에어코리아 예보를 받아 기준이 바뀌면 남은 시간 다시 짬 (WeatherSync)
  */
 class WorkoutModel(private val context: Context) {
     private val store = Store(context)
     private val scope = MainScope()
-    private val lock = Mutex()
+    private val lock = PlanOps.lock
 
     var rules: Rules by mutableStateOf(DefaultRules.rules)
         private set
@@ -85,14 +87,22 @@ class WorkoutModel(private val context: Context) {
     /** 「운동 시작」을 누른 칸 */
     var started: Started? by mutableStateOf(null)
         private set
-    /** 워치 기록으로 '함'이 된 칸 */
-    var fromWatch: Set<String> by mutableStateOf(emptySet())
+    /** 삼성헬스 연결 상태 (null = 확인 중) */
+    var health: HealthRecords.Link? by mutableStateOf(null)
+        private set
+    /** 마지막으로 기록을 맞춘 시각, 바뀐 것 안내 */
+    var syncedAt: LocalTime? by mutableStateOf(null)
+        private set
+    var syncNote: String? by mutableStateOf(null)
+        private set
+    /** 질문을 이미 한 번 끝냈는지 (다시 하기면 지금 규칙을 채워서 보여줌) */
+    var hasRules: Boolean by mutableStateOf(false)
         private set
     private var pastDone: List<PlannedSession> by mutableStateOf(emptyList())
     /** 지금까지 한 운동 (이번 주 포함, 시간순) */
     val history: List<PlannedSession> get() = mergeHistory(pastDone, plan)
-    /** 「기록 확인」에서 같은 운동 기록을 못 찾았을 때 물어볼 것 */
     var recordAsk: RecordAsk? by mutableStateOf(null)
+    var manual: ManualEntry? by mutableStateOf(null)
     private var weatherHours: List<WeatherHour> = emptyList()
 
     /** 안쪽에서 또 부르면 바깥 문장 그대로 두고, 바깥이 끝날 때만 지움 */
@@ -106,8 +116,25 @@ class WorkoutModel(private val context: Context) {
         scope.launch { load() }
     }
 
-    private suspend fun load() = lock.withLock {
+    /** sync = 삼성헬스 기록부터 맞춤 */
+    private suspend fun load(sync: Boolean = true) = lock.withLock {
         PlanOps.dropStalePending(context)
+        // 앱을 새로 켰으면 저장된 계획부터 (맞추기 전후를 비교해야 같은 축하가 두 번 안 뜸)
+        if (plan == null) store.read().let { s ->
+            if (s.rules != null && s.plan?.weekStart == thisWeek()) {
+                rules = s.rules
+                plan = s.plan
+            }
+        }
+        val before = goals()
+        val synced = if (sync) withContext(Dispatchers.IO) { PlanOps.sync(context) } else null
+        if (sync) health = HealthRecords.link(context)
+        if (synced != null) {
+            syncedAt = LocalTime.now()
+            val names = { l: List<PlannedSession> -> l.map { it.name }.distinct().joinToString("·") }
+            if (synced.removed.isNotEmpty()) syncNote = "삼성헬스에서 지운 ${names(synced.removed)} 기록을 여기서도 취소했어요"
+            else if (synced.added.isNotEmpty()) syncNote = "삼성헬스에서 ${names(synced.added)} 기록을 가져왔어요"
+        }
         val snap = store.read()
         replan = snap.replan
         pending = snap.pending != null
@@ -116,7 +143,6 @@ class WorkoutModel(private val context: Context) {
         weatherHours = snap.weather?.hours.orEmpty()
         changes = snap.changes
         started = snap.started
-        fromWatch = snap.fromWatch
         pastDone = mergeHistory(snap.history, snap.plan)
         if (weatherNote == null) weatherNote = snap.weather?.note
         if (snap.rules == null) {
@@ -124,12 +150,40 @@ class WorkoutModel(private val context: Context) {
             return@withLock
         }
         rules = snap.rules
+        hasRules = true
         val saved = snap.plan
         val week = thisWeek()
         // 새 주 계획은 지금 이후만 짬 (주 중간에 처음 열어도 지난 날을 '못 함'으로 채우지 않음)
         plan = if (saved != null && saved.weekStart == week) saved
-        else busy("이번 주 계획 짜는 중…") { commit(compute(rules, week, doneOf(saved), replanFrom = LocalDateTime.now(), previous = null)) }
-        needsOnboarding = false
+        else busy("이번 주 계획 짜는 중…") {
+            // 이번 주에 이미 한 운동(삼성헬스)과 지난주 기록을 넣고 짬 (하체 간격 등)
+            val done = pastDone.filter { it.date >= week.minusDays(7) && it.date < week } +
+                RecordMatcher.sync(emptyList(), synced?.records.orEmpty(), week, rules)
+            commit(compute(rules, week, PlanOps.doneOf(done, rules), replanFrom = LocalDateTime.now(), previous = null))
+        }
+        needsOnboarding = askingAgain
+        // 방금 가져온 기록으로 목표를 채웠으면 축하
+        if (synced?.added?.any { it.date == LocalDate.now() } == true) cheer(before)
+    }
+
+    /** 이번 주 목표를 채웠는지, 오늘 한 운동 수 */
+    private fun goals() = weekMet() to plan?.sessions.orEmpty().count { it.done && it.date == LocalDate.now() }
+
+    /** 방금 새로 채운 것만 축하 (기록 수정, 직접 입력이 삼성헬스 기록으로 바뀐 것은 아님) */
+    private fun cheer(before: Pair<Boolean, Int>) {
+        val today = plan?.sessions.orEmpty().filter { it.date == LocalDate.now() }
+        celebrate = when {
+            !before.first && weekMet() -> Celebrate.WEEK
+            today.size > before.second && today.all { it.done } -> Celebrate.DAY
+            else -> null
+        }
+    }
+
+    /** 「지금 맞추기」, 권한을 준 뒤 */
+    fun syncNow() = scope.launch {
+        syncNote = null
+        load()
+        if (syncNote == null && syncedAt != null) syncNote = "새로 바뀐 기록이 없어요"
     }
 
     /** 앱으로 돌아올 때: 알림 버튼·자동 확인이 저장소를 바꿨을 수 있음. */
@@ -153,50 +207,51 @@ class WorkoutModel(private val context: Context) {
         if (needsOnboarding != false) return
         val out = lock.withLock { WeatherSync.refresh(context, force) }
         weatherNote = out.message
-        load()
+        load(sync = false)
     }
 
     /** 첫 실행 질문 끝 → 규칙 저장 + 첫 주 계획. */
     fun finishOnboarding(r: Rules) = scope.launch {
         if (working != null) return@launch // 계산 중에 또 누름
-        busy("첫 주 계획 짜는 중…") {
+        val again = hasRules && plan != null
+        busy(if (again) "계획 다시 짜는 중…" else "첫 주 계획 짜는 중…") {
             lock.withLock {
                 rules = r
                 store.writeRules(r)
             }
+            askingAgain = false
             load()
+            // 다시 한 질문이면 이번 주 계획이 이미 있음 → 남은 시간만 다시 짜서 고르게 함
+            if (again) {
+                replanFrom(LocalDateTime.now(), "규칙 바뀜", r, dropTodayFrom = null)
+                requestedTab = TAB_PLAN
+            }
         }
     }
 
-    /**
-     * 알림 [다시 짜기]: 그 칸은 안 한 걸로 두고(다른 종목 기록이 있으면 그걸로 한 걸로) 지금 이후를 다시 짬.
-     * 다시 짠 계획은 [이걸로 바꾸기] 전까지 안 씀.
-     */
-    fun replanAfterCheck(key: String, actual: String?) = scope.launch {
-        // 바꿔서 한 칸은 운동이 바뀌어 key 도 바뀜 → 바꾸기 전에 찾아 둠
-        val s = plan?.sessions?.firstOrNull { PlanOps.key(it) == key }
-        lock.withLock {
-            val p = plan ?: return@withLock
+    /** 처음 질문을 다시 하는 중 (삼성헬스 권한 창에 다녀와도 질문 화면 유지) */
+    private var askingAgain = false
+
+    fun cancelOnboarding() {
+        askingAgain = false
+        needsOnboarding = false
+    }
+
+    /** 알림 [다시 짜기]: 그 칸은 안 한 걸로 두고 지금 이후를 다시 짬. 다시 짠 계획은 [이걸로 바꾸기] 전까지 안 씀. */
+    fun replanAfterCheck(key: String) = scope.launch {
+        load()
+        val s = lock.withLock {
             store.addChecked(key)
-            if (actual != null) {
-                store.addFromWatch("${key.substringBefore('|')}|$actual")
-                fromWatch = store.read().fromWatch
-                plan = commit(p.copy(sessions = p.sessions.map {
-                    if (PlanOps.key(it) == key) it.copy(done = true, activity = actual, part = null, name = rules.def(actual).name) else it
-                }))
-            }
+            store.read().plan?.sessions?.firstOrNull { PlanOps.key(it) == key && !it.done }
         }
-        val cause = when {
-            s == null -> "운동 기록 확인"
-            actual != null -> "${Reasons.at(s)} ${Reasons.what(s)} 대신 ${rules.def(actual).name} 함"
-            else -> "${Reasons.at(s)} ${Reasons.what(s)} 안 함"
-        }
+        val cause = if (s == null) "운동 기록 확인" else "${Reasons.at(s)} ${Reasons.what(s)} 안 함"
         replanFrom(LocalDateTime.now(), cause, rules, dropTodayFrom = null)
         requestedTab = TAB_PLAN
     }
 
     /** '내 설정' → 처음 질문 다시 하기 (끝내면 규칙을 새로 저장하고 지금 이후 다시 짬). */
     fun restartOnboarding() {
+        askingAgain = true
         needsOnboarding = true
     }
 
@@ -228,41 +283,69 @@ class WorkoutModel(private val context: Context) {
 
     /** 「운동 시작」 — 시작한 시각만 기억 (계획 시간은 그대로). */
     fun start(s: PlannedSession) = scope.launch {
-        val st = Started(PlanOps.key(s), LocalDateTime.now().format(HM))
-        store.writeStarted(st)
+        val st = Started(PlanOps.key(s), LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS).toString())
+        lock.withLock { store.writeStarted(st) }
         started = st
     }
 
-    /** 직접 '함' 표시 — 계획한 칸 그대로 한 걸로. 저장된 계획을 새로 읽어 바꾸므로 워치 기록과 겹쳐도 한 번만 셈. */
-    fun markDone(s: PlannedSession) = scope.launch { finish(s, fromWatch = false) }
+    /** 「시작 취소」 — 시작 안 한 것으로. 계획·기록은 그대로 */
+    fun cancelStart() = scope.launch {
+        lock.withLock { store.writeStarted(null) }
+        started = null
+    }
 
-    private suspend fun finish(s: PlannedSession, fromWatch: Boolean) {
-        val metBefore = weekMet()
-        lock.withLock { PlanOps.markDone(context, PlanOps.key(s), fromWatch = fromWatch) }
-        NotificationManagerCompat.from(context).cancel(PlanOps.key(s).hashCode()) // "했어요?" 알림이 남아 있으면 지움
-        load()
-        val today = plan?.sessions.orEmpty().filter { it.date == s.date }
-        celebrate = when {
-            !metBefore && weekMet() -> Celebrate.WEEK
-            s.date == LocalDate.now() && today.all { it.done } -> Celebrate.DAY
-            else -> null
+    /** 「운동 시작」을 누른 시각 */
+    val startedAt: LocalDateTime?
+        get() = started?.at?.let { at ->
+            runCatching { LocalDateTime.parse(at) }.getOrNull() ?: runCatching { LocalDate.now().atTime(LocalTime.parse(at)) }.getOrNull()
+        }
+
+    /** 「운동 끝」 — 시작을 누른 때부터 지금까지를 기록. 삼성헬스 기록이 있으면(나중에 와도) 그 시각·시간으로 바뀜 */
+    fun finish(s: PlannedSession) = scope.launch {
+        val now = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
+        val from = (startedAt ?: s.start).truncatedTo(ChronoUnit.MINUTES)
+        save { PlanOps.record(context, PlanOps.key(s), from, ChronoUnit.MINUTES.between(from, now).toInt().coerceAtLeast(1)) }
+    }
+
+    /** 직접 입력 저장. s = null 이면 계획에 없던 운동 */
+    fun saveManual(s: PlannedSession?, activity: String, part: String?, start: LocalDateTime, minutes: Int) = scope.launch {
+        manual = null
+        save {
+            if (s == null) PlanOps.recordExtra(context, activity, part, start, minutes)
+            else PlanOps.record(context, PlanOps.key(s), start, minutes)
         }
     }
 
-    /** 「기록 확인」 — 워치 기록을 지금 봄. 같은 운동이 있으면 바로 '함', 없으면 물어봄. */
+    private suspend fun save(block: suspend () -> Unit) {
+        val before = goals()
+        lock.withLock { block() }
+        load()
+        cheer(before)
+    }
+
+    /** 「완료 취소」 (직접 입력한 기록만. 삼성헬스 기록은 삼성헬스에서 지우면 같이 취소됨) */
+    fun undo(s: PlannedSession) = scope.launch {
+        lock.withLock { PlanOps.undo(context, PlanOps.key(s)) }
+        load()
+    }
+
+    /** 알림 [직접 입력] */
+    fun enterFor(key: String) = scope.launch {
+        val s = lock.withLock { store.read().plan?.sessions?.firstOrNull { PlanOps.key(it) == key && !it.done } }
+        if (s != null) manual = ManualEntry(s)
+    }
+
+    /** 「기록 확인」 — 삼성헬스 기록을 지금 맞춤. 있으면 바로 '함', 없으면 직접 입력할지 물어봄. */
     fun checkRecord(s: PlannedSession) = scope.launch {
-        val records = runCatching { HealthRecords.read(context, s.start.minusHours(2), s.end.plusHours(2), rules) }.getOrNull()
-        if (records == null) {
-            recordAsk = RecordAsk(s, "워치 기록을 볼 수 없어요. ${Reasons.at(s)} ${Reasons.what(s)} 했어요?", null)
-            return@launch
-        }
-        // 확인 대기 시간(삼성헬스 동기화)이 안 지났어도 직접 눌렀으니 지금 봄
-        val v = RecordMatcher.check(listOf(s), records, maxOf(LocalDateTime.now(), RecordMatcher.dueAt(s, rules)), rules).firstOrNull()
-        when {
-            v == null -> Unit
-            v.verdict == Verdict.DONE -> finish(s, fromWatch = true)
-            else -> recordAsk = RecordAsk(s, v.question ?: "${Reasons.what(s)} 했어요?", v.record?.activity)
-        }
+        load()
+        val list = plan?.sessions.orEmpty()
+        val left = list.firstOrNull { PlanOps.key(it) == PlanOps.key(s) && !it.done } ?: return@launch
+        val readable = health == HealthRecords.Link.ON || health == HealthRecords.Link.PARTIAL
+        recordAsk = RecordAsk(
+            left,
+            if (readable) RecordMatcher.question(left, list, rules)
+            else "삼성헬스와 연결되지 않아 기록을 볼 수 없어요. '기록' 탭에서 연결하거나 직접 입력해 주세요.",
+        )
     }
 
     /** 이 칸을 옮길 수 있는 시간 (규칙을 안 깨는 것만). */
@@ -280,10 +363,10 @@ class WorkoutModel(private val context: Context) {
         }
     }
 
-    /** 운동 전 알림 시간 (0 = 끔). 계획은 그대로 두고 알림만 다시 걺. 폰 권한이 바뀐 뒤에도 부름 */
-    fun setReminder(minutes: Int) = scope.launch {
+    /** 운동 30분 전 알림 켜기·끄기. 계획은 그대로 두고 알림만 다시 걺. 폰 권한이 바뀐 뒤에도 부름 */
+    fun setReminder(on: Boolean) = scope.launch {
         lock.withLock {
-            rules = rules.copy(reminderMinutesBefore = minutes)
+            rules = rules.copy(reminderMinutesBefore = if (on) REMINDER_MINUTES else 0)
             store.writeRules(rules)
             store.read().plan?.let { plan = commit(it) }
         }
@@ -322,14 +405,11 @@ class WorkoutModel(private val context: Context) {
         r: Rules, week: LocalDate, done: List<DoneRecord>, replanFrom: LocalDateTime?, previous: List<PlannedSession>?,
     ): WeekPlan = PlanOps.compute(r, week, done, replanFrom, previous, store.read())
 
-    private fun doneOf(p: WeekPlan?): List<DoneRecord> = PlanOps.doneOf(p, rules)
-
     private fun thisWeek(): LocalDate = PlanOps.thisWeek()
 
     companion object {
         /** 탭 번호: 오늘 0 / 플랜 1 / 기록 2 / 내 설정 3 */
         const val TAB_PLAN = 1
         const val TAB_SETTINGS = 3
-        private val HM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
     }
 }

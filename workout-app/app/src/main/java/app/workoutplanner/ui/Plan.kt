@@ -120,29 +120,29 @@ private fun DayStrip(week: LocalDate, sessions: List<PlannedSession>, today: Loc
     }
 }
 
-/** 운동 하나: 시간, 이름, 야외·실내, 자동으로 옮긴 이유, 할 수 있는 일(시간 변경·기록 확인) */
+/** 운동 하나: 시간, 이름, 실외·실내, 자동으로 옮긴 이유, 할 수 있는 일(시간 변경·기록 확인) */
 @Composable
 internal fun SessionCard(model: WorkoutModel, s: PlannedSession, now: LocalDateTime, onMove: () -> Unit) {
     val before = model.rules.reminderMinutesBefore
-    val outdoor = placeOf(model, s) == "야외"
+    val outdoor = placeOf(model, s) == "실외"
     Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(73.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(s.start.format(HM), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = C.ink)
-                Text(s.end.format(HM), fontSize = 12.sp, color = C.sub)
+                Text(s.shownEnd.format(HM), fontSize = 12.sp, color = C.sub)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(nameOf(s), fontSize = 21.sp, fontWeight = FontWeight.Bold, color = C.ink, modifier = Modifier.weight(1f))
                     Chip(placeOf(model, s), if (outdoor) C.run else C.sub, if (outdoor) C.runSoft else C.soft)
                 }
-                Text("${s.minutes}분" + if (!s.done && before > 0 && s.start > now) " · 시작 ${before}분 전 알림" else "", fontSize = 12.sp, color = C.sub)
+                Text("${s.shownMinutes}분" + if (s.done) " · 완료" else if (before > 0 && s.start > now) " · 시작 ${before}분 전 알림" else "", fontSize = 12.sp, color = C.sub)
             }
         }
         if (!s.done) ChangeBox(model, s, Modifier.padding(top = 12.dp))
         Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
             when {
-                s.done -> Text("완료했어요", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = C.sub, modifier = Modifier.padding(top = 8.dp))
+                s.done -> DoneActions(model, s)
                 s.end <= now -> LinkText("기록 확인", weight = FontWeight.Bold) { model.checkRecord(s) }
                 s.fixed -> Text("고정 일정", fontSize = 13.sp, color = C.sub, modifier = Modifier.padding(top = 8.dp))
                 else -> LinkText("시간 변경", weight = FontWeight.Bold, onClick = onMove)

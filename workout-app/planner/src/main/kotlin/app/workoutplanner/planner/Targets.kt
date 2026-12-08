@@ -32,6 +32,13 @@ val Rules.groups: List<String> get() = activities.map { it.groupName }.distinct(
 /** 워치 기록 종류(Health Connect 운동 종류 이름) → 운동 id. 여러 운동이 같은 종류면 목록에서 앞에 있는 것. */
 fun Rules.activityForHealthType(type: String): String? = activities.firstOrNull { type in it.healthTypes }?.id
 
+/** 삼성헬스 기록 → 운동 id. 기록 제목이 운동 이름과 같으면 그 운동 (직접 추가한 운동), 아니면 종류로 */
+fun Rules.activityForRecord(type: String?, title: String?): String? =
+    title?.trim()?.takeIf { it.isNotEmpty() }?.let { t -> activities.firstOrNull { it.name.equals(t, ignoreCase = true) }?.id } ?: type?.let(::activityForHealthType)
+
+/** 이보다 짧게는 안 넣음. 사용자가 더 짧게 정한 운동(예: 20분)은 그 시간 */
+fun Rules.shortest(activity: String): Int = minOf(session.minMinutes, def(activity).minutes)
+
 /** 짠 칸 만들기 (이름은 목록에서 복사). */
 fun Rules.session(activity: String, start: java.time.LocalDateTime, minutes: Int, part: String? = null, fixed: Boolean = false, done: Boolean = false, note: String? = null) =
     PlannedSession(activity, start, minutes, part = part, fixed = fixed, done = done, note = note, name = def(activity).name)
