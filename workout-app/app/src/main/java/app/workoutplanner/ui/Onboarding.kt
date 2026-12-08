@@ -1,27 +1,30 @@
 package app.workoutplanner.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Text
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,7 +34,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.workoutplanner.R
 import app.workoutplanner.data.Catalog
 import app.workoutplanner.planner.Area
@@ -45,6 +57,7 @@ import app.workoutplanner.planner.Rules
 import app.workoutplanner.planner.Severity
 import app.workoutplanner.planner.Target
 import app.workoutplanner.planner.TempRule
+import app.workoutplanner.planner.TimeChoices
 import app.workoutplanner.planner.TimeWindow
 import app.workoutplanner.planner.WeatherRules
 import app.workoutplanner.planner.countRules
@@ -84,13 +97,19 @@ private class Answers {
     var workStart by mutableIntStateOf(9)
     var workEnd by mutableIntStateOf(18)
     var commute by mutableIntStateOf(30)
-    var beforeWork by mutableStateOf(false)
-    var lunch by mutableStateOf(false)
-    var afterWork by mutableStateOf(true)
-    var eveningUntil by mutableIntStateOf(21)
-    var weekend by mutableStateOf(true)
-    var weekendFrom by mutableIntStateOf(9)
-    var weekendTo by mutableIntStateOf(19)
+    /** 평일 시간을 직접 고치기 전에는 퇴근 시각을 따라감 */
+    private var weekdayPicked by mutableStateOf<List<TimeWindow>?>(null)
+    var weekday: List<TimeWindow>
+        get() = weekdayPicked ?: listOf(TimeChoices.evening(workEnd))
+        set(v) { weekdayPicked = v }
+    var weekend by mutableStateOf(listOf(TimeChoices.weekend))
+    /** 시간 답이 이상하면 이유 (다음으로 못 넘어감) */
+    val timeProblem get() = when {
+        weekday.isEmpty() && weekend.isEmpty() -> "운동할 시간을 하나 이상 넣어 주세요"
+        TimeChoices.overlaps(weekday) -> "평일 시간이 서로 겹쳐요"
+        TimeChoices.overlaps(weekend) -> "주말 시간이 서로 겹쳐요"
+        else -> null
+    }
     /** 묶음 이름 → 장소 답 (헬스는 회사 근처, 나머지는 집 근처가 기본) */
     private val places = mutableMapOf<String, PlaceAnswer>()
     fun place(group: String) = places.getOrPut(group) { PlaceAnswer(if (group == "헬스") Area.WORK else Area.HOME, 10) }
@@ -109,15 +128,8 @@ private class Answers {
     fun toRules(): Rules {
         fun t(h: Int, m: Int = 0) = LocalTime.of(h.coerceIn(0, 23), m)
         val weekdays = listOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)
-        val wd = buildList {
-            if (afterWork) add(TimeWindow(t(workEnd), t(eveningUntil), Area.WORK))
-            if (beforeWork) {
-                // 출근 전: 06시 ~ (출근 - 출퇴근 시간). 운동 장소 → 회사 시간은 따로 안 뺌 (12/02 사용자 결정)
-                val end = t(workStart).minusMinutes(commute.toLong())
-                if (end > t(6, 30)) add(TimeWindow(t(6), end, Area.HOME))
-            }
-            if (lunch) add(TimeWindow(t(12), t(13), Area.WORK))
-        }
+        val wd = weekday.map { it.copy(origin = TimeChoices.weekdayOrigin(it, workStart, workEnd, commute)) }
+        val we = weekend.map { it.copy(origin = Area.HOME) }
         // 장소는 묶음마다 하나 (예: 수영 강습·자유수영 → 같은 수영장)
         val groups = draft.groups
         val placeId = groups.withIndex().associate { (i, g) -> g to "place_${i + 1}" }
@@ -130,8 +142,7 @@ private class Answers {
         return draft.copy(
             availability = listOfNotNull(
                 DayWindows(weekdays, wd).takeIf { wd.isNotEmpty() },
-                DayWindows(listOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY), listOf(TimeWindow(t(weekendFrom), t(weekendTo), Area.HOME)))
-                    .takeIf { weekend },
+                DayWindows(listOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY), we).takeIf { we.isNotEmpty() },
             ),
             day = DayLimits(maxSessions = dayMax, minGapMinutes = gap, weekdayDoubleMaxPerWeek = weekdayDoubles),
             activities = draft.activities.map { it.copy(place = placeId[it.groupName]) },
@@ -153,7 +164,7 @@ fun Onboarding(onDone: (Rules) -> Unit) {
         "어떤 운동을 하나요?" to { StepActivities(a) },
         "주에 몇 번 이상 할까요?" to { StepCounts(a) },
         "평일 근무 시간은요?" to { StepWork(a) },
-        "운동할 시간을 골라주세요" to { StepTimes(a) },
+        "언제 운동할 수 있나요?" to { StepTimes(a) },
         "운동은 어디서 하나요?" to { StepPlaces(a) },
         "하루에 몇 개까지, 얼마나 쉬고?" to { StepDay(a) },
         // 운동 규칙·고정 일정·넣는 순서는 질문에서 뺌 (12/04 사용자 결정): 기본값으로 두고 '내 설정'에서 고침
@@ -164,27 +175,27 @@ fun Onboarding(onDone: (Rules) -> Unit) {
     BackHandler(step > 0) { step-- }
     Column(Modifier.fillMaxSize().background(C.bg).statusBarsPadding().navigationBarsPadding()) {
         Column(Modifier.weight(1f).verticalScroll(remember(step) { ScrollState(0) }).padding(horizontal = 24.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 2.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                // 화살표 그림이 본문 왼쪽 끝에 맞도록 누르는 자리만 밖으로
-                if (step > 0) Box(Modifier.width(28.dp)) { Box(Modifier.requiredWidth(44.dp)) { GlyphButton(R.drawable.ic_back, "이전 질문", shift = -4) { step-- } } }
-                Text(listOf("운동 설정", "시간 설정", "조건 설정")[stage], fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.sub, modifier = Modifier.weight(1f))
-                Text("0${stage + 1} / 04", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = C.ok)
-            }
-            Text(steps[step].first, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = C.ink, modifier = Modifier.padding(top = 8.dp))
-            Text("계획을 본 뒤에도 바꿀 수 있어요", fontSize = 13.sp, color = C.sub, modifier = Modifier.padding(top = 4.dp, bottom = 22.dp))
+            Text(steps[step].first, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = C.ink, modifier = Modifier.padding(top = 24.dp, bottom = 18.dp))
             Flow(stage)
-            Spacer(Modifier.height(24.dp))
-            if (step == STEP_TIMES) StepTimes(a) else Card { steps[step].second() }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(18.dp))
+            Box(Modifier.border(1.dp, C.edge, CARD_SHAPE)) { Card { steps[step].second() } }
+            Spacer(Modifier.height(18.dp))
         }
-        Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            when {
-                step == 0 && a.draft.activities.isEmpty() -> Pill("운동을 하나 이상 골라 주세요", {}, ghost = true, modifier = Modifier)
-                step < steps.lastIndex -> Pill(if (step == STEP_TIMES) "이 시간으로 계속" else "계속", { step++ }, modifier = Modifier)
-                else -> Pill("계획 만들기", { onDone(a.toRules()) }, modifier = Modifier)
+        // 아래 버튼: 기본값으로 바로 보기 / 이전 · 다음 (12/08 사용자가 준 그림)
+        Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val problem = when {
+                step == 0 && a.draft.activities.isEmpty() -> "운동을 하나 이상 골라 주세요"
+                step == STEP_TIMES -> a.timeProblem
+                else -> null
             }
-            // 운동·시간만 정하면 나머지는 기본값으로 바로 계획을 볼 수 있음 (12/08)
-            if (step in STEP_TIMES until steps.lastIndex) LinkText("나머지는 기본값으로 계획 보기", 12) { onDone(a.toRules()) }
+            if (problem != null) Text(problem, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.miss)
+            // 운동·시간만 정하면 나머지는 기본값으로 바로 계획을 볼 수 있음
+            if (step in STEP_TIMES until steps.lastIndex && problem == null) Pill("나머지는 기본값으로 계획 보기", { onDone(a.toRules()) }, ghost = true, modifier = Modifier)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (step > 0) Pill("이전", { step-- }, ghost = true, modifier = Modifier.weight(1f))
+                val last = step == steps.lastIndex
+                Pill(if (last) "계획 만들기" else "다음", { if (last) onDone(a.toRules()) else step++ }, modifier = Modifier.weight(1f), enabled = problem == null)
+            }
         }
     }
 }
@@ -199,7 +210,7 @@ private fun Flow(now: Int) {
         listOf("운동 선택", "가능한 시간", "세부 조건", "계획 확인").forEachIndexed { i, name ->
             Column(Modifier.weight(1f)) {
                 Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (i <= now) C.ok else C.edge))
-                Text(name, fontSize = 10.sp, color = if (i == now) C.ok else C.sub,
+                Text(name, fontSize = 10.sp, color = if (i == now) C.ink else C.sub,
                     fontWeight = if (i == now) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(top = 6.dp))
             }
         }
@@ -254,39 +265,60 @@ private fun StepWork(a: Answers) {
 }
 
 @Composable
-private fun StepTimes(a: Answers) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("평일", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = C.ink, modifier = Modifier.weight(1f))
-        Text("여러 개 선택 가능", fontSize = 11.sp, color = C.sub)
-    }
-    val on = listOf(a.beforeWork, a.lunch, a.afterWork)
-    EvenChips(listOf(0, 1, 2), { on[it] }, { (if (on[it]) "✓ " else "") + listOf("출근 전", "점심", "퇴근 후")[it] }) {
-        when (it) {
-            0 -> a.beforeWork = !a.beforeWork
-            1 -> a.lunch = !a.lunch
-            else -> a.afterWork = !a.afterWork
+private fun StepTimes(a: Answers) {
+    Times("평일", a.weekday, TimeChoices.weekdayIdeas(a.workStart, a.workEnd, a.commute)) { a.weekday = it }
+    HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 18.dp), color = C.line)
+    Times("주말", a.weekend, TimeChoices.weekendIdeas) { a.weekend = it }
+}
+
+/** 시간대마다 [시작] – [끝] 한 줄. 「빼기」는 맨 아래 줄부터 뺌 (다 빼면 그날은 운동 안 함) */
+@Composable
+private fun Times(title: String, list: List<TimeWindow>, ideas: List<TimeWindow>, onChange: (List<TimeWindow>) -> Unit) {
+    Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = C.ink)
+    if (list.isEmpty()) Text("운동 안 해요", fontSize = 14.sp, color = C.sub, modifier = Modifier.padding(top = 10.dp))
+    list.forEachIndexed { i, w ->
+        fun set(n: TimeWindow) = onChange(list.mapIndexed { j, o -> if (j == i) n else o })
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TimePick("$title 시작", w.start, TimeChoices.starts, Modifier.weight(1f)) { set(TimeChoices.withStart(w, it)) }
+            Text("–", fontSize = 16.sp, color = C.ink)
+            TimePick("$title 끝", w.end, TimeChoices.ends(w.start), Modifier.weight(1f)) { set(w.copy(end = it)) }
         }
     }
-    if (a.afterWork) {
-        Text("퇴근 후 몇 시까지 할 수 있나요?", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.ink)
-        EvenChips(listOf(20, 21, 22), { it == a.eveningUntil }, { "${it}시" }) { a.eveningUntil = it }
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        TimeChoices.next(list, ideas)?.let { n -> TimeAction("+  시간 추가", "$title 시간 추가", C.ok) { onChange(list + n) } }
+        Spacer(Modifier.weight(1f))
+        if (list.isNotEmpty()) TimeAction("빼기", "$title 마지막 시간 빼기", C.sub) { onChange(list.dropLast(1)) }
     }
-    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("주말", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = C.ink)
-            Text("주말에도 운동할게요", fontSize = 13.sp, color = C.sub, modifier = Modifier.padding(top = 4.dp))
+}
+
+@Composable
+private fun TimeAction(text: String, label: String, color: Color, onClick: () -> Unit) = Text(
+    text, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = color,
+    modifier = Modifier.clip(ITEM_SHAPE).clickable(role = Role.Button, onClickLabel = label, onClick = onClick).padding(10.dp),
+)
+
+/** 누르면 시각 목록이 열리는 칸. 목록은 지금 시각이 보이게 열림 */
+@Composable
+private fun TimePick(label: String, now: LocalTime, options: List<LocalTime>, modifier: Modifier, onPick: (LocalTime) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Row(
+            Modifier.fillMaxWidth().clip(ITEM_SHAPE).background(C.soft).border(1.dp, C.edge, ITEM_SHAPE)
+                .clickable(role = Role.DropdownList, onClickLabel = "$label 시각 고르기") { open = true }.padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("$now", fontSize = 16.sp, color = C.ink, maxLines = 1, modifier = Modifier.weight(1f).semantics { contentDescription = "$label $now" })
+            Glyph(R.drawable.ic_chevron_16, C.ink, Modifier.rotate(90f))
         }
-        OnOff(a.weekend, "주말에도 운동") { a.weekend = it }
-    }
-    if (a.weekend) Column(Modifier.clip(RoundedCornerShape(18.dp)).background(C.card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("시작 시간", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.sub)
-        EvenChips(listOf(7, 8, 9, 10), { it == a.weekendFrom }, { "${it}시" }, gap = 6) { a.weekendFrom = it }
-        Text("마치는 시간", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.sub)
-        EvenChips(listOf(18, 19, 20, 21), { it == a.weekendTo }, { "${it}시" }, gap = 6) { a.weekendTo = it }
-    }
-    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Glyph(R.drawable.ic_info)
-        Text("선택한 시간 안에서 운동과 휴식을 배치해요.", fontSize = 12.sp, color = C.sub)
+        if (open) {
+            val row = with(LocalDensity.current) { 48.dp.roundToPx() } // 목록 한 줄 높이
+            val scroll = rememberScrollState(((options.indexOf(now) - 2) * row).coerceAtLeast(0))
+            DropdownMenu(true, { open = false }, Modifier.heightIn(max = 320.dp), scrollState = scroll, shape = ITEM_SHAPE, containerColor = C.card, border = BorderStroke(1.dp, C.edge)) {
+                options.forEach { t ->
+                    DropdownMenuItem({ Text("$t", fontSize = 15.sp, color = if (t == now) C.ok else C.ink, fontWeight = if (t == now) FontWeight.Bold else FontWeight.Normal) }, { open = false; onPick(t) })
+                }
+            }
+        }
     }
 }
 
