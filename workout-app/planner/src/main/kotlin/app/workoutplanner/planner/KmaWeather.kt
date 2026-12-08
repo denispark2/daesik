@@ -11,6 +11,7 @@ import java.net.URLEncoder
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -21,7 +22,7 @@ import kotlin.math.tan
 
 /**
  * 날씨 예보 → 엔진 입력(WeatherHour).
- * - 기상청 단기예보 (공공데이터포털 VilageFcstInfoService_2.0 / getVilageFcst): 시간별 기온(TMP)·강수형태(PTY), 약 3일
+ * - 기상청 단기예보 (공공데이터포털 VilageFcstInfoService_2.0 / getVilageFcst): 기온(TMP)·강수형태(PTY). 가까운 날은 1시간, 2024-11에 늘어난 뒤쪽(최대 5일)은 3시간 간격
  * - 에어코리아 대기질 예보통보 (ArpltnInforInqireSvc / getMinuDustFrcstDspth): 지역별 PM10·PM2.5 등급, 오늘~모레
  * 네트워크는 앱이 하고, 여기서는 주소 만들기·응답 읽기·합치기만 (폰 없이 테스트).
  */
@@ -100,19 +101,26 @@ object KmaForecast {
     }
 
     /** serviceKey 는 공공데이터포털의 일반 인증키(Decoding). 여기서 인코딩함. */
-    fun url(serviceKey: String, base: LocalDateTime, grid: KmaGrid.Point): String =
-        "$URL?serviceKey=${enc(serviceKey)}&pageNo=1&numOfRows=1500&dataType=JSON" +
+    fun url(serviceKey: String, base: LocalDateTime, grid: KmaGrid.Point, page: Int = 1): String =
+        "$URL?serviceKey=${enc(serviceKey)}&pageNo=$page&numOfRows=$ROWS&dataType=JSON" +
             "&base_date=${base.format(D)}&base_time=${base.format(T)}&nx=${grid.nx}&ny=${grid.ny}"
 
+    private const val ROWS = 1000
+
+    /** 5일치는 한 쪽(1000줄)을 넘을 수 있어 몇 쪽인지 (첫 쪽 응답의 totalCount) */
+    fun pages(firstPage: String): Int {
+        val total = parseRoot(firstPage, "기상청 단기예보").str("totalCount")?.toIntOrNull() ?: 0
+        return ((total + ROWS - 1) / ROWS).coerceIn(1, 5)
+    }
+
     /**
-     * TMP(1시간 기온) + PTY(강수형태: 0 없음, 1 비, 2 비/눈, 3 눈, 4 소나기) → 시간별.
-     * 기온이 없는 시간은 뺌.
+     * TMP(기온) + PTY(강수형태: 0 없음, 1 비, 2 비/눈, 3 눈, 4 소나기) → 시간별.
+     * 기온이 없는 시간은 뺌. 3시간 간격인 날은 사이 시간도 채움.
      */
-    fun parse(json: String): List<WeatherHour> {
-        val body = parseRoot(json, "기상청 단기예보")
+    fun parse(vararg pages: String): List<WeatherHour> {
         val temp = mutableMapOf<LocalDateTime, Double>()
         val pty = mutableMapOf<LocalDateTime, Int>()
-        for (it in items(body)) {
+        for (it in pages.flatMap { items(parseRoot(it, "기상청 단기예보")) }) {
             val date = it.str("fcstDate") ?: continue
             val time = it.str("fcstTime") ?: continue
             val at = LocalDateTime.of(LocalDate.parse(date, D), java.time.LocalTime.parse(time, T))
@@ -122,7 +130,27 @@ object KmaForecast {
                 "PTY" -> v.toIntOrNull()?.let { p -> pty[at] = p }
             }
         }
-        return temp.keys.sorted().map { at -> WeatherHour(at, (pty[at] ?: 0) != 0, temp.getValue(at)) }
+        return fillGaps(temp.keys.sorted().map { at -> WeatherHour(at, (pty[at] ?: 0) != 0, temp.getValue(at)) })
+    }
+
+    /**
+     * 3시간 간격 예보의 사이 두 시간: 기온은 앞뒤를 이어서, 비·눈은 앞뒤 중 하나라도 있으면 있음(안전한 쪽).
+     * 맨 끝 3시간 칸은 끝 값 그대로 두 시간 더. 3시간보다 크게 빈 곳은 예보 없음으로 둠.
+     */
+    private fun fillGaps(list: List<WeatherHour>): List<WeatherHour> {
+        val out = mutableListOf<WeatherHour>()
+        var step = 1L
+        list.forEachIndexed { i, a ->
+            out += a
+            val b = list.getOrNull(i + 1)
+            if (b != null) step = ChronoUnit.HOURS.between(a.time, b.time)
+            if (step !in 2L..3L) return@forEachIndexed
+            for (h in 1 until step) out += WeatherHour(
+                a.time.plusHours(h), a.precipitation || b?.precipitation == true,
+                if (b == null) a.tempC else a.tempC + (b.tempC - a.tempC) * h / step,
+            )
+        }
+        return out
     }
 }
 
