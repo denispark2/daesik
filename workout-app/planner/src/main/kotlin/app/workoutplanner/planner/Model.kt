@@ -20,8 +20,8 @@ import java.time.LocalTime
 /**
  * 운동 하나. 어떤 운동이든 이 데이터만 있으면 계획에 넣을 수 있음.
  * - group: 묶음 이름 (예: 수영 강습·자유수영 → "수영"). 없으면 운동 이름이 곧 묶음. 주 횟수 규칙·워치 기록 판정은 묶음 기준
- * - outdoor: 야외면 날씨 기준(비·눈·추위·폭염·미세먼지) 적용
- * - facility: Facility.id (운영 시간·휴관), place: Place.id (이동 시간·붐비는 시간)
+ * - outdoor: 실외면 실외 운동 조건(비·눈·미세먼지·기온) 적용
+ * - facility: Facility.id (운영 시간·휴관)
  * - minutes: 1회 계획 칸 길이 (준비 포함)
  * - healthTypes: 이 운동으로 볼 워치 기록 종류 (Health Connect 운동 종류 이름, 예: "RUNNING", "STRENGTH_TRAINING")
  * - parts: 나눠서 셀 부위 (예: 헬스 → "하체"). 규칙에서 Target.part 로 씀
@@ -33,7 +33,6 @@ data class ActivityDef(
     val group: String? = null,
     val outdoor: Boolean = false,
     val facility: String? = null,
-    val place: String? = null,
     val minutes: Int = 60,
     val healthTypes: List<String> = emptyList(),
     val parts: List<String> = emptyList(),
@@ -78,32 +77,19 @@ data class ExcludeRule(val first: Target, val then: Target, val days: Int = 0) :
 
 // ---------- 규칙 (사용자가 바꾸는 설정 데이터) ----------
 
-/** 어디에서 출발하는지 (이동 시간 계산용). */
-enum class Area(val label: String) { HOME("집 근처"), WORK("회사 근처"), OTHER("기타") }
+/** 운동 시작 몇 분 전에 알릴지 (고정) */
+const val REMINDER_MINUTES = 30
 
-/** origin: 이 시간대가 시작될 때 있는 곳 (예: 퇴근 후 = 회사). null 이면 이동 시간 안 셈. */
+/** 운동할 수 있는 시간대. 고른 시각 그대로 씀 (12/08 사용자 결정: 출퇴근은 묻지도 계산하지도 않음) */
 @Serializable
-data class TimeWindow(val start: LocalTime, val end: LocalTime, val origin: Area? = null)
-
-/** 붐벼서 피하고 싶은 시간 (가능하면 피함). */
-@Serializable
-data class CrowdWindow(val days: List<DayOfWeek>, val start: LocalTime, val end: LocalTime)
-
-/** 운동 장소. travelMinutes = 그 지역(집·회사)에서 장소까지. */
-@Serializable
-data class Place(
-    val id: String,
-    val name: String,
-    val area: Area,
-    val travelMinutes: Int = 0,
-    val crowded: List<CrowdWindow> = emptyList(),
-)
+data class TimeWindow(val start: LocalTime, val end: LocalTime)
 
 /** 조건마다: 절대 안 함 / 가능하면 피함 / 상관없음. */
 enum class Severity(val label: String) { FORBID("절대 안 함"), AVOID("가능하면 피함"), IGNORE("상관없음") }
 
+/** 실외 운동을 할 기온 (양 끝 포함). 가능한 시간처럼 이 밖이면 안 넣음 */
 @Serializable
-data class TempRule(val thresholdC: Double, val severity: Severity)
+data class TempRange(val min: Int, val max: Int)
 
 /** 요일별 운동 가능 시간대. windows 는 먼저 쓰고 싶은 순서대로. */
 @Serializable
@@ -129,19 +115,24 @@ data class DayLimits(
 )
 
 /**
- * 야외 운동 날씨 기준. 절대 안 함 = 그 시간엔 안 넣음(최소 횟수보다 우선),
- * 가능하면 피함 = 다른 시간이 없을 때만 가장 덜 나쁜 시간에 넣고 이유 표시.
+ * 실외 운동 조건 (모든 실외 운동에 똑같이). 절대 안 함 = 그 시간엔 안 넣음(최소 횟수보다 우선),
+ * 가능하면 피함 = 다른 시간이 없을 때만 가장 덜 나쁜 시간에 넣고 이유 표시. 안 고른 조건 = 상관없음.
  */
 @Serializable
 data class WeatherRules(
     val precipitation: Severity = Severity.FORBID,
-    /** 이 기온 미만 (기본: 영하) */
-    val cold: TempRule = TempRule(0.0, Severity.AVOID),
-    /** 이 기온 이상 (폭염) */
-    val heat: TempRule = TempRule(33.0, Severity.IGNORE),
     /** 미세먼지 나쁨 이상 */
     val dust: Severity = Severity.IGNORE,
-)
+    /** null = 기온은 안 봄 */
+    val temp: TempRange? = null,
+) {
+    /** 하나라도 골랐는지 */
+    val used: Boolean get() = this != NONE
+
+    companion object {
+        val NONE = WeatherRules(Severity.IGNORE, Severity.IGNORE, null)
+    }
+}
 
 /** 워치 기록으로 실행 확인. */
 @Serializable
@@ -217,10 +208,8 @@ data class Rules(
     val fill: FillRules = FillRules(),
     /** 시작 시각 후보 간격 (분) */
     val slotStepMinutes: Int = 30,
-    val places: List<Place> = emptyList(),
-    /** 집 ↔ 회사 이동 (분) */
-    val commuteMinutes: Int = 0,
-    val reminderMinutesBefore: Int = 30,
+    /** 운동 전 알림: 30분 전 고정 (12/08 사용자 결정). 0 = 끔 */
+    val reminderMinutesBefore: Int = REMINDER_MINUTES,
     val recordCheck: RecordCheckRules = RecordCheckRules(),
 )
 
@@ -243,6 +232,9 @@ data class DoneRecord(
     val start: LocalDateTime,
     val recordedMinutes: Int,
     val part: String? = null,
+    /** 다시 짜도 어떤 기록인지 잃지 않게 그대로 들고 감. name 은 운동 목록에서 뺀 운동의 이름용 */
+    val record: SessionRecord? = null,
+    val name: String? = null,
 )
 
 @Serializable
@@ -272,10 +264,25 @@ data class PlannedSession(
     val done: Boolean = false,
     val note: String? = null,
     val name: String = activity,
+    /** 실제로 한 기록 (done 일 때). 없으면 예전에 저장한 '함' */
+    val record: SessionRecord? = null,
 ) {
     val end: LocalDateTime get() = start.plusMinutes(minutes.toLong())
+    /** 화면에 보여줄 시간: 했으면 실제 기록, 아니면 계획 */
+    val shownMinutes: Int get() = record?.minutes ?: minutes
+    val shownEnd: LocalDateTime get() = start.plusMinutes(shownMinutes.toLong())
+    val fromHealth: Boolean get() = !record?.healthIds.isNullOrEmpty()
     val date: LocalDate get() = start.toLocalDate()
 }
+
+/**
+ * 한 운동의 실제 기록. 그 칸의 start 도 실제 시작 시각.
+ * - minutes: 기록된 운동 시간 (보정 안 더한 값)
+ * - healthIds: 삼성헬스(Health Connect) 기록 번호. 비어 있으면 직접 입력. 이 번호가 사라지면 = 삼성헬스에서 지움
+ * - slot: 원래 계획 칸 (취소하면 이걸로 되돌림). null = 계획에 없던 운동 (취소하면 없어짐)
+ */
+@Serializable
+data class SessionRecord(val minutes: Int, val healthIds: List<String> = emptyList(), val slot: PlannedSession? = null)
 
 enum class CheckStatus(val mark: String) { OK("✅"), NOT_POSSIBLE("⚠️"), VIOLATED("❌") }
 

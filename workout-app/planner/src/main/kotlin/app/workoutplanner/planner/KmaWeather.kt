@@ -186,15 +186,17 @@ fun mergeDust(hours: List<WeatherHour>, dustBad: Map<LocalDate, Boolean>): List<
     hours.map { it.copy(dustBad = dustBad[it.time.toLocalDate()] == true) }
 
 /**
- * 계획을 다시 짤 만큼 날씨가 바뀌었나: 앞으로의 시간 중 비·눈, 미세먼지, 추위·폭염 기준 넘음이 하나라도 달라지면 true.
- * (기온이 1~2도 바뀐 것만으로는 다시 안 짬)
+ * 계획을 다시 짤 만큼 날씨가 바뀌었나: 앞으로의 시간 중 고른 조건(비·눈, 미세먼지, 기온 범위 밖)이 하나라도 달라지면 true.
+ * (안 고른 조건이나, 범위 안에서 기온이 바뀐 것만으로는 다시 안 짬)
  */
 fun weatherChanged(old: List<WeatherHour>, new: List<WeatherHour>, rules: WeatherRules, from: LocalDateTime): Boolean {
     fun flags(w: WeatherHour) = listOf(
-        w.precipitation, w.dustBad, w.tempC < rules.cold.thresholdC, w.tempC >= rules.heat.thresholdC,
+        w.precipitation && rules.precipitation != Severity.IGNORE,
+        w.dustBad && rules.dust != Severity.IGNORE,
+        rules.temp?.let { w.tempC < it.min || w.tempC > it.max } ?: false,
     )
     // 예보가 없던 시간 = 문제없는 날씨로 봄 (엔진과 같음)
-    val fine = listOf(false, false, false, false)
+    val fine = listOf(false, false, false)
     val before = old.filter { it.time >= from }.associate { it.time to flags(it) }
     val after = new.filter { it.time >= from }.associate { it.time to flags(it) }
     return after.any { (t, f) -> (before[t] ?: fine) != f } || before.any { (t, f) -> t !in after && f != fine }

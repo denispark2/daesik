@@ -76,7 +76,7 @@ fun Celebration(kind: Celebrate, onClose: () -> Unit) {
             Text(if (kind == Celebrate.WEEK) "주간 목표 달성!" else "오늘 운동 끝!", fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
             Text(
-                if (kind == Celebrate.WEEK) "이번 주 최소 횟수를 모두 채웠어요. 남은 날은 보너스!" else "오늘 계획한 운동을 다 했어요.",
+                if (kind == Celebrate.WEEK) "이번 주 최소 횟수를 모두 채웠어요. 남은 날은 보너스!" else "오늘 할 운동을 모두 마쳤어요.",
                 fontSize = 13.sp, color = C.sub, textAlign = TextAlign.Center,
             )
             Pill("좋아요", onClose)

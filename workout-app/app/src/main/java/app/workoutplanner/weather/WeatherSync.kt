@@ -28,6 +28,7 @@ import app.workoutplanner.reminder.Reminders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -161,7 +162,7 @@ object WeatherSync {
     private val HM = DateTimeFormatter.ofPattern("M/d HH:mm")
 }
 
-/** 매일 아침 05:30 쯤(대략 시각) 날씨 받기. 05시 발표 뒤, 출근 전 운동보다 먼저. */
+/** 매일 아침 05:30 쯤(대략 시각) 삼성헬스 기록 맞추고 날씨 받기. 05시 발표 뒤, 아침 운동보다 먼저. */
 object WeatherAlarm {
     fun schedule(ctx: Context) {
         val am = ctx.getSystemService(AlarmManager::class.java)
@@ -180,7 +181,10 @@ class WeatherReceiver : BroadcastReceiver() {
         val p = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val out = WeatherSync.refresh(context, force = true)
+                val out = PlanOps.lock.withLock {
+                    PlanOps.sync(context)
+                    WeatherSync.refresh(context, force = true)
+                }
                 if (out.replanned) Reminders.show(context, "날씨 때문에 다시 짠 계획이 있어요", out.message, 7001, Reminders.ACTION_SHOW_REPLAN)
             } finally {
                 p.finish()

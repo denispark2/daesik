@@ -20,13 +20,13 @@ class MidWeekTest {
 
     private val rules = Rules(
         availability = listOf(
-            DayWindows(listOf(MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY), listOf(TimeWindow(t(6, 30), t(8)), TimeWindow(t(18), t(22), origin = Area.WORK))),
-            DayWindows(listOf(SATURDAY, SUNDAY), listOf(TimeWindow(t(9), t(20), origin = Area.HOME))),
+            DayWindows(listOf(MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY), listOf(TimeWindow(t(6, 30), t(8)), TimeWindow(t(18), t(22)))),
+            DayWindows(listOf(SATURDAY, SUNDAY), listOf(TimeWindow(t(9), t(20)))),
         ),
         activities = listOf(
-            ActivityDef("RUN", "러닝", minutes = 60, outdoor = true, place = "park"),
-            ActivityDef("GYM", "헬스", minutes = 60, place = "gym", parts = listOf("하체")),
-            ActivityDef("FREE_SWIM", "자유수영", group = "수영", minutes = 60, place = "gym"),
+            ActivityDef("RUN", "러닝", minutes = 60, outdoor = true),
+            ActivityDef("GYM", "헬스", minutes = 60, parts = listOf("하체")),
+            ActivityDef("FREE_SWIM", "자유수영", group = "수영", minutes = 60),
             ActivityDef("custom_1", "Jumprope", minutes = 30),
         ),
         constraints = listOf(
@@ -36,8 +36,6 @@ class MidWeekTest {
         ),
         priority = listOf(Target(activity = "RUN"), leg, Target(activity = "GYM"), Target(activity = "FREE_SWIM"), Target(activity = "custom_1")),
         fill = FillRules(extraOrder = listOf("RUN", "GYM", "FREE_SWIM", "custom_1")),
-        places = listOf(Place("gym", "회사 앞 헬스장", Area.WORK, travelMinutes = 10), Place("park", "집 앞 공원", Area.HOME, travelMinutes = 10)),
-        commuteMinutes = 30,
     )
 
     private val weather = (0L until 9 * 24L).map { week.minusDays(1).atStartOfDay().plusHours(it) }.map { WeatherHour(it, false, 10.0) }
@@ -51,8 +49,8 @@ class MidWeekTest {
         println("걸린 시간 ${ms}ms\n${p.toMarkdown(rules)}")
         assertTrue(ms < 1500, "느림: ${ms}ms")
         assertTrue(p.sessions.all { !it.start.isBefore(from) })
-        // 잘린 시각(지금)에서는 30분 단위로 맞춤. 이동 시간 도착 시각(예: 18:10)만 그대로
-        p.sessions.forEach { assertTrue(it.start.minute % 10 == 0, "어긋난 시작: $it") }
+        // 잘린 시각(지금)에서는 30분 단위로 맞춤.
+        p.sessions.forEach { assertTrue(it.start.minute % 30 == 0, "어긋난 시작: $it") }
         // 다 못 넣으면 순서 아래(실내)부터 뺌 → 맨 위 러닝은 들어감 (12/04 "실내부터 빼")
         assertTrue(p.sessions.any { it.activity == "RUN" }, "러닝이 빠짐")
     }

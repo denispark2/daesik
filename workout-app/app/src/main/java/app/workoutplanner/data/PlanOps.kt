@@ -1,18 +1,23 @@
 package app.workoutplanner.data
 
 import android.content.Context
+import app.workoutplanner.health.HealthRecords
 import app.workoutplanner.planner.DoneRecord
 import app.workoutplanner.planner.PlanJson
 import app.workoutplanner.planner.PlanRequest
 import app.workoutplanner.planner.PlannedSession
+import app.workoutplanner.planner.RecordMatcher
 import app.workoutplanner.planner.Rules
 import app.workoutplanner.planner.WeekPlan
-import app.workoutplanner.planner.def
+import app.workoutplanner.planner.WorkoutRecord
 import app.workoutplanner.planner.mergeHistory
 import app.workoutplanner.planner.planWeek
 import app.workoutplanner.planner.sessionChanges
+import app.workoutplanner.planner.withSessions
 import app.workoutplanner.reminder.Reminders
+import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -25,6 +30,9 @@ import java.time.temporal.TemporalAdjusters
  * 화면 밖에서 바꾼 것은 앱을 열면 WorkoutModel.reload() 로 다시 읽음.
  */
 object PlanOps {
+    /** 화면·알림·아침 날씨가 같은 저장소를 동시에 고치지 않게. 이 안의 함수는 부르는 쪽이 잠그고 부름 */
+    val lock = Mutex()
+
     private val AT: DateTimeFormatter = DateTimeFormatter.ofPattern("M/d HH:mm")
 
     fun key(s: PlannedSession) = "${s.start}|${s.activity}"
@@ -32,8 +40,8 @@ object PlanOps {
     fun thisWeek(): LocalDate = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
     /** 계획 속 '완료' 칸 → 엔진에 넣을 기록 (기록 시간 = 칸 길이 - 보정). */
-    fun doneOf(p: WeekPlan?, rules: Rules): List<DoneRecord> = p?.sessions.orEmpty().filter { it.done }.map {
-        DoneRecord(it.activity, it.start, (it.minutes - rules.recordPaddingMinutes).coerceAtLeast(0), it.part)
+    fun doneOf(sessions: List<PlannedSession>, rules: Rules): List<DoneRecord> = sessions.filter { it.done }.map {
+        DoneRecord(it.activity, it.start, (it.minutes - rules.recordPaddingMinutes).coerceAtLeast(0), it.part, it.record, it.name)
     }
 
     suspend fun compute(
@@ -71,7 +79,7 @@ object PlanOps {
         val r = rules ?: snap.rules ?: return null
         val previous = old.sessions.filter { !it.done }
         val beforeFrom = dropTodayFrom?.atStartOfDay() ?: from
-        val result = compute(r, thisWeek(), doneOf(old, r), replanFrom = from, previous = previous, snap = snap)
+        val result = compute(r, thisWeek(), doneOf(old.sessions, r), replanFrom = from, previous = previous, snap = snap)
         val missed = previous.filter { it.start < beforeFrom }
         val sessions = (missed + result.sessions).sortedBy { it.start }
         val before = previous.filter { it.start >= beforeFrom }
@@ -137,25 +145,86 @@ object PlanOps {
         rp?.let { if (it.decision == null) store.writeReplan(it.copy(decision = "유지")) }
     }
 
+    // ---------- 삼성헬스 연동 ----------
+
+    /** 지난 기록도 이만큼은 다시 봄 (Health Connect 는 권한을 준 날의 30일 전부터 읽을 수 있음) */
+    private const val LOOK_BACK_DAYS = 28L
+
+    /** records = 읽은 기록, added·removed = 이번에 새로 들어온 것·삼성헬스에서 지워져 취소한 것 */
+    class Synced(val records: List<WorkoutRecord>, val added: List<PlannedSession>, val removed: List<PlannedSession>)
+
     /**
-     * 그 칸을 '함'으로. actual 이 있으면 다른 종목으로 바꿔서 한 것. 저장된 계획을 새로 읽어 그 칸만 바꿈
-     * → 직접 표시와 워치 기록이 겹쳐도 한 번만 셈 (이미 '함'이면 그대로 둠).
+     * 삼성헬스 기록을 읽어 이번 주 계획과 지난 기록에 맞춤 (추가·시간 수정·삭제 모두). 못 읽으면 아무것도 안 바꾸고 null.
+     * 앱을 열 때, 운동 끝난 뒤 확인할 때, 매일 아침 부름.
      */
-    suspend fun markDone(ctx: Context, key: String, actual: String? = null, fromWatch: Boolean = false) {
+    suspend fun sync(ctx: Context): Synced? {
         val store = Store(ctx)
         val snap = store.read()
-        val plan = snap.plan ?: return
-        if (plan.sessions.none { key(it) == key && !it.done }) return
-        val sessions = plan.sessions.map {
-            if (key(it) == key) {
-                if (actual == null) it.copy(done = true)
-                else it.copy(done = true, activity = actual, part = null, name = (snap.rules ?: DefaultRules.rules).def(actual).name)
-            } else it
+        val rules = snap.rules ?: return null
+        val week = thisWeek()
+        val from = minOf(week, LocalDate.now().minusDays(LOOK_BACK_DAYS))
+        val records = runCatching { HealthRecords.read(ctx, from.atStartOfDay(), LocalDateTime.now().plusDays(1), rules) }.getOrNull() ?: return null
+
+        val oldPast = mergeHistory(snap.history, snap.plan).filter { it.date < week }
+        val past = RecordMatcher.sync(oldPast, records.filter { it.start.toLocalDate() < week }, from, rules).filter { it.done }
+        val plan = snap.plan?.takeIf { it.weekStart == week }
+        val now = plan?.let { p -> RecordMatcher.sync(p.sessions, records.filter { it.start.toLocalDate() >= week }, week, rules) }.orEmpty()
+
+        if (past != oldPast) store.writeHistory(past + snap.history.filter { it.date >= week })
+        if (plan != null && now != plan.sessions) {
+            commit(ctx, withSessions(rules, plan, now), rules)
+            now.mapNotNull { it.record?.slot }.forEach { settled(ctx, key(it)) }
         }
-        store.addChecked(key)
-        if (fromWatch) store.addFromWatch(if (actual == null) key else "${key.substringBefore('|')}|$actual")
-        if (snap.started?.key == key) store.writeStarted(null)
-        commit(ctx, plan.copy(sessions = sessions), snap.rules ?: DefaultRules.rules)
+        val before = (oldPast + plan?.sessions.orEmpty()).filter { it.fromHealth }
+        val after = (past + now).filter { it.fromHealth }
+        fun ids(l: List<PlannedSession>) = l.flatMap { it.record!!.healthIds }.toSet()
+        val (had, have) = ids(before) to ids(after)
+        return Synced(
+            records,
+            added = after.filter { s -> s.record!!.healthIds.none { it in had } },
+            removed = before.filter { s -> s.record!!.healthIds.none { it in have } },
+        )
+    }
+
+    /** 한 것으로 정해진 칸: "했어요?" 알림과 '운동 중' 표시를 지움 */
+    private suspend fun settled(ctx: Context, slotKey: String) {
+        NotificationManagerCompat.from(ctx).cancel(slotKey.hashCode())
+        val store = Store(ctx)
+        if (store.read().started?.key == slotKey) store.writeStarted(null)
+    }
+
+    // ---------- 직접 입력·취소 (삼성헬스 기록이 없을 때) ----------
+
+    /** 그 칸을 직접 입력한 실제 시각·시간으로 '함' (이미 직접 입력한 칸이면 고침). 저장된 계획을 새로 읽어 그 칸만 바꿈 */
+    suspend fun record(ctx: Context, key: String, start: LocalDateTime, minutes: Int) = edit(ctx) { rules, list ->
+        val s = list.firstOrNull { key(it) == key && !it.fromHealth } ?: return@edit null
+        settled(ctx, key)
+        list - s + RecordMatcher.done(s, start, minutes, rules)
+    }
+
+    /** 계획에 없던 운동을 직접 입력 */
+    suspend fun recordExtra(ctx: Context, activity: String, part: String?, start: LocalDateTime, minutes: Int) = edit(ctx) { rules, list ->
+        list + RecordMatcher.extra(activity, start, minutes, rules, part)
+    }
+
+    /** '함' 취소 → 원래 계획 칸으로 (계획에 없던 운동은 없앰). 삼성헬스 기록은 삼성헬스에서 지워야 취소됨 */
+    suspend fun undo(ctx: Context, key: String) {
+        val store = Store(ctx)
+        store.writeHistory(store.read().history.filter { key(it) != key || it.fromHealth })
+        edit(ctx) { _, list ->
+            val s = list.firstOrNull { it.done && key(it) == key && !it.fromHealth } ?: return@edit null
+            val slot = RecordMatcher.undone(s)
+            slot?.let { store.removeChecked(key(it)) }
+            list - s + listOfNotNull(slot)
+        }
+    }
+
+    private suspend fun edit(ctx: Context, change: suspend (Rules, List<PlannedSession>) -> List<PlannedSession>?) {
+        val snap = Store(ctx).read()
+        val plan = snap.plan ?: return
+        val rules = snap.rules ?: DefaultRules.rules
+        val sessions = change(rules, plan.sessions) ?: return
+        commit(ctx, withSessions(rules, plan, sessions.sortedBy { it.start }), rules)
     }
 
     suspend fun skip(ctx: Context, key: String) = Store(ctx).addChecked(key)

@@ -43,12 +43,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.health.connect.client.PermissionController
 import app.workoutplanner.R
+import app.workoutplanner.data.ManualEntry
 import app.workoutplanner.data.PlanOps
 import app.workoutplanner.data.RecordAsk
 import app.workoutplanner.data.WorkoutModel
-import app.workoutplanner.health.HealthRecords
 import app.workoutplanner.planner.PlannedSession
 
 /** 이름, 아이콘. 설정 아이콘만 고른 탭용 그림이 따로 (안쪽 동그라미가 바탕색) */
@@ -67,7 +66,7 @@ fun WorkoutApp(model: WorkoutModel) {
         null -> { Box(Modifier.fillMaxSize().background(C.bg)); return }
         true -> {
             Box(Modifier.fillMaxSize()) {
-                Onboarding {
+                Onboarding(model) {
                     if (model.working != null) return@Onboarding // 계산 중에 또 누름
                     model.finishOnboarding(it); tab = 0
                     if (model.location == null) askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -106,6 +105,7 @@ fun WorkoutApp(model: WorkoutModel) {
             }
         }
         model.recordAsk?.let { RecordDialog(model, it) }
+        model.manual?.let { ManualDialog(model, it) }
         model.celebrate?.let { Celebration(it) { model.celebrate = null } }
         model.working?.let { Working(it) }
     }
@@ -134,17 +134,17 @@ private fun Working(text: String) {
 
 // ---------- 기록 ----------
 
-/** 「기록 확인」에서 같은 운동 기록을 못 찾았을 때. 한 번 '함'이 되면 나중에 워치 기록이 와도 다시 안 셈. */
+/** 「기록 확인」에서 삼성헬스 기록을 못 찾았을 때 */
 @Composable
 private fun RecordDialog(model: WorkoutModel, ask: RecordAsk) = AlertDialog(
     onDismissRequest = { model.recordAsk = null },
     containerColor = C.card,
     title = { Text("기록 확인", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
     text = { Text(ask.text, fontSize = 14.sp) },
-    confirmButton = { TextButton({ model.recordAsk = null; model.markDone(ask.session) }) { Text("계획대로 했어요") } },
+    confirmButton = { TextButton({ model.recordAsk = null; model.manual = ManualEntry(ask.session) }) { Text("직접 입력") } },
     dismissButton = {
         Row {
-            TextButton({ model.recordAsk = null; model.replanAfterCheck(PlanOps.key(ask.session), ask.actual) }) { Text("다시 짜기") }
+            TextButton({ model.recordAsk = null; model.replanAfterCheck(PlanOps.key(ask.session)) }) { Text("다시 짜기") }
             TextButton({ model.recordAsk = null }) { Text("닫기") }
         }
     },
@@ -174,8 +174,9 @@ private fun RecordScreen(model: WorkoutModel, toToday: () -> Unit) {
         }
         Row(Modifier.padding(top = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Total("완료한 운동", done.size, "회", Modifier.weight(1f))
-            Total("총 운동 시간", done.sumOf { it.minutes }, "분", Modifier.weight(1f))
+            Total("총 운동 시간", done.sumOf { it.shownMinutes }, "분", Modifier.weight(1f))
         }
+        model.syncNote?.let { Text(it, fontSize = 12.sp, color = C.ok, modifier = Modifier.fillMaxWidth().clip(PANEL_SHAPE).background(C.okSoft).padding(12.dp)) }
         if (list.isEmpty()) EmptyRecords(if (model.history.isEmpty()) "첫 운동을 기다리고 있어요" else "${if (month) "이번 달" else "이번 주"} 첫 운동을 기다려요", toToday)
         else Card {
             list.sortedByDescending { it.start }.forEachIndexed { i, s ->
@@ -183,6 +184,7 @@ private fun RecordScreen(model: WorkoutModel, toToday: () -> Unit) {
                 RecordRow(model, s)
             }
         }
+        Pill("+ 운동 직접 기록", { model.manual = ManualEntry(null) }, ghost = true, modifier = Modifier)
         Source(model)
     }
 }
@@ -211,52 +213,27 @@ private fun EmptyRecords(title: String, toToday: () -> Unit) = Column(
 }
 
 @Composable
-private fun RecordRow(model: WorkoutModel, s: PlannedSession) = Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) {
-        ExerciseName(s.name, s.part, color(s))
-        Text("${s.date.monthValue}/${s.date.dayOfMonth} ${dayLabel(s.date)} ${span(s)}", fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(start = 16.dp, top = 2.dp))
-    }
-    if (s.done) {
-        Column(horizontalAlignment = Alignment.End) {
-            Chip("완료", C.ok, C.okSoft)
-            Text(if (PlanOps.key(s) in model.fromWatch) "워치 기록" else "직접 표시", fontSize = 11.sp, color = C.sub, modifier = Modifier.padding(top = 3.dp))
+private fun RecordRow(model: WorkoutModel, s: PlannedSession) = Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            ExerciseName(s.name, s.part, color(s))
+            Text(
+                "${s.date.monthValue}/${s.date.dayOfMonth} ${dayLabel(s.date)} ${span(s)}" + if (s.done) " · ${s.shownMinutes}분" else "",
+                fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(start = 16.dp, top = 2.dp),
+            )
         }
-    } else {
-        LinkText("기록 확인") { model.checkRecord(s) }
+        if (s.done) Chip("완료", C.ok, C.okSoft) else LinkText("기록 확인") { model.checkRecord(s) }
     }
+    if (s.done) DoneActions(model, s, Modifier.padding(start = 16.dp))
 }
 
 @Composable
-private fun Source(model: WorkoutModel) {
-    val ctx = LocalContext.current
-    var granted by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(Unit) { granted = runCatching { HealthRecords.granted(ctx) }.getOrDefault(false) }
-    val ask = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
-        granted = it.containsAll(HealthRecords.PERMISSIONS)
-    }
-    val available = HealthRecords.available(ctx)
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Section("기록을 가져오는 곳")
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.clip(RoundedCornerShape(12.dp)).background(C.okSoft).padding(10.dp)) { Glyph(R.drawable.ic_sync) }
-            Column(Modifier.weight(1f)) {
-                Text("삼성헬스", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = C.ink)
-                Text("Health Connect", fontSize = 11.sp, color = C.sub, modifier = Modifier.padding(top = 2.dp))
-            }
-            Text(
-                when {
-                    !available -> "앱 설치 필요"
-                    granted == true -> "연결됨"
-                    granted == false -> "권한 필요"
-                    else -> "확인 중"
-                },
-                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (available && granted == true) C.ok else C.warn,
-            )
-        }
-        if (available && granted == false) Pill("기록 읽기 허용하기", { ask.launch(HealthRecords.PERMISSIONS) }, ghost = true, modifier = Modifier)
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("운동 종료 ${model.rules.recordCheck.delayMinutes}분 뒤 자동으로 확인해요.", fontSize = 12.sp, color = C.sub)
-            Text("직접 완료한 운동도 한 번만 집계해요.\n걷기는 운동 횟수에 포함하지 않아요.", fontSize = 12.sp, color = C.sub)
-        }
-    }
+private fun Source(model: WorkoutModel) = Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Section("기록을 가져오는 곳")
+    HealthLink(model)
+    if (model.syncedAt != null) Pill("지금 맞추기", { model.syncNow() }, ghost = true, modifier = Modifier)
+    Text(
+        "앱을 열 때와 운동이 끝나고 ${model.rules.recordCheck.delayMinutes}분 뒤에 맞춰요. 삼성헬스에서 고치거나 지운 기록도 그대로 따라가요.\n걷기는 운동 횟수에 포함하지 않아요.",
+        fontSize = 12.sp, color = C.sub,
+    )
 }

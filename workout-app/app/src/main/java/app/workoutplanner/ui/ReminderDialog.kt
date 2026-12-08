@@ -30,7 +30,7 @@ import app.workoutplanner.reminder.Reminders
 import java.time.LocalDateTime
 
 /**
- * 오늘 화면의 종: 운동 전 알림 켜고 끄기 + 몇 분 전 (기본 30분). 고르면 바로 저장하고 알림을 다시 걺.
+ * 오늘 화면의 종: 운동 30분 전 알림 켜고 끄기 (시간은 고정, 12/08 사용자 결정). 바로 저장하고 알림을 다시 걺.
  * 폰에서 알림이나 정확한 알람이 꺼져 있으면 여기서 폰 설정으로 보냄 — 안 켜면 안 오거나 늦게 옴.
  */
 @Composable
@@ -43,7 +43,7 @@ internal fun ReminderDialog(model: WorkoutModel, now: LocalDateTime, onClose: ()
     val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         allowed = Reminders.canNotify(ctx)
         exact = Reminders.canBeExact(ctx)
-        model.setReminder(model.rules.reminderMinutesBefore) // 정확한 알람을 켰으면 그걸로 다시 걺
+        model.setReminder(model.rules.reminderMinutesBefore > 0) // 정확한 알람을 켰으면 그걸로 다시 걺
     }
     AlertDialog(
         onDismissRequest = onClose,
@@ -52,11 +52,10 @@ internal fun ReminderDialog(model: WorkoutModel, now: LocalDateTime, onClose: ()
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("운동 시작 전에 알려주기", fontSize = 14.sp, color = C.ink, modifier = Modifier.weight(1f))
-                    OnOff(before > 0, "운동 시작 전에 알려주기") { model.setReminder(if (it) 30 else 0) }
+                    Text("운동 시작 30분 전에 알려주기", fontSize = 14.sp, color = C.ink, modifier = Modifier.weight(1f))
+                    OnOff(before > 0, "운동 시작 30분 전에 알려주기") { model.setReminder(it) }
                 }
                 if (before > 0) {
-                    EvenChips((listOf(10, 30, 60) + before).distinct().sorted(), { it == before }, { "${it}분 전" }) { model.setReminder(it) }
                     val next = model.plan?.sessions.orEmpty().firstOrNull { !it.done && it.start.minusMinutes(before.toLong()) > now }
                     if (allowed) Hint(
                         next?.let { s ->

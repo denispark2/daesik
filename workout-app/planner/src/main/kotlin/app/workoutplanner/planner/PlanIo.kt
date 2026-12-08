@@ -9,11 +9,13 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.time.format.DateTimeFormatter
+import kotlin.math.ceil
 
 /** 규칙·요청·결과 JSON 저장/읽기. */
 object PlanJson {
@@ -25,6 +27,7 @@ object PlanJson {
 
     /** 규칙 읽기. 예전 모양(종목 고정·하체 규칙 따로)이면 새 모양으로 바꿔 읽음. */
     fun rules(text: String): Rules = json.decodeFromJsonElement(Rules.serializer(), Migration.rules(json.parseToJsonElement(text)))
+        .let { it.copy(reminderMinutesBefore = if (it.reminderMinutesBefore > 0) REMINDER_MINUTES else 0) }
     fun toJson(rules: Rules): String = json.encodeToString(Rules.serializer(), rules)
     /** 요청 읽기 (규칙·기록·이전 계획 모두 예전 모양이면 바꿈). */
     fun request(text: String): PlanRequest {
@@ -65,8 +68,8 @@ object Migration {
             (o["activities"] as? JsonArray)?.any { (it as? JsonObject)?.containsKey("activity") == true } == true
 
     fun rules(e: JsonElement): JsonElement {
-        val o = e as? JsonObject ?: return e
-        if (!isOldRules(o)) return e
+        val o = temp(e as? JsonObject ?: return e)
+        if (!isOldRules(o)) return o
         val out = o.toMutableMap()
         out.remove("minimums")
         out.remove("legs")
@@ -82,7 +85,6 @@ object Migration {
                 old?.group?.let { put("group", it) }
                 put("outdoor", ao["outdoor"]?.jsonPrimitive?.booleanOrNull ?: false)
                 ao.str("facility")?.let { put("facility", it) }
-                ao.str("place")?.let { put("place", it) }
                 put("minutes", ao["preferredMinutes"]?.jsonPrimitive?.intOrNull ?: 60)
                 put("healthTypes", JsonArray(old?.health.orEmpty().map { JsonPrimitive(it) }))
                 put("parts", JsonArray(old?.parts.orEmpty().map { JsonPrimitive(it) }))
@@ -124,6 +126,19 @@ object Migration {
         return JsonObject(out)
     }
 
+    /** 예전 추위(미만)·폭염(이상) 기준 → 기온 범위. '절대 안 함'만 범위와 같은 뜻이라 옮기고, '가능하면 피함'은 안 고른 것으로 */
+    private fun temp(o: JsonObject): JsonObject {
+        val w = o["weather"] as? JsonObject ?: return o
+        if ("temp" in w) return o
+        fun limit(k: String) = (w[k] as? JsonObject)?.takeIf { it.str("severity") == Severity.FORBID.name }
+            ?.get("thresholdC")?.jsonPrimitive?.doubleOrNull
+        val cold = limit("cold")?.let { ceil(it).toInt() }
+        val heat = limit("heat")?.let { ceil(it).toInt() - 1 }
+        if (cold == null && heat == null) return o
+        val range = buildJsonObject { put("min", cold ?: TempChoices.MIN); put("max", heat ?: TempChoices.MAX) }
+        return JsonObject(o + ("weather" to JsonObject(w + ("temp" to range))))
+    }
+
     /** 계획 칸·기록(activity + start 가 있는 것): leg → part, name 없으면 채움. 안쪽까지 모두. */
     fun sessions(e: JsonElement): JsonElement = when (e) {
         is JsonArray -> JsonArray(e.map { sessions(it) })
@@ -161,7 +176,7 @@ fun WeekPlan.toMarkdown(rules: Rules): String = buildString {
         val list = sessions.filter { it.date == d }.sortedBy { it.start }
         val cells = list.map { s ->
             val mark = if (s.done) "✔ " else ""
-            val rec = if (s.done) "기록 ${s.minutes - rules.recordPaddingMinutes}분"
+            val rec = if (s.done) "기록 ${s.record?.minutes ?: (s.minutes - rules.recordPaddingMinutes)}분"
             else "기록 ${s.minutes - rules.recordPaddingMinutes}분까지"
             "$mark${s.start.format(hm)}~${s.end.format(hm)} ${Reasons.what(s)} ($rec)"
         }

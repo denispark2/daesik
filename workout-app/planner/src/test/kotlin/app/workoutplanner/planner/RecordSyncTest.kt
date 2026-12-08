@@ -1,0 +1,109 @@
+package app.workoutplanner.planner
+
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** 삼성헬스 기록 연동: 추가·시간 수정·삭제가 모두 앱 기록에 그대로 */
+class RecordSyncTest {
+    private val week = LocalDate.of(2027, 3, 1) // 월요일
+    private val rules = Rules(
+        availability = listOf(DayWindows(java.time.DayOfWeek.entries.toList(), listOf(TimeWindow(LocalTime.of(18, 0), LocalTime.of(22, 0))))),
+        activities = listOf(
+            ActivityDef("GYM", "헬스", healthTypes = listOf("STRENGTH_TRAINING"), parts = listOf("하체")),
+            ActivityDef("RUN", "러닝", outdoor = true, healthTypes = listOf("RUNNING")),
+            ActivityDef("custom_1", "줄넘기", minutes = 20),
+        ),
+        constraints = listOf(CountRule(Target(group = "헬스"), 1), CountRule(Target(group = "러닝"), 1)),
+    )
+    private fun at(day: Long, h: Int, m: Int = 0): LocalDateTime = week.plusDays(day).atTime(h, m)
+    private fun rec(id: String, a: String?, from: LocalDateTime, min: Long) = WorkoutRecord(id, a, from, from.plusMinutes(min))
+    private val leg = rules.session("GYM", at(0, 18), 60, part = "하체")
+    private val run = rules.session("RUN", at(1, 18), 60)
+    private val plan = listOf(leg, run)
+    private fun sync(s: List<PlannedSession>, vararg r: WorkoutRecord) = RecordMatcher.sync(s, r.toList(), week, rules)
+
+    @Test
+    fun `같은 날 같은 운동이면 시각이 달라도 완료, 실제 시작과 시간으로 기록`() {
+        val out = sync(plan, rec("a", "GYM", at(0, 20, 12), 47))
+        val s = out.single { it.done }
+        assertEquals(at(0, 20, 12), s.start)
+        assertEquals(47, s.shownMinutes)
+        assertEquals("하체", s.part)
+        assertTrue(s.fromHealth && s.record?.slot == leg)
+        assertEquals(47 + rules.recordPaddingMinutes, s.minutes)
+        assertTrue(run in out)
+    }
+
+    @Test
+    fun `여러 번 맞춰도 같고, 삼성헬스에서 고치면 따라 바뀜`() {
+        val once = sync(plan, rec("a", "GYM", at(0, 18, 5), 50))
+        assertEquals(once, sync(once, rec("a", "GYM", at(0, 18, 5), 50)))
+        assertEquals(30, sync(once, rec("a", "GYM", at(0, 18, 5), 30)).single { it.done }.shownMinutes)
+    }
+
+    @Test
+    fun `삼성헬스에서 지우면 계획 칸으로 돌아가고, 계획에 없던 운동은 없어짐`() {
+        val a = rec("a", "GYM", at(0, 18, 5), 50)
+        val extra = rec("b", "RUN", at(3, 7), 30)
+        val both = sync(plan, a, extra)
+        assertEquals(3, both.size)
+        assertNull(both.single { it.date == week.plusDays(3) }.record?.slot)
+        assertEquals(plan, sync(both))
+        assertEquals(listOf("GYM"), sync(both, a).filter { it.done }.map { it.activity })
+    }
+
+    @Test
+    fun `직접 입력한 기록은 삼성헬스 기록이 없어도 남고, 같은 시간 기록이 오면 한 번만 셈`() {
+        val manual = plan.map { if (it == run) RecordMatcher.done(run, at(1, 18, 10), 40, rules) else it }
+        assertEquals(manual, sync(manual))
+        val linked = sync(manual, rec("r", "RUN", at(1, 18, 14), 36))
+        assertEquals(1, linked.count { it.done })
+        assertEquals(36, linked.single { it.done }.shownMinutes)
+        assertEquals(plan, sync(linked)) // 나중에 삼성헬스에서 지우면 취소
+        assertEquals(run, RecordMatcher.undone(manual.single { it.done }))
+        // 시간만 고쳐도 원래 칸을 기억
+        assertEquals(run, RecordMatcher.undone(RecordMatcher.done(manual.single { it.done }, at(1, 19), 20, rules)))
+    }
+
+    @Test
+    fun `헬스 종목을 나눠 기록해도 한 번, 시간은 더함, 걷기는 무시`() {
+        val out = sync(plan, rec("a", "GYM", at(0, 18), 15), rec("b", "GYM", at(0, 18, 20), 20), rec("c", "GYM", at(0, 18, 30), 5), rec("w", null, at(0, 12), 30))
+        val s = out.single { it.done }
+        assertEquals(35, s.shownMinutes)
+        assertEquals(listOf("a", "b", "c"), s.record?.healthIds)
+        assertEquals(2, out.size)
+    }
+
+    @Test
+    fun `다시 짜도 기록 번호를 잃지 않아서 나중에 지운 것도 반영됨`() {
+        val s = sync(plan, rec("a", "GYM", at(0, 18, 5), 50)).single { it.done }
+        val p = planWeek(PlanRequest(rules, week, done = listOf(DoneRecord(s.activity, s.start, 50, s.part, s.record)), replanFrom = at(2, 0)))
+        assertEquals(s, p.sessions.single { it.done })
+        val saved = PlanJson.plan(PlanJson.toJson(p))
+        assertEquals(p, saved)
+        assertTrue(sync(saved.sessions).none { it.done })
+        val cleared = withSessions(rules, saved, sync(saved.sessions).filter { it.activity == "RUN" })
+        assertTrue(cleared.checks.first { it.rule.startsWith("헬스") }.status != CheckStatus.OK)
+    }
+
+    @Test
+    fun `운동을 목록에서 빼도 이미 연동한 기록은 남고, 삼성헬스에서 지우면 없어짐`() {
+        val both = sync(plan, rec("b", "RUN", at(3, 7), 30))
+        val less = rules.removeActivity("RUN")
+        val kept = RecordMatcher.sync(both, listOf(rec("b", null, at(3, 7), 30)), week, less)
+        assertEquals("러닝", kept.single { it.done }.name)
+        assertTrue(RecordMatcher.sync(kept, emptyList(), week, less).none { it.done })
+    }
+
+    @Test
+    fun `직접 추가한 운동은 기록 제목이 이름과 같으면 그 운동`() {
+        assertEquals("custom_1", rules.activityForRecord("OTHER_WORKOUT", " 줄넘기 "))
+        assertEquals("RUN", rules.activityForRecord("RUNNING", "저녁 달리기"))
+        assertNull(rules.activityForRecord(null, null))
+    }
+}

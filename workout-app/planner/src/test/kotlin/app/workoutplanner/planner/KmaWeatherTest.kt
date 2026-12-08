@@ -89,13 +89,15 @@ class KmaWeatherTest {
 
     @Test
     fun `기준을 넘는 변화만 다시 짤 이유`() {
-        val rules = WeatherRules()
+        val rules = WeatherRules(temp = TempRange(0, 28))
         val from = LocalDateTime.of(2026, 12, 2, 12, 0)
         val t = LocalDateTime.of(2026, 12, 2, 18, 0)
         val old = listOf(WeatherHour(t, false, 5.0))
         assertFalse(weatherChanged(old, listOf(WeatherHour(t, false, 3.0)), rules, from))
         assertTrue(weatherChanged(old, listOf(WeatherHour(t, true, 5.0)), rules, from))
         assertTrue(weatherChanged(old, listOf(WeatherHour(t, false, -1.0)), rules, from))
+        // 안 고른 조건은 바뀌어도 다시 안 짬
+        assertFalse(weatherChanged(old, listOf(WeatherHour(t, true, -9.0, dustBad = true)), WeatherRules.NONE, from))
         // 새로 생긴 시간: 문제없는 날씨면 안 바뀐 것, 비면 바뀐 것
         assertFalse(weatherChanged(old, old + WeatherHour(t.plusDays(1), false, 5.0), rules, from))
         assertTrue(weatherChanged(old, old + WeatherHour(t.plusDays(1), true, 5.0), rules, from))

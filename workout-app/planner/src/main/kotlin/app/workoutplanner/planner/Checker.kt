@@ -81,7 +81,7 @@ internal class Checker(
                 avoided.forEach { bad += "${Reasons.at(it)} ${hits.getValue(it).avoid.joinToString("·") { a -> a.first }} (최소 횟수 이미 채움)" }
             }
         }
-        return check("날씨·붐비는 시간: 절대 안 함 지킴, 피할 시간은 최소 횟수용만", bad, "지킴")
+        return check("실외 운동 조건: 절대 안 함·기온 범위 지킴, 피할 시간은 최소 횟수용만", bad, "지킴")
     }
 
     private fun fixed(): RuleCheck {
@@ -110,8 +110,7 @@ internal class Checker(
         for (d in days) {
             val list = week.filter { it.date == d }.sortedBy { it.start }
             list.zipWithNext().forEach { (a, b) ->
-                val gap = r.day.minGapMinutes.toLong() + logic.travelBetween(a.activity, b.activity)
-                if (b.start.isBefore(a.end.plusMinutes(gap))) bad += "${Reasons.at(a)}→${Reasons.at(b)}"
+                if (b.start.isBefore(a.end.plusMinutes(r.day.minGapMinutes.toLong()))) bad += "${Reasons.at(a)}→${Reasons.at(b)}"
             }
         }
         val h = r.day.minGapMinutes / 60.0
@@ -139,7 +138,7 @@ internal class Checker(
     }
 
     private fun duration(): RuleCheck {
-        val bad = planned.filter { !it.fixed && it.minutes < r.session.minMinutes }
+        val bad = planned.filter { !it.fixed && it.minutes < r.shortest(it.activity) }
             .map { "${Reasons.at(it)} ${it.minutes}분" }
         return check("1회 ${r.session.minMinutes}분 이상 (운동마다 정한 시간)", bad, "지킴")
     }

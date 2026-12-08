@@ -1,78 +1,94 @@
-@file:UseSerializers(LocalDateTimeSerializer::class)
-
 package app.workoutplanner.planner
 
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.UseSerializers
+import java.time.Duration
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import kotlin.math.abs
 
-/** 워치 운동 기록 (Health Connect). activity = 운동 id (Rules.activityForHealthType), null 이면 걷기 등 목록 밖 → 무시. */
-@Serializable
-data class WorkoutRecord(val activity: String?, val start: LocalDateTime, val end: LocalDateTime)
+/** 삼성헬스 운동 기록 (Health Connect). activity = 운동 id, null 이면 걷기 등 목록 밖 → 무시. */
+data class WorkoutRecord(val id: String, val activity: String?, val start: LocalDateTime, val end: LocalDateTime)
 
-enum class Verdict { DONE, SWAPPED, MISSED }
-
-/** 계획 1칸 판정. SWAPPED 면 record 가 다른 종목. */
-data class RecordVerdict(
-    val session: PlannedSession,
-    val verdict: Verdict,
-    val record: WorkoutRecord?,
-    /** 기록 운동 이름 (SWAPPED 일 때 문장용) */
-    val recordName: String? = null,
-) {
-    /** 사용자에게 물을 문장 (DONE 이면 null). */
-    val question: String?
-        get() {
-            val t = session.start.format(HM)
-            return when (verdict) {
-                Verdict.DONE -> null
-                Verdict.MISSED -> "$t ${Reasons.what(session)} 기록이 없어요. 계획을 다시 짤까요?"
-                Verdict.SWAPPED -> "$t ${Reasons.what(session)} 대신 $recordName 기록이 있어요. 남은 계획을 맞춰 다시 짤까요?"
-            }
-        }
-
-    private companion object {
-        val HM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
-    }
-}
-
-/** 실행 자동 확인: 계획 끝 + 지연 시간이 지난 칸을 워치 기록과 맞춰 봄. */
+/**
+ * 삼성헬스 기록과 앱 기록 맞추기 (12/08 사용자 결정: 삼성헬스 연동이 이 앱의 중심).
+ * 맞출 때마다 삼성헬스에서 온 '함'을 모두 계획 칸으로 되돌린 뒤 지금 있는 기록으로 처음부터 다시 맞춤
+ * → 기록이 새로 생기거나, 시간이 바뀌거나, 지워진 것이 모두 같은 길로 반영됨.
+ */
 object RecordMatcher {
+    /** 같은 운동을 나눠 기록한 것(헬스 종목별 기록 등)으로 볼 사이 시간 */
+    private const val MERGE_GAP = 30L
+    /** 직접 입력한 기록과 삼성헬스 기록을 같은 운동으로 볼 오차 */
+    private const val MANUAL_GAP = 60L
+    /** 자정을 넘긴 운동: 날짜가 달라도 이 안이면 그 칸으로 봄 */
+    private const val NEAR = 180L
+
     /** 이 칸을 확인할 시각. */
-    fun dueAt(s: PlannedSession, rules: Rules): LocalDateTime =
-        s.end.plusMinutes(rules.recordCheck.delayMinutes.toLong())
+    fun dueAt(s: PlannedSession, rules: Rules): LocalDateTime = s.end.plusMinutes(rules.recordCheck.delayMinutes.toLong())
+
+    /** 이 칸을 실제 기록으로 '함'. 이미 한 칸이면 기록만 바꿈. */
+    fun done(s: PlannedSession, start: LocalDateTime, minutes: Int, rules: Rules, healthIds: List<String> = emptyList()) = s.copy(
+        start = start, minutes = minutes + rules.recordPaddingMinutes, done = true,
+        record = SessionRecord(minutes, healthIds, if (s.done) undone(s) else s),
+    )
+
+    /** '함' 취소 → 원래 계획 칸. null = 계획에 없던 운동이라 없앰 */
+    fun undone(s: PlannedSession): PlannedSession? = if (s.record == null) s.copy(done = false) else s.record.slot
+
+    /** 계획에 없던 운동 */
+    fun extra(activity: String, start: LocalDateTime, minutes: Int, rules: Rules, part: String? = null, healthIds: List<String> = emptyList()) =
+        rules.session(activity, start, minutes + rules.recordPaddingMinutes, part = part, done = true).copy(record = SessionRecord(minutes, healthIds))
+
+    private class Block(val activity: String, val ids: List<String>, val start: LocalDateTime, val end: LocalDateTime, val minutes: Int)
+
+    /** 같은 묶음 기록이 겹치거나 30분 안에 이어지면 운동 한 번. 시간은 실제 운동한 만큼만 더함 */
+    private fun blocks(records: List<WorkoutRecord>, rules: Rules): List<Block> =
+        records.filter { it.activity != null && it.end > it.start }.groupBy { rules.groupOf(it.activity!!) }.values.flatMap { list ->
+            val out = mutableListOf<Block>()
+            for (r in list.sortedBy { it.start }) {
+                val b = out.lastOrNull()
+                if (b == null || r.start > b.end.plusMinutes(MERGE_GAP)) {
+                    out += Block(r.activity!!, listOf(r.id), r.start, r.end, minutes(r.start, r.end).coerceAtLeast(1))
+                } else {
+                    val more = if (r.end > b.end) minutes(maxOf(b.end, r.start), r.end) else 0
+                    out[out.lastIndex] = Block(b.activity, b.ids + r.id, b.start, maxOf(b.end, r.end), b.minutes + more)
+                }
+            }
+            out
+        }.sortedBy { it.start }
+
+    private fun minutes(a: LocalDateTime, b: LocalDateTime) = Duration.between(a, b).toMinutes().toInt()
 
     /**
-     * 같은 시간대(계획 앞뒤 tolerance 분까지)에 같은 묶음(예: 수영 강습·자유수영) 기록 → DONE,
-     * 다른 종목 기록 → SWAPPED, 없으면 MISSED. 기록 하나는 한 칸에만 씀.
+     * from 날짜부터의 칸을 삼성헬스 기록(from 이후 전부)과 맞춤.
+     * 기록마다 ① 같은 시간대에 직접 입력한 것 ② 같은 날 같은 묶음의 계획 칸(가까운 시각 먼저) ③ 없으면 계획에 없던 운동으로 추가.
      */
-    fun check(
-        sessions: List<PlannedSession>,
-        records: List<WorkoutRecord>,
-        now: LocalDateTime,
-        rules: Rules,
-    ): List<RecordVerdict> {
-        val tol = rules.recordCheck.toleranceMinutes.toLong()
-        val usable = records.filter { it.activity != null }.toMutableList()
-        return sessions.filter { !it.done && !dueAt(it, rules).isAfter(now) }.sortedBy { it.start }.map { s ->
-            val from = s.start.minusMinutes(tol)
-            val to = s.end.plusMinutes(tol)
-            val near = usable.filter { it.start < to && from < it.end }
-                .sortedBy { kotlin.math.abs(java.time.Duration.between(s.start, it.start).toMinutes()) }
-            val same = near.firstOrNull { rules.groupOf(it.activity!!) == rules.groupOf(s.activity) }
-            val pick = same ?: near.firstOrNull()
-            pick?.let { usable.remove(it) }
-            RecordVerdict(
-                s,
-                when {
-                    same != null -> Verdict.DONE
-                    pick != null -> Verdict.SWAPPED
-                    else -> Verdict.MISSED
-                },
-                pick,
-                pick?.activity?.let { rules.def(it).name },
-            )
+    fun sync(sessions: List<PlannedSession>, records: List<WorkoutRecord>, from: LocalDate, rules: Rules): List<PlannedSession> {
+        val (range, older) = sessions.partition { it.date >= from }
+        // 운동 목록에서 뺀 운동이라도 이미 연동한 기록은 그대로 둠 (기록 번호로 알아봄)
+        val known = range.filter { it.fromHealth }.flatMap { s -> s.record!!.healthIds.map { it to s } }.toMap()
+        val open = range.mapNotNull { if (it.fromHealth) undone(it) else it }
+            .sortedByDescending { it.done }.distinctBy { it.start to it.activity }.toMutableList()
+        val usable = records.filter { it.start.toLocalDate() >= from }.map { it.copy(activity = it.activity ?: known[it.id]?.activity) }
+        val linked = blocks(usable, rules).map { b ->
+            val same = open.filter { rules.groupOf(it.activity) == rules.groupOf(b.activity) }
+            fun List<PlannedSession>.nearest() = minByOrNull { abs(minutes(it.start, b.start)) }
+            val pick = same.filter { it.done && it.start < b.end.plusMinutes(MANUAL_GAP) && b.start.minusMinutes(MANUAL_GAP) < it.shownEnd }.nearest()
+                ?: same.filter { !it.done && (it.date == b.start.toLocalDate() || abs(minutes(it.start, b.start)) <= NEAR) }.nearest()
+            if (pick == null) extra(b.activity, b.start, b.minutes, rules, healthIds = b.ids)
+                .let { s -> if (rules.activities.any { it.id == s.activity }) s else s.copy(name = known[b.ids.first()]?.name ?: s.name) }
+            else { open.remove(pick); done(pick, b.start, b.minutes, rules, b.ids) }
         }
+        return (older + open + linked).sortedBy { it.start }
     }
+
+    /** 맞춰 본 뒤에도 안 한 칸에 대해 물을 문장. 그 시간에 다른 운동 기록이 있으면 같이 알려줌 */
+    fun question(s: PlannedSession, sessions: List<PlannedSession>, rules: Rules): String {
+        val tol = rules.recordCheck.toleranceMinutes.toLong()
+        val other = sessions.firstOrNull { it.fromHealth && it.start < s.end.plusMinutes(tol) && s.start.minusMinutes(tol) < it.shownEnd }
+        val what = "${s.start.format(HM)} ${Reasons.what(s)}"
+        return if (other != null) "$what 대신 ${other.name} 기록이 있어요. 남은 계획을 맞춰 다시 짤까요?"
+        else "$what 기록이 삼성헬스에 없어요. 했으면 직접 입력하고, 안 했으면 다시 짜요."
+    }
+
+    private val HM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 }

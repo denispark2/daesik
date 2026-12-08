@@ -26,6 +26,13 @@ object Summaries {
         .map { (k, list) -> "${days(list.map { it.day })} ${k.third} ${k.second}" }
         .joinToString(" · ").ifEmpty { "등록된 일정이 없어요" }
 
+    /** 실외 운동 조건, 고른 것만: "비·눈 절대 안 함 · 기온 5 – 28℃" */
+    fun outdoor(w: WeatherRules): String = listOfNotNull(
+        "비·눈 ${w.precipitation.label}".takeIf { w.precipitation != Severity.IGNORE },
+        "미세먼지 ${w.dust.label}".takeIf { w.dust != Severity.IGNORE },
+        w.temp?.let { "기온 ${it.min} – ${it.max}℃" },
+    ).joinToString(" · ").ifEmpty { "정한 조건이 없어요" }
+
     /** 운동 목표 칸에서 고치는 규칙(묶음 주 최소 횟수만 있는 것)인지. 나머지는 회복·배치 조건 */
     fun isGoal(c: Constraint) = c is CountRule && c.max == null && c.target.group != null && c.target.activity == null && c.target.part == null
 
