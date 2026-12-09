@@ -75,8 +75,9 @@ object Summaries {
 
     /** 영어 큰 제목: "Easy run / this evening". 여기 없는 운동은 이름만 ("Climbing / this evening") */
     private val EASY = mapOf(
-        "헬스" to "Easy gym session", "러닝" to "Easy run", "수영" to "Easy swim", "자유수영" to "Easy swim", "요가" to "Easy yoga session",
+        "헬스" to "Easy strength session", "러닝" to "Easy run", "수영" to "Easy swim", "자유수영" to "Easy swim", "요가" to "Easy yoga session",
         "필라테스" to "Easy Pilates session", "자전거" to "Easy bike ride", "등산" to "Easy hike",
+        "일립티컬" to "Easy elliptical session", "로잉머신" to "Easy row",
     )
 
     private fun partOfDay(t: LocalTime): String = when {

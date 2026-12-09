@@ -11,7 +11,7 @@ val isKorean: Boolean get() = Locale.getDefault().language == "ko"
 
 fun tr(ko: String, en: String): String = if (isKorean) ko else en
 
-/** 이름 여러 개를 잇는 글자: "헬스·러닝" / "Gym, Running" */
+/** 이름 여러 개를 잇는 글자: "헬스·러닝" / "Strength training, Running" */
 val listSep: String get() = tr("·", ", ")
 
 /** 영어 단수·복수: "1 workout", "2 workouts" */
@@ -28,9 +28,9 @@ fun monthDay(d: LocalDate): String = tr("${d.monthValue}월 ${d.dayOfMonth}일",
  * → 언어를 바꿔도 규칙과 기록이 그대로 이어짐. 사용자가 직접 적은 이름은 적은 그대로.
  */
 private val NAMES = listOf(
-    "헬스" to "Gym", "러닝" to "Running", "수영" to "Swimming", "자유수영" to "Free swim", "수영 강습" to "Swim lesson",
+    "헬스" to "Strength training", "러닝" to "Running", "수영" to "Swimming", "자유수영" to "Swimming", "수영 강습" to "Swim lesson",
     "요가" to "Yoga", "필라테스" to "Pilates", "자전거" to "Cycling", "등산" to "Hiking", "하체" to "Legs",
-    "강습" to "Lesson", "수영장 (예시)" to "Pool (example)",
+    "강습" to "Lesson", "수영장 (예시)" to "Pool (example)", "일립티컬" to "Elliptical", "로잉머신" to "Rowing machine",
 )
 
 fun shownName(stored: String): String = if (isKorean) stored else NAMES.firstOrNull { it.first == stored }?.second ?: stored
@@ -38,5 +38,10 @@ fun shownName(stored: String): String = if (isKorean) stored else NAMES.firstOrN
 /** 영어 문장 가운데에 쓰는 이름: "running", "legs". 직접 적은 이름과 고유명사(Pilates)는 그대로 */
 fun midName(stored: String): String = shownName(stored).let { if (it == stored || it == "Pilates") it else it.lowercase() }
 
-/** 화면에서 적은 이름 → 저장할 이름 (영어 화면에서 "Gym" 을 그대로 두고 저장해도 "헬스" 로 남게) */
-fun storedName(typed: String): String = if (isKorean) typed else NAMES.firstOrNull { it.second.equals(typed, ignoreCase = true) }?.first ?: typed
+/**
+ * 화면에서 적은 이름 → 저장할 이름 (영어 화면에서 "Running" 을 그대로 두고 저장해도 "러닝" 으로 남게).
+ * original: 고치기 전 이름. 그대로 두었으면 원래 이름 유지 ("Swimming" 은 수영·자유수영 둘 다라서)
+ */
+fun storedName(typed: String, original: String? = null): String = if (isKorean) typed
+    else if (original != null && shownName(original).equals(typed, ignoreCase = true)) original
+    else NAMES.firstOrNull { it.second.equals(typed, ignoreCase = true) }?.first ?: typed

@@ -37,7 +37,7 @@ object DefaultRules {
             ),
             DayWindows(listOf(SATURDAY, SUNDAY), listOf(TimeWindow(t(9), t(19)))),
         ),
-        activities = Catalog.presets.filter { it.id in setOf("GYM", "RUN", "FREE_SWIM", "SWIM_LESSON") }
+        activities = Catalog.presets.plus(Catalog.all).distinctBy { it.id }.filter { it.id in setOf("GYM", "RUN", "FREE_SWIM", "SWIM_LESSON") }
             .map { if (it.group == "수영") it.copy(facility = "pool") else it },
         constraints = listOf(
             CountRule(Target(group = "헬스"), 4),

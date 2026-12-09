@@ -65,7 +65,7 @@ class LangTest {
                 Summaries.limits(rules) + s.map(Summaries::headline) + Summaries.partOf(rules, leg) + s.map { RecordMatcher.question(it, s, rules) },
         )
         assertEquals("No running on leg days or the day after", Summaries.rests(rules).single())
-        assertTrue(s.map(Summaries::headline).containsAll(listOf("Easy run\nthis evening", "Gym · Legs\nthis evening")))
+        assertTrue(s.map(Summaries::headline).containsAll(listOf("Easy run\nthis evening", "Strength training · Legs\nthis evening")))
     }
 
     @Test
@@ -74,12 +74,14 @@ class LangTest {
         Locale.setDefault(Locale.KOREA)
         assertEquals(plan { false }.sessions, en)
         assertEquals("헬스", shownName("헬스"))
-        assertEquals("Gym", storedName("Gym")) // 한국어 화면에서 적은 이름은 적은 그대로
+        assertEquals("Running", storedName("Running")) // 한국어 화면에서 적은 이름은 적은 그대로
         Locale.setDefault(Locale.US)
-        assertEquals("Gym", shownName("헬스"))
-        assertEquals("헬스", storedName("gym"))
+        assertEquals("Strength training", shownName("헬스"))
+        assertEquals("헬스", storedName("strength training"))
+        assertEquals("자유수영", storedName("Swimming", "자유수영"))
+        assertEquals("수영", storedName("Swimming"))
         assertEquals("Climbing", storedName("Climbing"))
         assertEquals("클라이밍", shownName("클라이밍"))
-        assertEquals("GYM", rules.activityForRecord(null, "Gym"))
+        assertEquals("GYM", rules.activityForRecord(null, "Strength training"))
     }
 }

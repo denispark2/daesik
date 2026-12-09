@@ -9,6 +9,7 @@ import app.workoutplanner.planner.Rules
 import app.workoutplanner.planner.Target
 import app.workoutplanner.planner.countRules
 import app.workoutplanner.planner.excludeRules
+import app.workoutplanner.planner.isKorean
 import app.workoutplanner.planner.removeActivity
 import app.workoutplanner.planner.tr
 import app.workoutplanner.planner.upsertActivity
@@ -17,9 +18,19 @@ import app.workoutplanner.planner.upsertActivity
  * 첫 실행 질문의 "운동 목록에서 고르기" 예시 운동. 고르면 규칙의 운동 목록에 복사됨 (그 뒤엔 사용자가 수정).
  * 헬스·러닝·자유수영·수영 강습 id 는 예전 저장 모양과 같게 둠 (예전 규칙을 바꿔 읽어도 같은 운동).
  * 기본 1회 시간: 등산(180분) 빼고 모두 60분 (12/03 사용자 결정)
+ * 영어 화면(12/09 사용자 결정): 수영이 흔하지 않아서 삼성헬스 기본 운동(자동 감지 운동: 걷기·달리기, 자전거, 일립티컬,
+ * 로잉머신, 수영) 중에서 고름. 걷기는 운동 횟수에 안 세서 뺌, 근력 운동(헬스)은 앱 기본 규칙(하체)이 걸려 있어 둠.
  */
 object Catalog {
-    val presets: List<ActivityDef> = listOf(
+    val presets: List<ActivityDef> get() = if (isKorean) KO else KO.filter { it.id in EN }.sortedBy { EN.indexOf(it.id) } + EXTRA_EN
+
+    private val EN = listOf("GYM", "RUN", "BIKE", "FREE_SWIM")
+    private val EXTRA_EN = listOf(
+        ActivityDef("ELLIPTICAL", "일립티컬", minutes = 60, healthTypes = listOf("ELLIPTICAL")),
+        ActivityDef("ROWING", "로잉머신", minutes = 60, healthTypes = listOf("ROWING_MACHINE")),
+    )
+
+    private val KO: List<ActivityDef> = listOf(
         ActivityDef("GYM", "헬스", minutes = 60, healthTypes = listOf("STRENGTH_TRAINING", "WEIGHTLIFTING"), parts = listOf(Migration.LEG)),
         ActivityDef("RUN", "러닝", minutes = 60, outdoor = true, healthTypes = listOf("RUNNING", "RUNNING_TREADMILL")),
         ActivityDef("FREE_SWIM", "자유수영", group = "수영", minutes = 60, healthTypes = listOf("SWIMMING_POOL", "SWIMMING_OPEN_WATER")),
@@ -29,6 +40,9 @@ object Catalog {
         ActivityDef("BIKE", "자전거", minutes = 60, outdoor = true, healthTypes = listOf("BIKING")),
         ActivityDef("HIKE", "등산", minutes = 180, outdoor = true, healthTypes = listOf("HIKING")),
     )
+
+    /** 언어와 상관없이 모든 예시 운동 (기본 규칙용) */
+    val all: List<ActivityDef> get() = KO + EXTRA_EN
 
     /** 고정 일정으로만 넣는 예시 운동 (우선순위·빈 시간 채우기에 기본으로 안 넣음). */
     val fixedOnly = setOf("SWIM_LESSON")
