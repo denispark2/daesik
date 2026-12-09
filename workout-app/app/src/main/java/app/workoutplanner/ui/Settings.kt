@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -54,7 +55,6 @@ import app.workoutplanner.planner.groups
 import app.workoutplanner.planner.label
 import app.workoutplanner.planner.minimumRules
 import app.workoutplanner.planner.withMinimum
-import app.workoutplanner.weather.WeatherSync
 import java.io.File
 import java.time.DayOfWeek
 import java.time.LocalDateTime
@@ -125,11 +125,12 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
             HorizontalDivider(Modifier.padding(top = 14.dp, bottom = 8.dp), color = C.line)
             Ask("날씨 예보")
             model.weatherNote?.let { Why(it) }
-            Line("인증키", if (WeatherSync.hasKey()) "있음" else "없음 (local.properties)", if (WeatherSync.hasKey()) C.ok else C.miss)
             Line("위치", model.location?.let { it.adminArea ?: "받음 (시·도 모름)" } ?: "없음", if (model.location != null) C.ok else C.warn)
-            Hint("앱을 열 때와 매일 아침 5시 반쯤 받아요. 예보가 바뀌면 남은 계획을 다시 짜서 물어봐요. 예보는 길어야 5일 뒤까지, 미세먼지는 모레까지예요")
+            Hint("앱을 열 때와 매일 아침 5시 반쯤 받아요. 예보가 바뀌면 남은 계획을 다시 짜서 물어봐요. 비·눈과 기온은 7일 뒤까지, 미세먼지는 4일 뒤쯤까지예요")
             if (model.location != null) Pill("날씨 지금 받기", { model.refreshWeather() }, ghost = true)
             Pill(if (model.location == null) "위치 받기" else "위치 다시 받기", { askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }, ghost = true)
+            val uri = LocalUriHandler.current
+            LinkText("Weather data by Open-Meteo.com (CC BY 4.0) · 미세먼지 CAMS", 11, C.sub) { uri.openUri("https://open-meteo.com/") }
         }
         msg?.let { Why(it) }
         if (changed) Column {
