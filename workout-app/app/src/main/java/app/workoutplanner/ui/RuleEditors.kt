@@ -3,12 +3,13 @@ package app.workoutplanner.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -23,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import app.workoutplanner.data.Catalog
 import app.workoutplanner.data.HealthTypes
 import app.workoutplanner.planner.ActivityDef
@@ -114,6 +117,9 @@ internal fun ActivityListEditor(
     }
 }
 
+/** 글자를 입력하는 창: 키보드가 떠도 버튼이 가려지지 않게 (Modifier.imePadding 과 같이 씀) */
+private val KeyboardDialog = DialogProperties(decorFitsSystemWindows = false)
+
 /** 목록에서 고르기: 아직 안 고른 예시 운동 (여러 개) */
 @Composable
 private fun AddActivityDialog(presets: List<ActivityDef>, onSave: (List<ActivityDef>) -> Unit, onClose: () -> Unit) {
@@ -139,7 +145,7 @@ internal fun ActivityDialog(
     var name by remember { mutableStateOf(initial.name) }
     var group by remember { mutableStateOf(initial.group.orEmpty()) }
     var outdoor by remember { mutableStateOf(if (isNew) null else initial.outdoor) }
-    var minutes by remember { mutableStateOf(if (isNew) "" else "${initial.minutes}") }
+    var minutes by remember { mutableStateOf(if (isNew) 0 else initial.minutes) }
     val custom = Catalog.presets.none { it.id == initial.id }
     var parts by remember { mutableStateOf(initial.parts.joinToString(", ")) }
     var types by remember { mutableStateOf(initial.healthTypes.toSet()) }
@@ -156,7 +162,9 @@ internal fun ActivityDialog(
                     OutlinedTextField(name, { name = it }, label = { Text("운동 이름") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Ask("실내 / 실외")
                     Chips(listOf<Boolean?>(false, true), outdoor, { if (it == true) "실외 (날씨 확인)" else "실내" }) { outdoor = it }
-                    MinutesField(minutes, "1회 소요 시간 (분)") { minutes = it }
+                    Ask("1회 소요 시간")
+                    DurationWheels(minutes, SESSION_MINUTES) { minutes = it }
+                    Spacer(Modifier.height(8.dp))
                     val healthPicker = @Composable {
                         Ask("삼성헬스 운동 종류")
                         Hint("고른 종류로 기록되면 이 운동을 한 걸로 자동 연동해요. 모르면 '기타 운동'. 안 고르면 기록 제목이 이름과 같을 때만 연동돼요")
@@ -181,19 +189,18 @@ internal fun ActivityDialog(
         confirmButton = {
             TextButton({
                 val n = name.trim()
-                val m = minutes.toIntOrNull() ?: 0
                 val out = outdoor
                 when {
                     n.isEmpty() -> err = "이름을 적어 주세요"
                     rules.activities.any { it.id != initial.id && it.name == n } -> err = "같은 이름의 운동이 있어요"
                     out == null -> err = "실내인지 실외인지 골라 주세요"
-                    m !in 10..MAX_MINUTES -> err = "소요 시간은 10~${MAX_MINUTES}분으로 적어 주세요"
+                    minutes !in SESSION_MINUTES -> err = "1회 소요 시간을 맞춰 주세요"
                     else -> onSave(
                         initial.copy(
                             name = n,
                             group = group.trim().takeIf { it.isNotEmpty() && it != n },
                             outdoor = out,
-                            minutes = m,
+                            minutes = minutes,
                             parts = parts.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
                             healthTypes = HealthTypes.labels.map { it.first }.filter { it in types },
                         ),
@@ -277,7 +284,7 @@ internal fun ConstraintDialog(
                     }
                     Kind.GAP -> {
                         Ask("앞 운동 끝 ~ 다음 운동 시작 최소")
-                        Chips(listOf(12, 24, 36, 48, 72), hours, { "${it}시간" }) { hours = it }
+                        NumberWheel("사이 간격", hours, 1..168, "시간") { hours = it }
                     }
                     Kind.EXCLUDE -> {
                         Ask("언제까지")
@@ -387,7 +394,7 @@ internal fun FixedDialog(rules: Rules, onSave: (List<FixedSession>) -> Unit, onC
     val acts = rules.activities
     var act by remember { mutableStateOf(acts.firstOrNull { it.id in Catalog.fixedOnly } ?: acts.firstOrNull()) }
     var days by remember { mutableStateOf(setOf<DayOfWeek>()) }
-    var hour by remember { mutableStateOf(20) }
+    var start by remember { mutableStateOf(LocalTime.of(20, 0)) }
     var minutes by remember { mutableStateOf(act?.minutes ?: 60) }
     AlertDialog(
         onDismissRequest = onClose,
@@ -403,17 +410,17 @@ internal fun FixedDialog(rules: Rules, onSave: (List<FixedSession>) -> Unit, onC
                 Ask("요일")
                 MultiChips(DayOfWeek.entries.toList(), days, { DAY_LABEL[it.value - 1] }) { days = it }
                 Ask("시작")
-                Chips((5..22).toList(), hour, { "${it}시" }) { hour = it }
+                TimeWheels(start) { start = it }
                 Ask("길이 (준비 포함)")
-                Chips(listOf(30, 45, 50, 60, 80, 90, 120), minutes, { "${it}분" }) { minutes = it }
+                key(act) { DurationWheels(minutes, SESSION_MINUTES) { minutes = it } }
                 Hint("고정 일정은 운동 가능 시간 밖이어도, 다른 조건보다 먼저 넣어요 (휴관·예외 일정이면 빼요)")
             }
         },
         confirmButton = {
             TextButton({
                 val a = act ?: return@TextButton onClose()
-                onSave(days.sorted().map { FixedSession(a.id, it, LocalTime.of(hour, 0), minutes, a.name) })
-            }) { Text("추가") }
+                onSave(days.sorted().map { FixedSession(a.id, it, start, minutes, a.name) })
+            }, enabled = act == null || minutes in SESSION_MINUTES) { Text("추가") }
         },
         dismissButton = { TextButton(onClose) { Text("닫기") } },
     )

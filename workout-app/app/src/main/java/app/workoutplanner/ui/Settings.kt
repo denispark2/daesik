@@ -111,7 +111,7 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
             ConstraintListEditor(draft, show = { !Summaries.isGoal(it) }) { draft = it }
             Ask("하루")
             Stepper("하루 최대", draft.day.maxSessions, "개") { draft = draft.copy(day = draft.day.copy(maxSessions = it)) }
-            Stepper("운동 사이", draft.day.minGapMinutes, "분", step = 30) { draft = draft.copy(day = draft.day.copy(minGapMinutes = it)) }
+            DurationRow("운동 사이", draft.day.minGapMinutes, 0..MAX_GAP) { draft = draft.copy(day = draft.day.copy(minGapMinutes = it)) }
             Stepper("평일 2개는 주", draft.day.weekdayDoubleMaxPerWeek, "회까지") { draft = draft.copy(day = draft.day.copy(weekdayDoubleMaxPerWeek = it)) }
         }
         val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -147,7 +147,7 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
                 Ask("빈 시간 채우는 순서")
                 FillOrderEditor(draft) { draft = it }
                 Stepper("빈 시간 채우기", draft.fill.extraUpToPerDay, "개까지") { draft = draft.copy(fill = draft.fill.copy(extraUpToPerDay = it)) }
-                Stepper("기록 보정", draft.recordPaddingMinutes, "분", step = 5) { draft = draft.copy(recordPaddingMinutes = it) }
+                DurationRow("기록 보정", draft.recordPaddingMinutes, 0..120) { draft = draft.copy(recordPaddingMinutes = it) }
             }
             if (draft.exceptions.isNotEmpty() || draft.facilities.isNotEmpty()) {
                 Section("예외 일정·시설 (JSON 편집에서 바꿈)")
@@ -256,9 +256,17 @@ private fun TimeEditor(rules: Rules, onChange: (Rules) -> Unit) {
     }
 }
 
+/** 왼쪽 이름, 오른쪽 시간 칸 (누르면 다이얼) */
 @Composable
-private fun Stepper(label: String, value: Int, unit: String, step: Int = 1, onChange: (Int) -> Unit) =
-    StepRow(label, "$value$unit", { onChange((value - step).coerceAtLeast(0)) }, { onChange(value + step) })
+private fun DurationRow(label: String, value: Int, range: IntRange, onChange: (Int) -> Unit) =
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 14.sp, color = C.ink, modifier = Modifier.weight(1f))
+        DurationField(label, value, range, Modifier.width(148.dp), onChange = onChange)
+    }
+
+@Composable
+private fun Stepper(label: String, value: Int, unit: String, onChange: (Int) -> Unit) =
+    StepRow(label, "$value$unit", { onChange((value - 1).coerceAtLeast(0)) }, { onChange(value + 1) })
 
 @Composable
 private fun StepRow(label: String, value: String, minus: () -> Unit, plus: () -> Unit) {

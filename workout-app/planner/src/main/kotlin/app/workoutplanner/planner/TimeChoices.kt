@@ -2,14 +2,15 @@ package app.workoutplanner.planner
 
 import java.time.LocalTime
 
-/** 첫 질문 "언제 운동할 수 있나요?": 시작·끝 시각을 30분 단위로 직접 고르고, 시간대를 더하거나 뺌. */
+/** 첫 질문 "언제 운동할 수 있나요?": 시작·끝 시각을 30분 단위로 맞추고 (계획도 30분 단위로 시작), 시간대를 더하거나 뺌. */
 object TimeChoices {
-    private const val STEP = 30
+    const val STEP = 30
     private fun at(minutes: Int): LocalTime = LocalTime.of(minutes / 60, minutes % 60)
     private val LocalTime.minutes get() = hour * 60 + minute
 
-    val starts: List<LocalTime> = (0..23 * 60 step STEP).map(::at)
-    fun ends(start: LocalTime): List<LocalTime> = (start.minutes + STEP..23 * 60 + STEP step STEP).map(::at)
+    /** 이 시각이 안 되는 이유 (되면 null) */
+    fun startProblem(start: LocalTime) = if (start.minutes > 23 * 60) "시작은 23:00까지 맞출 수 있어요" else null
+    fun endProblem(start: LocalTime, end: LocalTime) = if (end <= start) "끝은 시작($start)보다 늦어야 해요" else null
 
     /** 시작을 바꿈. 끝이 시작보다 늦지 않게 되면 끝을 1시간 뒤로 */
     fun withStart(w: TimeWindow, start: LocalTime) =
@@ -30,15 +31,15 @@ object TimeChoices {
         (ideas + (6..22).map { TimeWindow(at(it * 60), at(it * 60 + 60)) }).firstOrNull { c -> list.none { overlap(it, c) } }
 }
 
-/** 실외 운동 기온 범위: 시간처럼 [최저] – [최고]를 1℃ 단위로 고름. */
+/** 실외 운동 기온 범위: 시간처럼 [최저] – [최고]를 1℃ 단위로 맞춤. */
 object TempChoices {
     const val MIN = -20
     const val MAX = 40
     /** 「기온 범위 추가」를 누르면 먼저 보이는 값 */
     val first = TempRange(5, 28)
 
-    val mins: List<Int> = (MIN until MAX).toList()
-    fun maxes(min: Int): List<Int> = (min + 1..MAX).toList()
+    val mins: IntRange = MIN until MAX
+    fun maxes(min: Int): IntRange = min + 1..MAX
 
     /** 최저를 바꿈. 최고가 최저보다 높지 않게 되면 최고를 5℃ 위로 */
     fun withMin(r: TempRange, min: Int) = TempRange(min, if (r.max > min) r.max else minOf(min + 5, MAX))
