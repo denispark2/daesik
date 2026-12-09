@@ -291,7 +291,7 @@ internal fun MoveDialog(model: WorkoutModel, s: PlannedSession, onClose: () -> U
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = C.card,
-        title = { Text("${nameOf(s)} 시간 변경", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+        title = { DialogTitle("${nameOf(s)} 시간 변경") },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 Text("지금 ${dayLabel(s.date)}요일 ${span(s)}", fontSize = 13.sp, color = C.sub)

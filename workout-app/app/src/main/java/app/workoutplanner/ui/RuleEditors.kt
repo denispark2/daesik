@@ -120,7 +120,7 @@ private fun AddActivityDialog(presets: List<ActivityDef>, onSave: (List<Activity
     var picked by remember { mutableStateOf(setOf<ActivityDef>()) }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("내가 하는 운동") },
+        title = { DialogTitle("내가 하는 운동") },
         text = { MultiChips(presets, picked, { it.name }) { picked = it } },
         confirmButton = { TextButton({ onSave(presets.filter { it in picked }) }, enabled = picked.isNotEmpty()) { Text("추가") } },
         dismissButton = { TextButton(onClose) { Text("닫기") } },
@@ -149,7 +149,7 @@ internal fun ActivityDialog(
         onDismissRequest = onClose,
         modifier = Modifier.imePadding(),
         properties = KeyboardDialog,
-        title = { Text(if (isNew) "운동 직접 추가" else "운동 수정") },
+        title = { DialogTitle(if (isNew) "운동 직접 추가" else "운동 수정") },
         text = {
             Column {
                 Column(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
@@ -258,7 +258,7 @@ internal fun ConstraintDialog(
     var days by remember { mutableStateOf((initial as? ExcludeRule)?.days ?: 1) }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(if (initial == null) "규칙 추가" else "규칙 수정") },
+        title = { DialogTitle(if (initial == null) "조건 추가" else "조건 수정") },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
                 if (choices.isEmpty()) {
@@ -391,7 +391,7 @@ internal fun FixedDialog(rules: Rules, onSave: (List<FixedSession>) -> Unit, onC
     var minutes by remember { mutableStateOf(act?.minutes ?: 60) }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("고정 일정 추가") },
+        title = { DialogTitle("고정 일정 추가") },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
                 if (act == null) {
@@ -406,7 +406,7 @@ internal fun FixedDialog(rules: Rules, onSave: (List<FixedSession>) -> Unit, onC
                 Chips((5..22).toList(), hour, { "${it}시" }) { hour = it }
                 Ask("길이 (준비 포함)")
                 Chips(listOf(30, 45, 50, 60, 80, 90, 120), minutes, { "${it}분" }) { minutes = it }
-                Hint("고정 일정은 운동 가능 시간 밖이어도, 다른 규칙보다 먼저 넣어요 (휴관·예외 일정이면 빼요)")
+                Hint("고정 일정은 운동 가능 시간 밖이어도, 다른 조건보다 먼저 넣어요 (휴관·예외 일정이면 빼요)")
             }
         },
         confirmButton = {

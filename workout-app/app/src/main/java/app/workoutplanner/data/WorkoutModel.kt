@@ -223,7 +223,7 @@ class WorkoutModel(private val context: Context) {
             load()
             // 다시 한 질문이면 이번 주 계획이 이미 있음 → 남은 시간만 다시 짜서 고르게 함
             if (again) {
-                replanFrom(LocalDateTime.now(), "규칙 바뀜", r, dropTodayFrom = null)
+                replanFrom(LocalDateTime.now(), "조건 바뀜", r, dropTodayFrom = null)
                 requestedTab = TAB_PLAN
             }
         }
@@ -384,7 +384,7 @@ class WorkoutModel(private val context: Context) {
             rules = r
             store.writeRules(r)
         }
-        replanFrom(LocalDateTime.now(), "규칙 바뀜", r, dropTodayFrom = null)
+        replanFrom(LocalDateTime.now(), "조건 바뀜", r, dropTodayFrom = null)
     }
 
     /** 다시 짜서 '고르는 중'으로 저장 (지금 계획은 그대로). */

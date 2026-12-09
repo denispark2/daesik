@@ -82,7 +82,7 @@ object Reminders {
                     val i = Intent(ctx, ReminderReceiver::class.java)
                         .putExtra(EXTRA_START, millis(s.start))
                         .putExtra(EXTRA_TITLE, "${s.start.format(HM)} ${Reasons.what(s)} — ${rules.reminderMinutesBefore}분 전")
-                        .putExtra(EXTRA_TEXT, "준비 포함 ${s.minutes}분 (기록 ${s.minutes - rules.recordPaddingMinutes}분까지). 출발 준비하세요")
+                        .putExtra(EXTRA_TEXT, "${s.start.format(HM)}–${s.end.format(HM)} · ${s.minutes}분. 출발 준비하세요")
                     val c = code(s, 0)
                     set(ctx, at, PendingIntent.getBroadcast(ctx, c, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
                     codes += c

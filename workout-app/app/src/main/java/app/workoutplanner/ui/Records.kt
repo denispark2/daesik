@@ -104,7 +104,7 @@ internal fun ManualDialog(model: WorkoutModel, entry: ManualEntry) {
         modifier = Modifier.imePadding(),
         properties = KeyboardDialog,
         containerColor = C.card,
-        title = { Text(if (s == null) "운동 직접 기록" else "${nameOf(s)} 직접 입력", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+        title = { DialogTitle(if (s == null) "운동 직접 기록" else "${nameOf(s)} 직접 입력") },
         text = {
             Column {
                 Column(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
@@ -174,7 +174,7 @@ internal fun DoneActions(model: WorkoutModel, s: PlannedSession, modifier: Modif
     if (sure) AlertDialog(
         onDismissRequest = { sure = false },
         containerColor = C.card,
-        title = { Text("완료를 취소할까요?", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+        title = { DialogTitle("완료를 취소할까요?") },
         text = {
             val keeps = s.record == null || s.record?.slot != null
             Text("${nameOf(s)} ${s.shownMinutes}분 기록을 지워요." + if (keeps) " 계획은 다시 안 한 운동으로 돌아가요." else "", fontSize = 14.sp)

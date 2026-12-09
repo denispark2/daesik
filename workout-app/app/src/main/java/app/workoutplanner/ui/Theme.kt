@@ -151,6 +151,10 @@ fun LinkText(text: String, fontSize: Int = 13, color: Color = C.ok, weight: Font
 fun Card(content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxWidth().clip(CARD_SHAPE).background(C.card).padding(20.dp), content = content)
 
+/** 창 제목 (모든 창이 같은 글씨) */
+@Composable
+fun DialogTitle(text: String) = Text(text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+
 @Composable
 fun Section(text: String) = Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = C.ink)
 
