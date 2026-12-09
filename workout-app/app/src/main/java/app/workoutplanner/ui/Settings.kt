@@ -54,6 +54,9 @@ import app.workoutplanner.planner.countRules
 import app.workoutplanner.planner.groups
 import app.workoutplanner.planner.label
 import app.workoutplanner.planner.minimumRules
+import app.workoutplanner.planner.monthDay
+import app.workoutplanner.planner.shownName
+import app.workoutplanner.planner.tr
 import app.workoutplanner.planner.withMinimum
 import java.io.File
 import java.time.DayOfWeek
@@ -73,27 +76,27 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
     var more by rememberSaveable { mutableStateOf(false) }
     val changed = draft != model.rules
     val problem = when {
-        draft.activities.isEmpty() -> "운동을 하나 이상 넣어 주세요"
-        draft.availability.all { it.windows.isEmpty() } -> "운동할 시간을 하나 이상 넣어 주세요"
-        draft.availability.any { TimeChoices.overlaps(it.windows) } -> "가능한 시간이 서로 겹쳐요"
+        draft.activities.isEmpty() -> tr("운동을 하나 이상 넣어 주세요", "Add at least one workout")
+        draft.availability.all { it.windows.isEmpty() } -> tr("운동할 시간을 하나 이상 넣어 주세요", "Add at least one time you can work out")
+        draft.availability.any { TimeChoices.overlaps(it.windows) } -> tr("가능한 시간이 서로 겹쳐요", "Your available times overlap")
         else -> null
     }
     val toggle = { title: String -> open = if (open == title) "" else title }
 
-    Title("내 설정", if (changed) "아직 저장 안 했어요. 아래 저장 버튼을 눌러야 반영돼요" else "나에게 맞는 운동 리듬")
+    Title(tr("내 설정", "Settings"), if (changed) tr("아직 저장 안 했어요. 아래 저장 버튼을 눌러야 반영돼요", "Not saved yet. Tap Save below to apply") else tr("나에게 맞는 운동 리듬", "Your own workout rhythm"))
     Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
         GoalPanel(draft, open == GOALS, { toggle(GOALS) }) {
             ActivityListEditor(draft, { draft = it })
-            Ask("주에 몇 번 이상")
+            Ask(tr("주에 몇 번 이상", "Weekly minimum"))
             draft.groups.forEach { g ->
                 val t = Target(group = g)
                 val rule = draft.countRules.firstOrNull { it.target == t }
-                Stepper(g, rule?.min ?: 0, "회") { draft = draft.withMinimum(t, it.coerceAtMost(rule?.max ?: 7)) }
+                Stepper(shownName(g), rule?.min ?: 0, tr("회", "×")) { draft = draft.withMinimum(t, it.coerceAtMost(rule?.max ?: 7)) }
             }
         }
-        Setting("가능한 시간", open, toggle, summary = {
+        Setting(tr("가능한 시간", "Available times"), open, toggle, summary = {
             val times = Summaries.times(draft)
-            if (times.isEmpty()) Small("정한 시간이 없어요")
+            if (times.isEmpty()) Small(tr("정한 시간이 없어요", "No times set"))
             times.forEach { (days, time) ->
                 Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(days, fontSize = 13.sp, color = C.sub, modifier = Modifier.weight(1f))
@@ -101,70 +104,70 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
                 }
             }
         }) { TimeEditor(draft) { draft = it } }
-        Setting("고정 일정", open, toggle, icon = if (draft.fixed.isEmpty()) R.drawable.ic_plus else R.drawable.ic_chevron_18, summary = { Small(Summaries.fixed(draft)) }) {
+        Setting(tr("고정 일정", "Fixed schedule"), open, toggle, icon = if (draft.fixed.isEmpty()) R.drawable.ic_plus else R.drawable.ic_chevron_18, summary = { Small(Summaries.fixed(draft)) }) {
             FixedListEditor(draft) { draft = it }
         }
-        Setting("회복·배치 조건", open, toggle, action = "자세히", summary = {
+        Setting(tr("회복·배치 조건", "Recovery and spacing"), open, toggle, action = tr("자세히", "Details"), summary = {
             Summaries.rests(draft).forEach { Text(it, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.ink, modifier = Modifier.padding(top = 8.dp)) }
             Small(Summaries.limits(draft).joinToString("\n"), 9)
         }) {
             ConstraintListEditor(draft, show = { !Summaries.isGoal(it) }) { draft = it }
-            Ask("하루")
-            Stepper("하루 최대", draft.day.maxSessions, "개") { draft = draft.copy(day = draft.day.copy(maxSessions = it)) }
-            DurationRow("운동 사이", draft.day.minGapMinutes, 0..MAX_GAP) { draft = draft.copy(day = draft.day.copy(minGapMinutes = it)) }
-            Stepper("평일 2개는 주", draft.day.weekdayDoubleMaxPerWeek, "회까지") { draft = draft.copy(day = draft.day.copy(weekdayDoubleMaxPerWeek = it)) }
+            Ask(tr("하루", "Per day"))
+            Stepper(tr("하루 최대", "Most in a day"), draft.day.maxSessions, tr("개", "")) { draft = draft.copy(day = draft.day.copy(maxSessions = it)) }
+            DurationRow(tr("운동 사이", "Between workouts"), draft.day.minGapMinutes, 0..MAX_GAP) { draft = draft.copy(day = draft.day.copy(minGapMinutes = it)) }
+            Stepper(tr("평일 2개는 주", "Weekdays with two workouts"), draft.day.weekdayDoubleMaxPerWeek, tr("회까지", "× a week")) { draft = draft.copy(day = draft.day.copy(weekdayDoubleMaxPerWeek = it)) }
         }
         val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-            if (ok) model.locateAndRefreshWeather() else msg = "위치 권한이 없어 날씨를 못 받아요"
+            if (ok) model.locateAndRefreshWeather() else msg = tr("위치 권한이 없어 날씨를 못 받아요", "No location permission, so we can't get the weather")
         }
-        Setting("실외 운동 조건", open, toggle, summary = {
+        Setting(tr("실외 운동 조건", "Outdoor conditions"), open, toggle, summary = {
             Text(Summaries.outdoor(draft.weather), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.ink, modifier = Modifier.padding(top = 8.dp))
-            Small("날씨 예보: ${weatherText(model.weatherAt)}")
+            Small(tr("날씨 예보: ${weatherText(model.weatherAt)}", "Forecast: ${weatherText(model.weatherAt)}"))
         }) {
             OutdoorEditor(draft.weather) { draft = draft.copy(weather = it) }
             HorizontalDivider(Modifier.padding(top = 14.dp, bottom = 8.dp), color = C.line)
-            Ask("날씨 예보")
+            Ask(tr("날씨 예보", "Forecast"))
             model.weatherNote?.let { Why(it) }
-            Line("위치", model.location?.let { it.adminArea ?: "받음 (시·도 모름)" } ?: "없음", if (model.location != null) C.ok else C.warn)
-            Hint("앱을 열 때와 매일 아침 5시 반쯤 받아요. 예보가 바뀌면 남은 계획을 다시 짜서 물어봐요. 비·눈과 기온은 7일 뒤까지, 미세먼지는 4일 뒤쯤까지예요")
-            if (model.location != null) Pill("날씨 지금 받기", { model.refreshWeather() }, ghost = true)
-            Pill(if (model.location == null) "위치 받기" else "위치 다시 받기", { askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }, ghost = true)
+            Line(tr("위치", "Location"), model.location?.let { it.adminArea ?: tr("받음 (시·도 모름)", "Received (area unknown)") } ?: tr("없음", "None"), if (model.location != null) C.ok else C.warn)
+            Hint(tr("앱을 열 때와 매일 아침 5시 반쯤 받아요. 예보가 바뀌면 남은 계획을 다시 짜서 물어봐요. 비·눈과 기온은 7일 뒤까지, 미세먼지는 4일 뒤쯤까지예요", "Updated when you open the app and around 5:30 every morning. If the forecast changes, we replan the rest of the week and ask you first. Rain, snow and temperature cover 7 days, air quality about 4"))
+            if (model.location != null) Pill(tr("날씨 지금 받기", "Update forecast now"), { model.refreshWeather() }, ghost = true)
+            Pill(if (model.location == null) tr("위치 받기", "Get location") else tr("위치 다시 받기", "Update location"), { askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }, ghost = true)
             val uri = LocalUriHandler.current
-            LinkText("Weather data by Open-Meteo.com (CC BY 4.0) · 미세먼지 CAMS", 11, C.sub) { uri.openUri("https://open-meteo.com/") }
+            LinkText(tr("Weather data by Open-Meteo.com (CC BY 4.0) · 미세먼지 CAMS", "Weather data by Open-Meteo.com (CC BY 4.0) · Air quality: CAMS"), 11, C.sub) { uri.openUri("https://open-meteo.com/") }
         }
         msg?.let { Why(it) }
         if (changed) Column {
             problem?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.miss) }
-            Pill("저장하고 다시 짜기", { model.saveRules(draft); toPlan() }, enabled = problem == null)
-            Pill("바꾼 것 취소", { draft = model.rules }, ghost = true)
+            Pill(tr("저장하고 다시 짜기", "Save and replan"), { model.saveRules(draft); toPlan() }, enabled = problem == null)
+            Pill(tr("바꾼 것 취소", "Discard changes"), { draft = model.rules }, ghost = true)
         }
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LinkText(if (more) "접기" else "더 보기", 12, C.sub) { more = !more } }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LinkText(if (more) tr("접기", "Hide") else tr("더 보기", "More"), 12, C.sub) { more = !more } }
         if (more) {
-            Section("넣는 순서")
+            Section(tr("넣는 순서", "Planning order"))
             Card {
-                Ask("최소 횟수 넣는 순서")
+                Ask(tr("최소 횟수 넣는 순서", "Order for weekly minimums"))
                 PriorityEditor(draft) { draft = it }
-                Ask("빈 시간 채우는 순서")
+                Ask(tr("빈 시간 채우는 순서", "Order for filling free time"))
                 FillOrderEditor(draft) { draft = it }
-                Stepper("빈 시간 채우기", draft.fill.extraUpToPerDay, "개까지") { draft = draft.copy(fill = draft.fill.copy(extraUpToPerDay = it)) }
-                DurationRow("기록 보정", draft.recordPaddingMinutes, 0..120) { draft = draft.copy(recordPaddingMinutes = it) }
+                Stepper(tr("빈 시간 채우기", "Fill free time"), draft.fill.extraUpToPerDay, tr("개까지", " a day")) { draft = draft.copy(fill = draft.fill.copy(extraUpToPerDay = it)) }
+                DurationRow(tr("기록 보정", "Record padding"), draft.recordPaddingMinutes, 0..120) { draft = draft.copy(recordPaddingMinutes = it) }
             }
             if (draft.exceptions.isNotEmpty() || draft.facilities.isNotEmpty()) {
-                Section("예외 일정·시설 (JSON 편집에서 바꿈)")
+                Section(tr("예외 일정·시설 (JSON 편집에서 바꿈)", "Exceptions and facilities (change in JSON)"))
                 Card {
-                    draft.exceptions.forEach { Line("예외: ${it.label}", "${it.start.toString().replace('T', ' ')} ~ ${it.end.toString().replace('T', ' ')}", C.ink) }
-                    draft.facilities.forEach { f -> Line(f.name, "${f.open.start}~${f.open.end}" + f.closures.joinToString("") { " · ${it.label}" }, C.ink) }
+                    draft.exceptions.forEach { Line(tr("예외: ${it.label}", "Exception: ${it.label}"), "${it.start.toString().replace('T', ' ')} ~ ${it.end.toString().replace('T', ' ')}", C.ink) }
+                    draft.facilities.forEach { f -> Line(shownName(f.name), "${f.open.start}~${f.open.end}" + f.closures.joinToString("") { " · ${it.label}" }, C.ink) }
                 }
             }
             Column {
-                Pill("처음 질문 다시 하기", { model.restartOnboarding() }, ghost = true)
-                Pill("조건 JSON 편집", { jsonOpen = true }, ghost = true)
-                Pill("rules.json 가져오기", {
+                Pill(tr("처음 질문 다시 하기", "Redo setup questions"), { model.restartOnboarding() }, ghost = true)
+                Pill(tr("조건 JSON 편집", "Edit settings JSON"), { jsonOpen = true }, ghost = true)
+                Pill(tr("rules.json 가져오기", "Import rules.json"), {
                     val f = File(ctx.getExternalFilesDir(null), "rules.json")
-                    msg = if (!f.exists()) "파일 없음: ${f.absolutePath}" else runCatching { draft = PlanJson.rules(f.readText()); "가져옴 — 저장을 눌러야 적용돼요" }
-                        .getOrElse { "읽기 실패: ${it.message}" }
+                    msg = if (!f.exists()) tr("파일 없음: ${f.absolutePath}", "File not found: ${f.absolutePath}") else runCatching { draft = PlanJson.rules(f.readText()); tr("가져옴 — 저장을 눌러야 적용돼요", "Imported. Tap Save to apply") }
+                        .getOrElse { tr("읽기 실패: ${it.message}", "Couldn't read it: ${it.message}") }
                 }, ghost = true)
-                Pill("주간 목표 달성 화면 미리보기", { model.celebrate = Celebrate.WEEK }, ghost = true)
+                Pill(tr("주간 목표 달성 화면 미리보기", "Preview the weekly goal screen"), { model.celebrate = Celebrate.WEEK }, ghost = true)
             }
         }
     }
@@ -172,12 +175,12 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
     if (jsonOpen) JsonDialog(draft, onClose = { jsonOpen = false }) { draft = it; jsonOpen = false }
 }
 
-private const val GOALS = "운동 목표"
+private val GOALS get() = tr("운동 목표", "Workout goals")
 
 /** "12월 7일 12:00에 받았어요" */
 private fun weatherText(at: String?): String {
-    val t = at?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() } ?: return "아직 못 받았어요"
-    return "${t.monthValue}월 ${t.dayOfMonth}일 ${t.format(HM)}에 받았어요"
+    val t = at?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() } ?: return tr("아직 못 받았어요", "Not received yet")
+    return monthDay(t.toLocalDate()).let { tr("$it ${t.format(HM)}에 받았어요", "updated $it, ${t.format(HM)}") }
 }
 
 @Composable
@@ -191,8 +194,8 @@ private fun GoalPanel(r: Rules, open: Boolean, onToggle: () -> Unit, editor: @Co
         Modifier.fillMaxWidth().clip(CARD_SHAPE).background(C.okSoft).clickable(role = Role.Button, onClick = onToggle).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        SettingHead(GOALS, if (open) "접기" else "수정")
-        if (goals.isEmpty()) Text("주 횟수를 정하지 않았어요", fontSize = 12.sp, color = C.sub)
+        SettingHead(GOALS, if (open) tr("접기", "Hide") else tr("수정", "Edit"))
+        if (goals.isEmpty()) Text(tr("주 횟수를 정하지 않았어요", "No weekly goals set"), fontSize = 12.sp, color = C.sub)
         goals.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 row.forEach { g ->
@@ -200,14 +203,14 @@ private fun GoalPanel(r: Rules, open: Boolean, onToggle: () -> Unit, editor: @Co
                         Text(r.label(g.target), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.sub, maxLines = 1)
                         Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("${g.min}", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = C.ok)
-                            Text("회 / 주", fontSize = 11.sp, color = C.sub)
+                            Text(tr("회 / 주", "a week"), fontSize = 11.sp, color = C.sub)
                         }
                     }
                 }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        parts.forEach { p -> Text("${Summaries.partOf(r, p.target)}는 주 ${p.min}회", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.ok) }
+        parts.forEach { p -> Text(tr("${Summaries.partOf(r, p.target)}는 주 ${p.min}회", "${Summaries.partOf(r, p.target)} ${p.min}× a week"), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.ok) }
     }
     if (open) Editor(editor)
 }
@@ -221,16 +224,16 @@ private fun SettingHead(title: String, action: String?, icon: Int? = null) = Row
 /** 제목 + 짧은 요약. 누르면 고치는 칸이 아래에 펼쳐짐 (한 번에 하나만). icon 이 있으면 글자 대신 아이콘 */
 @Composable
 private fun Setting(
-    title: String, opened: String, onToggle: (String) -> Unit, action: String = "수정", icon: Int? = null,
+    title: String, opened: String, onToggle: (String) -> Unit, action: String = tr("수정", "Edit"), icon: Int? = null,
     summary: @Composable ColumnScope.() -> Unit, editor: @Composable ColumnScope.() -> Unit,
 ) = Column {
     val open = opened == title
     Row(Modifier.fillMaxWidth().clip(ITEM_SHAPE).clickable(role = Role.Button) { onToggle(title) }, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            SettingHead(title, if (open) "접기" else action, if (open) null else icon)
+            SettingHead(title, if (open) tr("접기", "Hide") else action, if (open) null else icon)
             summary()
         }
-        if (icon != null && !open) Glyph(icon, label = "수정")
+        if (icon != null && !open) Glyph(icon, label = tr("수정", "Edit"))
     }
     if (open) Editor(editor)
 }
@@ -290,7 +293,7 @@ private fun JsonDialog(rules: Rules, onClose: () -> Unit, onApply: (Rules) -> Un
     var err by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { DialogTitle("조건 JSON") },
+        title = { DialogTitle(tr("조건 JSON", "Settings JSON")) },
         text = {
             Column {
                 OutlinedTextField(text, { text = it }, textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
@@ -299,8 +302,8 @@ private fun JsonDialog(rules: Rules, onClose: () -> Unit, onApply: (Rules) -> Un
             }
         },
         confirmButton = {
-            TextButton({ runCatching { PlanJson.rules(text) }.onSuccess(onApply).onFailure { err = "형식 오류: ${it.message?.take(120)}" } }) { Text("적용") }
+            TextButton({ runCatching { PlanJson.rules(text) }.onSuccess(onApply).onFailure { err = tr("형식 오류: ${it.message?.take(120)}", "Format error: ${it.message?.take(120)}") } }) { Text(tr("적용", "Apply")) }
         },
-        dismissButton = { TextButton(onClose) { Text("닫기") } },
+        dismissButton = { TextButton(onClose) { Text(tr("닫기", "Close")) } },
     )
 }

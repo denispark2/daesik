@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.workoutplanner.data.Celebrate
+import app.workoutplanner.planner.tr
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
@@ -73,13 +74,13 @@ fun Celebration(kind: Celebrate, onClose: () -> Unit) {
         ) {
             Text(if (kind == Celebrate.WEEK) "🏆" else "🏅", fontSize = 58.sp,
                 modifier = Modifier.graphicsLayer { rotationY = spin.value; cameraDistance = 12f * density })
-            Text(if (kind == Celebrate.WEEK) "주간 목표 달성!" else "오늘 운동 끝!", fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            Text(if (kind == Celebrate.WEEK) tr("주간 목표 달성!", "Weekly goal reached!") else tr("오늘 운동 끝!", "Done for today!"), fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
             Text(
-                if (kind == Celebrate.WEEK) "이번 주 최소 횟수를 모두 채웠어요. 남은 날은 보너스!" else "오늘 할 운동을 모두 마쳤어요.",
+                if (kind == Celebrate.WEEK) tr("이번 주 최소 횟수를 모두 채웠어요. 남은 날은 보너스!", "You hit every weekly minimum. The rest of the week is a bonus!") else tr("오늘 할 운동을 모두 마쳤어요.", "You finished all of today's workouts."),
                 fontSize = 13.sp, color = C.sub, textAlign = TextAlign.Center,
             )
-            Pill("좋아요", onClose)
+            Pill(tr("좋아요", "Nice"), onClose)
         }
     }
 }

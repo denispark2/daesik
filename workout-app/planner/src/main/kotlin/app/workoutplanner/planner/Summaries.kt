@@ -10,10 +10,10 @@ object Summaries {
         val s = d.toSet()
         val weekend = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
         return when (s) {
-            DayOfWeek.entries.toSet() -> "매일"
-            DayOfWeek.entries.toSet() - weekend -> "평일"
-            weekend -> "주말"
-            else -> s.sorted().joinToString("·") { dayName(it) }
+            DayOfWeek.entries.toSet() -> tr("매일", "Every day")
+            DayOfWeek.entries.toSet() - weekend -> tr("평일", "Weekdays")
+            weekend -> tr("주말", "Weekends")
+            else -> s.sorted().joinToString(listSep) { dayName(it) }
         }
     }
 
@@ -23,24 +23,24 @@ object Summaries {
 
     /** "화·목 20:00 수영 강습" */
     fun fixed(r: Rules): String = r.fixed.groupBy { Triple(it.activity, it.label, it.start) }
-        .map { (k, list) -> "${days(list.map { it.day })} ${k.third} ${k.second}" }
-        .joinToString(" · ").ifEmpty { "등록된 일정이 없어요" }
+        .map { (k, list) -> "${days(list.map { it.day })} ${k.third} ${shownName(k.second)}" }
+        .joinToString(" · ").ifEmpty { tr("등록된 일정이 없어요", "Nothing added yet") }
 
     /** 실외 운동 조건, 고른 것만: "비·눈 절대 안 함 · 기온 5 – 28℃" */
     fun outdoor(w: WeatherRules): String = listOfNotNull(
-        "비·눈 ${w.precipitation.label}".takeIf { w.precipitation != Severity.IGNORE },
-        "미세먼지 ${w.dust.label}".takeIf { w.dust != Severity.IGNORE },
-        w.temp?.let { "기온 ${it.min} – ${it.max}℃" },
-    ).joinToString(" · ").ifEmpty { "정한 조건이 없어요" }
+        tr("비·눈 ${w.precipitation.label}", "Rain/snow: ${w.precipitation.label}").takeIf { w.precipitation != Severity.IGNORE },
+        tr("미세먼지 ${w.dust.label}", "Poor air: ${w.dust.label}").takeIf { w.dust != Severity.IGNORE },
+        w.temp?.let { tr("기온 ${it.min} – ${it.max}℃", "${it.min} – ${it.max}℃") },
+    ).joinToString(" · ").ifEmpty { tr("정한 조건이 없어요", "No conditions set") }
 
     /** 운동 목표 칸에서 고치는 규칙(묶음 주 최소 횟수만 있는 것)인지. 나머지는 회복·배치 조건 */
     fun isGoal(c: Constraint) = c is CountRule && c.max == null && c.target.group != null && c.target.activity == null && c.target.part == null
 
     /** 부위 이름이 있으면 부위만: "하체" */
-    private fun Rules.short(t: Target) = t.part ?: label(t)
+    private fun Rules.short(t: Target) = t.part?.let(::shownName) ?: label(t)
 
     /** 부위 목표: "헬스 중 하체" */
-    fun partOf(r: Rules, t: Target): String = "${r.label(t.copy(part = null))} 중 ${t.part}"
+    fun partOf(r: Rules, t: Target): String = r.label(t.copy(part = null)).let { tr("$it 중 ${t.part}", "$it: ${shownName(t.part.orEmpty())}") }
 
     /** "하체 운동 당일과 다음 날은 러닝 쉬기" */
     fun rests(r: Rules): List<String> = r.excludeRules.map { x ->
@@ -49,29 +49,31 @@ object Summaries {
             1 -> "당일과 다음 날은"
             else -> "당일부터 ${x.days}일 뒤까지는"
         }
-        "${r.short(x.first)} 운동 $until ${r.short(x.then)} 쉬기"
+        tr("${r.short(x.first)} 운동 $until ${r.short(x.then)} 쉬기", Reasons.restEn(r.short(x.first), r.short(x.then), x.days))
     }
 
     /** 나머지 조건, 한 줄에 두 개씩: "하체 간격 24시간 이상 · 하루 최대 2개". 부위 주 횟수는 운동 목표에 보여서 뺌 */
     fun limits(r: Rules): List<String> = buildList {
-        r.gapRules.forEach { add("${r.short(it.target)} 간격 ${it.hours}시간 이상") }
+        r.gapRules.forEach { add(tr("${r.short(it.target)} 간격 ${it.hours}시간 이상", "${r.short(it.target)}: ${it.hours}+ h apart")) }
         r.countRules.filter { !isGoal(it) && (it.target.part == null || it.min == 0) }.forEach { add(Reasons.countRule(r, it)) }
-        add("하루 최대 ${r.day.maxSessions}개")
-        add("운동 사이 ${r.day.minGapMinutes}분")
-        add("평일 2개는 주 ${r.day.weekdayDoubleMaxPerWeek}회까지")
+        add(tr("하루 최대 ${r.day.maxSessions}개", "Up to ${r.day.maxSessions} a day"))
+        add(tr("운동 사이 ${r.day.minGapMinutes}분", "${r.day.minGapMinutes} min between"))
+        add(tr("평일 2개는 주 ${r.day.weekdayDoubleMaxPerWeek}회까지", "Two on a weekday: up to ${r.day.weekdayDoubleMaxPerWeek}× a week"))
     }.chunked(2).map { it.joinToString(" · ") }
 
     /** 오늘 화면 큰 제목: "저녁엔 가볍게 / 러닝". 1시간이 넘거나 부위를 정한 운동(하체)에는 '가볍게'를 안 붙임 */
     fun headline(s: PlannedSession): String {
         val light = s.minutes <= 60 && s.part == null
-        return "${partOfDay(s.start.toLocalTime())}엔${if (light) " 가볍게" else ""}\n${s.name}${s.part?.let { " · $it" }.orEmpty()}"
+        val time = partOfDay(s.start.toLocalTime())
+        val first = if (light) tr("${time}엔 가볍게", "An easy $time") else tr("${time}엔", "This $time")
+        return "$first\n${shownName(s.name)}${s.part?.let { " · ${shownName(it)}" }.orEmpty()}"
     }
 
     private fun partOfDay(t: LocalTime): String = when {
-        t.hour < 9 -> "아침"
-        t.hour < 12 -> "오전"
-        t.hour < 14 -> "점심"
-        t.hour < 17 -> "오후"
-        else -> "저녁"
+        t.hour < 9 -> tr("아침", "morning")
+        t.hour < 12 -> tr("오전", "morning")
+        t.hour < 14 -> tr("점심", "lunchtime")
+        t.hour < 17 -> tr("오후", "afternoon")
+        else -> tr("저녁", "evening")
     }
 }

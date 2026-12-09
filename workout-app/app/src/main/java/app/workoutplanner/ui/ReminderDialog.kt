@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.workoutplanner.data.WorkoutModel
+import app.workoutplanner.planner.tr
 import app.workoutplanner.reminder.Reminders
 import java.time.LocalDateTime
 
@@ -47,35 +48,35 @@ internal fun ReminderDialog(model: WorkoutModel, now: LocalDateTime, onClose: ()
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = C.card,
-        title = { DialogTitle("운동 전 알림") },
+        title = { DialogTitle(tr("운동 전 알림", "Workout reminder")) },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("운동 시작 30분 전에 알려주기", fontSize = 14.sp, color = C.ink, modifier = Modifier.weight(1f))
-                    OnOff(before > 0, "운동 시작 30분 전에 알려주기") { model.setReminder(it) }
+                    Text(tr("운동 시작 30분 전에 알려주기", "Remind me 30 min before"), fontSize = 14.sp, color = C.ink, modifier = Modifier.weight(1f))
+                    OnOff(before > 0, tr("운동 시작 30분 전에 알려주기", "Remind me 30 min before")) { model.setReminder(it) }
                 }
                 if (before > 0) {
                     val next = model.plan?.sessions.orEmpty().firstOrNull { !it.done && it.start.minusMinutes(before.toLong()) > now }
                     if (allowed) Hint(
                         next?.let { s ->
                             val at = s.start.minusMinutes(before.toLong())
-                            "다음 알림: ${dayLabel(at.toLocalDate())}요일 ${at.format(HM)} (${s.start.format(HM)} ${nameOf(s)})"
-                        } ?: "이번 주에 남은 알림이 없어요",
+                            tr("다음 알림: ${dayLabel(at.toLocalDate())}요일 ${at.format(HM)} (${s.start.format(HM)} ${nameOf(s)})", "Next: ${dayLabel(at.toLocalDate())} ${at.format(HM)} (${nameOf(s)} at ${s.start.format(HM)})")
+                        } ?: tr("이번 주에 남은 알림이 없어요", "No more reminders this week"),
                     )
                     if (!allowed) {
-                        Why("폰에서 이 앱의 알림이 꺼져 있어서 지금은 안 와요.")
-                        Pill("폰 설정에서 알림 켜기", { settings.launch(appNotifications(ctx)) })
+                        Why(tr("폰에서 이 앱의 알림이 꺼져 있어서 지금은 안 와요.", "Notifications for this app are off on your phone, so reminders won't arrive."))
+                        Pill(tr("폰 설정에서 알림 켜기", "Turn on in phone settings"), { settings.launch(appNotifications(ctx)) })
                     } else {
                         if (!exact) {
-                            Why("폰의 '알람 및 리마인더'가 꺼져 있어서 알림이 제시간보다 늦을 수 있어요.")
-                            Pill("정확한 시각에 받기", { settings.launch(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}"))) })
+                            Why(tr("폰의 '알람 및 리마인더'가 꺼져 있어서 알림이 제시간보다 늦을 수 있어요.", "'Alarms & reminders' is off on your phone, so reminders may come late."))
+                            Pill(tr("정확한 시각에 받기", "Get them on time"), { settings.launch(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}"))) })
                         }
-                        Pill(if (tested) "10초쯤 뒤에 와요" else "시험 알림 받아 보기", { Reminders.test(ctx); tested = true }, ghost = true)
+                        Pill(if (tested) tr("10초쯤 뒤에 와요", "Coming in about 10 seconds") else tr("시험 알림 받아 보기", "Send a test reminder"), { Reminders.test(ctx); tested = true }, ghost = true)
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClose) { Text("닫기") } },
+        confirmButton = { TextButton(onClose) { Text(tr("닫기", "Close")) } },
     )
 }
 

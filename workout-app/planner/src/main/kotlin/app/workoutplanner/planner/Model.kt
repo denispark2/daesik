@@ -85,7 +85,11 @@ const val REMINDER_MINUTES = 30
 data class TimeWindow(val start: LocalTime, val end: LocalTime)
 
 /** 조건마다: 절대 안 함 / 가능하면 피함 / 상관없음. */
-enum class Severity(val label: String) { FORBID("절대 안 함"), AVOID("가능하면 피함"), IGNORE("상관없음") }
+enum class Severity(private val ko: String, private val en: String) {
+    FORBID("절대 안 함", "Never"), AVOID("가능하면 피함", "Avoid if possible"), IGNORE("상관없음", "Don't mind");
+
+    val label: String get() = tr(ko, en)
+}
 
 /** 실외 운동을 할 기온 (양 끝 포함). 가능한 시간처럼 이 밖이면 안 넣음 */
 @Serializable

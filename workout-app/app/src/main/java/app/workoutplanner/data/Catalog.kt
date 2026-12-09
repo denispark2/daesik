@@ -10,6 +10,7 @@ import app.workoutplanner.planner.Target
 import app.workoutplanner.planner.countRules
 import app.workoutplanner.planner.excludeRules
 import app.workoutplanner.planner.removeActivity
+import app.workoutplanner.planner.tr
 import app.workoutplanner.planner.upsertActivity
 
 /**
@@ -87,34 +88,34 @@ object Catalog {
  * 숫자 ↔ 이름 변환은 health/HealthRecords.kt.
  */
 object HealthTypes {
-    val labels: List<Pair<String, String>> = listOf(
-        "STRENGTH_TRAINING" to "근력 운동",
-        "WEIGHTLIFTING" to "웨이트",
-        "CALISTHENICS" to "맨몸 운동",
-        "HIGH_INTENSITY_INTERVAL_TRAINING" to "인터벌(HIIT)",
-        "RUNNING" to "달리기",
-        "RUNNING_TREADMILL" to "러닝머신",
-        "SWIMMING_POOL" to "수영(실내)",
-        "SWIMMING_OPEN_WATER" to "수영(실외)",
-        "BIKING" to "자전거",
-        "BIKING_STATIONARY" to "실내 자전거",
-        "HIKING" to "등산",
-        "YOGA" to "요가",
-        "PILATES" to "필라테스",
-        "STRETCHING" to "스트레칭",
-        "ELLIPTICAL" to "일립티컬",
-        "ROWING_MACHINE" to "로잉머신",
-        "STAIR_CLIMBING" to "계단 오르기",
-        "DANCING" to "댄스",
-        "BOXING" to "복싱",
-        "MARTIAL_ARTS" to "무술",
-        "BADMINTON" to "배드민턴",
-        "TENNIS" to "테니스",
-        "TABLE_TENNIS" to "탁구",
-        "SOCCER" to "축구",
-        "BASKETBALL" to "농구",
-        "GOLF" to "골프",
-        "OTHER_WORKOUT" to "기타 운동",
+    val labels: List<Pair<String, String>> get() = listOf(
+        "STRENGTH_TRAINING" to tr("근력 운동", "Strength training"),
+        "WEIGHTLIFTING" to tr("웨이트", "Weightlifting"),
+        "CALISTHENICS" to tr("맨몸 운동", "Calisthenics"),
+        "HIGH_INTENSITY_INTERVAL_TRAINING" to tr("인터벌(HIIT)", "HIIT"),
+        "RUNNING" to tr("달리기", "Running"),
+        "RUNNING_TREADMILL" to tr("러닝머신", "Treadmill"),
+        "SWIMMING_POOL" to tr("수영(실내)", "Swimming (pool)"),
+        "SWIMMING_OPEN_WATER" to tr("수영(실외)", "Swimming (open water)"),
+        "BIKING" to tr("자전거", "Cycling"),
+        "BIKING_STATIONARY" to tr("실내 자전거", "Stationary bike"),
+        "HIKING" to tr("등산", "Hiking"),
+        "YOGA" to tr("요가", "Yoga"),
+        "PILATES" to tr("필라테스", "Pilates"),
+        "STRETCHING" to tr("스트레칭", "Stretching"),
+        "ELLIPTICAL" to tr("일립티컬", "Elliptical"),
+        "ROWING_MACHINE" to tr("로잉머신", "Rowing machine"),
+        "STAIR_CLIMBING" to tr("계단 오르기", "Stair climbing"),
+        "DANCING" to tr("댄스", "Dancing"),
+        "BOXING" to tr("복싱", "Boxing"),
+        "MARTIAL_ARTS" to tr("무술", "Martial arts"),
+        "BADMINTON" to tr("배드민턴", "Badminton"),
+        "TENNIS" to tr("테니스", "Tennis"),
+        "TABLE_TENNIS" to tr("탁구", "Table tennis"),
+        "SOCCER" to tr("축구", "Soccer"),
+        "BASKETBALL" to tr("농구", "Basketball"),
+        "GOLF" to tr("골프", "Golf"),
+        "OTHER_WORKOUT" to tr("기타 운동", "Other workout"),
     )
 
     fun label(name: String) = labels.firstOrNull { it.first == name }?.second ?: name

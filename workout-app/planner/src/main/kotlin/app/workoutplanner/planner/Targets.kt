@@ -17,7 +17,7 @@ fun Rules.matches(t: Target, s: PlannedSession) = matches(t, s.activity, s.part)
 
 /** 사람이 읽는 이름: "헬스 하체", "수영", "하체". */
 fun Rules.label(t: Target): String =
-    listOfNotNull(t.activity?.let { def(it).name } ?: t.group, t.part).joinToString(" ").ifEmpty { "운동" }
+    listOfNotNull(t.activity?.let { def(it).name } ?: t.group, t.part).joinToString(" ") { shownName(it) }.ifEmpty { tr("운동", "Workout") }
 
 val Rules.countRules: List<CountRule> get() = constraints.filterIsInstance<CountRule>()
 val Rules.gapRules: List<GapRule> get() = constraints.filterIsInstance<GapRule>()
@@ -34,7 +34,7 @@ fun Rules.activityForHealthType(type: String): String? = activities.firstOrNull 
 
 /** 삼성헬스 기록 → 운동 id. 기록 제목이 운동 이름과 같으면 그 운동 (직접 추가한 운동), 아니면 종류로 */
 fun Rules.activityForRecord(type: String?, title: String?): String? =
-    title?.trim()?.takeIf { it.isNotEmpty() }?.let { t -> activities.firstOrNull { it.name.equals(t, ignoreCase = true) }?.id } ?: type?.let(::activityForHealthType)
+    title?.trim()?.takeIf { it.isNotEmpty() }?.let { t -> activities.firstOrNull { it.name.equals(t, ignoreCase = true) || shownName(it.name).equals(t, ignoreCase = true) }?.id } ?: type?.let(::activityForHealthType)
 
 /** 이보다 짧게는 안 넣음. 사용자가 더 짧게 정한 운동(예: 20분)은 그 시간 */
 fun Rules.shortest(activity: String): Int = minOf(session.minMinutes, def(activity).minutes)

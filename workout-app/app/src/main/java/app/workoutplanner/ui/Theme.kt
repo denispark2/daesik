@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.workoutplanner.planner.PlannedSession
+import app.workoutplanner.planner.shownName
 
 /**
  * 색·모서리·글자 크기는 피그마 디자인 그대로 (12/08). 글꼴만 폰 기본 글꼴.
@@ -117,8 +118,8 @@ fun Dot(c: Color, size: Int = 6) = Box(Modifier.size(size.dp).clip(CircleShape).
 @Composable
 fun ExerciseName(name: String, part: String?, c: Color, fontSize: Int = 15) = Row(verticalAlignment = Alignment.CenterVertically) {
     Dot(c, 8)
-    Text(name, fontSize = fontSize.sp, fontWeight = FontWeight.Medium, color = C.ink, modifier = Modifier.padding(start = 8.dp, end = 6.dp))
-    if (part != null) Chip(part, C.ink, C.soft)
+    Text(shownName(name), fontSize = fontSize.sp, fontWeight = FontWeight.Medium, color = C.ink, modifier = Modifier.padding(start = 8.dp, end = 6.dp))
+    if (part != null) Chip(shownName(part), C.ink, C.soft)
 }
 
 /** 화면 제목. action = 오른쪽 위 (종 아이콘, 「조건 수정」) */

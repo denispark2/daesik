@@ -26,7 +26,7 @@ fun moveOptions(r: Rules, plan: WeekPlan, s: PlannedSession, weather: List<Weath
         .filter { it.start != s.start && it.minutes >= s.minutes }
         .filter { planner.violation(it, others, avoidBudget = Int.MAX_VALUE) == null }
         .distinctBy { it.start }.sortedBy { it.start }
-        .map { c -> MoveOption(c, logic.hits(c.activity, c.start, c.end).avoid.joinToString("·") { it.first }.ifEmpty { null }) }
+        .map { c -> MoveOption(c, logic.hits(c.activity, c.start, c.end).avoid.joinToString(listSep) { it.first }.ifEmpty { null }) }
 }
 
 /** 한 칸을 옮긴 계획. 확인표는 날짜가 적힌 횟수 줄만 새로 씀 (moveOptions 로 고른 시간은 다른 규칙을 안 깸). */
@@ -73,14 +73,14 @@ fun sessionChanges(
     pair { x, a -> x.activity == a.activity }
     return added.map { a ->
         val old = pairs[a]
-        val why = if (old == null) "새로 넣었어요 ($cause)." else {
-            val day = "${dayName(old.date.dayOfWeek)}요일"
+        val why = if (old == null) tr("새로 넣었어요 ($cause).", "Newly added ($cause).") else {
+            val day = tr("${dayName(old.date.dayOfWeek)}요일", dayName(old.date.dayOfWeek))
             val h = logic.hits(old.activity, old.start, old.end)
             val bad = h.forbidden ?: h.avoid.firstOrNull()?.first
             when {
-                old.date == restDay -> "${day}에 쉬어서 옮겼어요."
-                bad != null -> "$day $bad 예보를 피해 옮겼어요."
-                else -> "다시 짜면서 옮겼어요 ($cause)."
+                old.date == restDay -> tr("${day}에 쉬어서 옮겼어요.", "Moved because you rested on $day.")
+                bad != null -> tr("$day $bad 예보를 피해 옮겼어요.", "Moved to avoid the forecast for $day: $bad.")
+                else -> tr("다시 짜면서 옮겼어요 ($cause).", "Moved while replanning ($cause).")
             }
         }
         SessionChange(a.activity, a.start, a.part, old?.start, why)

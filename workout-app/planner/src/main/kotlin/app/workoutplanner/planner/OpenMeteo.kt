@@ -45,7 +45,7 @@ object OpenMeteo {
      * 다음 값이 없는 마지막 시간과 기온이 없는 시간은 뺌 (예보 없음).
      */
     fun weather(json: String, zone: ZoneId): List<WeatherHour> {
-        val h = hourly(json, "날씨")
+        val h = hourly(json, tr("날씨", "Weather"))
         val times = times(h, zone)
         val temp = h.numbers("temperature_2m")
         val rain = h.numbers("precipitation")
@@ -58,7 +58,7 @@ object OpenMeteo {
 
     /** 미세먼지 나쁨 이상인 시간 (PM10·PM2.5 중 하나라도). 예보가 없는 시간은 나쁘지 않은 것으로 봄 */
     fun dustBad(json: String, zone: ZoneId): Set<LocalDateTime> {
-        val h = hourly(json, "미세먼지")
+        val h = hourly(json, tr("미세먼지", "Air quality"))
         val pm10 = h.numbers("pm10")
         val pm25 = h.numbers("pm2_5")
         return times(h, zone).filterIndexed { i, _ ->
@@ -71,9 +71,9 @@ object OpenMeteo {
             Json.parseToJsonElement(text) as? JsonObject
         } catch (e: SerializationException) {
             null
-        } ?: throw WeatherApiException("$what 응답을 못 읽음: ${text.take(100)}")
-        if (root["error"]?.jsonPrimitive?.booleanOrNull == true) throw WeatherApiException("$what 오류: ${root["reason"]?.jsonPrimitive?.contentOrNull}")
-        return root["hourly"]?.jsonObject ?: throw WeatherApiException("$what 응답에 시간별 예보가 없음")
+        } ?: throw WeatherApiException(tr("$what 응답을 못 읽음: ${text.take(100)}", "$what: couldn't read the response: ${text.take(100)}"))
+        if (root["error"]?.jsonPrimitive?.booleanOrNull == true) throw WeatherApiException(tr("$what 오류: ", "$what error: ") + root["reason"]?.jsonPrimitive?.contentOrNull)
+        return root["hourly"]?.jsonObject ?: throw WeatherApiException(tr("$what 응답에 시간별 예보가 없음", "$what: no hourly forecast in the response"))
     }
 
     private fun JsonObject.numbers(key: String) = this[key]?.jsonArray?.map { it.jsonPrimitive.doubleOrNull }.orEmpty()

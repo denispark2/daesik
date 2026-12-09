@@ -16,6 +16,7 @@ import app.workoutplanner.planner.sessionChanges
 import app.workoutplanner.planner.withSessions
 import app.workoutplanner.reminder.Reminders
 import androidx.core.app.NotificationManagerCompat
+import app.workoutplanner.planner.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
@@ -125,7 +126,7 @@ object PlanOps {
         val current = snap.plan
         if (current != null && PlanJson.toJson(current) != PlanJson.toJson(p.base)) {
             val from = maxOf(LocalDateTime.parse(p.from), LocalDateTime.now())
-            replan(ctx, from, rp?.cause ?: "다시 짜기", r, p.dropTodayFrom?.let(LocalDate::parse))
+            replan(ctx, from, rp?.cause ?: tr("다시 짜기", "replan"), r, p.dropTodayFrom?.let(LocalDate::parse))
             return Accept.REPLANNED_AGAIN
         }
         commit(ctx, p.proposed, r)
