@@ -45,7 +45,7 @@ data class ManualEntry(val session: PlannedSession?)
  * - 규칙 저장 / 오늘 못 함 / 알림 [다시 짜기] / 날씨 → 남은 시간만 다시 짜서 보여주고,
  *   [이걸로 바꾸기]를 눌러야 계획이 바뀜 ([지금 계획 유지]면 그대로)
  * - 삼성헬스: 앱 열 때마다 기록을 맞춤 — 새 기록·시간 수정·삭제가 그대로 앱 기록이 됨 (PlanOps.sync)
- * - 날씨: 앱 열 때·매일 아침 기상청·에어코리아 예보를 받아 기준이 바뀌면 남은 시간 다시 짬 (WeatherSync)
+ * - 날씨: 앱 열 때·매일 아침 Open-Meteo 예보를 받아 기준이 바뀌면 남은 시간 다시 짬 (WeatherSync)
  */
 class WorkoutModel(private val context: Context) {
     private val store = Store(context)

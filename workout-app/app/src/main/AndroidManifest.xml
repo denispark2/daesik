@@ -10,7 +10,7 @@
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
     <!-- 앱을 안 열어도 자동 확인 (지원하는 폰만) -->
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
-    <!-- 날씨: 기상청·에어코리아 예보 받기, 폰 위치 한 번 (대략 위치) -->
+    <!-- 날씨: Open-Meteo 예보 받기, 폰 위치 한 번 (대략 위치) -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 

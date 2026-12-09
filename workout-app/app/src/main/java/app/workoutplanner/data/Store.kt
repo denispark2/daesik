@@ -50,11 +50,11 @@ data class PendingReplan(
     val proposed: WeekPlan,
 )
 
-/** 받아 둔 날씨 (기상청 시간별 + 에어코리아 미세먼지). fetchedAt = "yyyy-MM-ddTHH:mm". */
+/** 받아 둔 날씨 (Open-Meteo 시간별 날씨·미세먼지). fetchedAt = "yyyy-MM-ddTHH:mm". */
 @Serializable
 data class WeatherCache(val fetchedAt: String, val hours: List<WeatherHour>, val note: String? = null)
 
-/** 날씨 받을 위치 (폰 위치 한 번). adminArea = 시·도 이름 (미세먼지 권역용). 폰 안에만 저장. */
+/** 날씨 받을 위치 (폰 위치 한 번). adminArea = 시·도 이름 (화면 표시용). 폰 안에 저장, 예보를 물을 때 약 1km 단위로만 보냄. */
 @Serializable
 data class SavedLocation(val lat: Double, val lon: Double, val adminArea: String?)
 
