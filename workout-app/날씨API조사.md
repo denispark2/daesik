@@ -31,3 +31,10 @@
 - Open-Meteo 문서(모델 표): https://open-meteo.com/en/docs
 - Open-Meteo 가격·약관: https://open-meteo.com/en/pricing , https://open-meteo.com/en/terms , https://open-meteo.com/
 - OpenWeatherMap 가격: https://openweathermap.org/price
+
+## 폰 날씨 앱에서 받을 수 있나 (2026-12-09 조사)
+결론: **정식 방법을 못 찾음. 기상청 유지.**
+- **삼성 날씨:** 다른 앱에 예보를 넘겨주는 공식 개발자 API·문서를 못 찾음. Health Connect처럼 여러 앱이 날씨를 나눠 쓰는 안드로이드 공통 창구도 못 찾음. 화면·위젯 글자를 읽거나 삼성 앱의 키를 꺼내 쓰는 방법은 쉽게 깨지거나 허락되지 않은 방식이라 안 씀
+- **구글 Weather API:** 폰 앱 연동이 아니라 별도 서비스. 한국은 지원 지역에서 빠져 있음
+- **키 없이 되는 대안:** 위 표의 Open-Meteo (비상업용 무료, 7일). 12/08 밤에 바꾸려다 기상청으로 정함
+- 출처: https://developers.google.com/maps/documentation/weather/faq?hl=ko (한국 제외), https://gadgetbridge.org/internals/development/weather-support/ (다른 앱이 날씨를 받으려면 보내 주는 기능이 있는 날씨 앱이 따로 필요한 예)
