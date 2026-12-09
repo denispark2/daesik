@@ -22,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.workoutplanner.data.WorkoutModel
@@ -48,7 +47,7 @@ internal fun ReminderDialog(model: WorkoutModel, now: LocalDateTime, onClose: ()
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = C.card,
-        title = { Text("운동 전 알림", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+        title = { DialogTitle("운동 전 알림") },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

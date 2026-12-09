@@ -158,7 +158,7 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
             }
             Column {
                 Pill("처음 질문 다시 하기", { model.restartOnboarding() }, ghost = true)
-                Pill("규칙 JSON 편집", { jsonOpen = true }, ghost = true)
+                Pill("조건 JSON 편집", { jsonOpen = true }, ghost = true)
                 Pill("rules.json 가져오기", {
                     val f = File(ctx.getExternalFilesDir(null), "rules.json")
                     msg = if (!f.exists()) "파일 없음: ${f.absolutePath}" else runCatching { draft = PlanJson.rules(f.readText()); "가져옴 — 저장을 눌러야 적용돼요" }
@@ -282,7 +282,7 @@ private fun JsonDialog(rules: Rules, onClose: () -> Unit, onApply: (Rules) -> Un
     var err by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("규칙 JSON") },
+        title = { DialogTitle("조건 JSON") },
         text = {
             Column {
                 OutlinedTextField(text, { text = it }, textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp),

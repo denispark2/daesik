@@ -253,7 +253,7 @@ internal class Planner(private val req: PlanRequest) {
             val what = slots.mapNotNull { forbidden(it) }.distinct().joinToString("·")
             return "운동 가능한 시간이 모두 $what 예보 (실외 운동 조건이 우선)"
         }
-        return "하루 최대 개수·운동 사이 간격·운동 규칙과 겹침"
+        return "하루 최대 개수·운동 사이 간격·운동 조건과 겹침"
     }
 
     // ---------- ③·④ 빈 시간 채우기 ----------

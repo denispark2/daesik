@@ -127,7 +127,7 @@ private fun Working(text: String) {
             Spacer(Modifier.height(14.dp))
             Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = C.ink)
             Spacer(Modifier.height(4.dp))
-            Text("규칙이 많으면 몇 초 걸려요", fontSize = 12.sp, color = C.sub)
+            Text("조건이 많으면 몇 초 걸려요", fontSize = 12.sp, color = C.sub)
         }
     }
 }
@@ -139,7 +139,7 @@ private fun Working(text: String) {
 private fun RecordDialog(model: WorkoutModel, ask: RecordAsk) = AlertDialog(
     onDismissRequest = { model.recordAsk = null },
     containerColor = C.card,
-    title = { Text("기록 확인", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+    title = { DialogTitle("기록 확인") },
     text = { Text(ask.text, fontSize = 14.sp) },
     confirmButton = { TextButton({ model.recordAsk = null; model.manual = ManualEntry(ask.session) }) { Text("직접 입력") } },
     dismissButton = {
