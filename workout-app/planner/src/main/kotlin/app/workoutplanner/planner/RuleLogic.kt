@@ -26,10 +26,11 @@ internal class RuleLogic(val rules: Rules, weatherList: List<WeatherHour>) {
 
     /** 그날 시설이 종일 닫혀 있으면 이유, 아니면 null */
     fun facilityClosure(f: Facility, date: LocalDate): String? {
-        f.closures.firstOrNull { date in it }?.let { return "${f.name} ${it.label}" }
+        f.closures.firstOrNull { date in it }?.let { return "${shownName(f.name)} ${it.label}" }
         val nth = (date.dayOfMonth - 1) / 7 + 1
         f.closedNthWeekdays.firstOrNull { it.day == date.dayOfWeek && nth in it.nth }?.let {
-            return "${f.name} ${it.nth.joinToString("·") { n -> ordinal(n) }}째 ${dayName(it.day)}요일 휴관"
+            val nths = it.nth.joinToString(listSep) { n -> ordinal(n) }
+            return tr("${f.name} ${nths}째 ${dayName(it.day)}요일 휴관", "${shownName(f.name)} closed every $nths ${dayName(it.day)}")
         }
         return null
     }
@@ -83,11 +84,11 @@ internal class RuleLogic(val rules: Rules, weatherList: List<WeatherHour>) {
         val all = mutableListOf<Triple<String, Severity, Double>>()
         if (isOutdoor(a)) {
             val w = rules.weather
-            if (hasPrecip(start, end)) all += Triple("비·눈", w.precipitation, 1.0)
-            if (hasDust(start, end)) all += Triple("미세먼지 나쁨", w.dust, 1.0)
+            if (hasPrecip(start, end)) all += Triple(tr("비·눈", "rain/snow"), w.precipitation, 1.0)
+            if (hasDust(start, end)) all += Triple(tr("미세먼지 나쁨", "poor air quality"), w.dust, 1.0)
             w.temp?.let { r ->
-                minTemp(start, end)?.let { if (it < r.min) all += Triple("${r.min}℃ 미만", Severity.FORBID, r.min - it) }
-                maxTemp(start, end)?.let { if (it > r.max) all += Triple("${r.max}℃ 초과", Severity.FORBID, it - r.max) }
+                minTemp(start, end)?.let { if (it < r.min) all += Triple(tr("${r.min}℃ 미만", "below ${r.min}℃"), Severity.FORBID, r.min - it) }
+                maxTemp(start, end)?.let { if (it > r.max) all += Triple(tr("${r.max}℃ 초과", "above ${r.max}℃"), Severity.FORBID, it - r.max) }
             }
         }
         return Hits(
@@ -135,7 +136,9 @@ internal class RuleLogic(val rules: Rules, weatherList: List<WeatherHour>) {
 }
 
 private val DAY_NAMES = arrayOf("월", "화", "수", "목", "금", "토", "일")
-internal fun dayName(d: DayOfWeek) = DAY_NAMES[d.value - 1]
-private fun ordinal(n: Int) = when (n) {
+private val DAY_NAMES_EN = arrayOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+/** "월" / "Mon" */
+fun dayName(d: DayOfWeek): String = tr(DAY_NAMES[d.value - 1], DAY_NAMES_EN[d.value - 1])
+private fun ordinal(n: Int) = if (!isKorean) when (n) { 1 -> "1st"; 2 -> "2nd"; 3 -> "3rd"; else -> "${n}th" } else when (n) {
     1 -> "첫"; 2 -> "둘"; 3 -> "셋"; 4 -> "넷"; 5 -> "다섯"; else -> "$n"
 }

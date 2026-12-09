@@ -9,8 +9,8 @@ object TimeChoices {
     private val LocalTime.minutes get() = hour * 60 + minute
 
     /** 이 시각이 안 되는 이유 (되면 null) */
-    fun startProblem(start: LocalTime) = if (start.minutes > 23 * 60) "시작은 23:00까지 맞출 수 있어요" else null
-    fun endProblem(start: LocalTime, end: LocalTime) = if (end <= start) "끝은 시작($start)보다 늦어야 해요" else null
+    fun startProblem(start: LocalTime) = if (start.minutes > 23 * 60) tr("시작은 23:00까지 맞출 수 있어요", "The latest start is 23:00") else null
+    fun endProblem(start: LocalTime, end: LocalTime) = if (end <= start) tr("끝은 시작($start)보다 늦어야 해요", "The end must be later than the start ($start)") else null
 
     /** 시작을 바꿈. 끝이 시작보다 늦지 않게 되면 끝을 1시간 뒤로 */
     fun withStart(w: TimeWindow, start: LocalTime) =

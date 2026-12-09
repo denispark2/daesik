@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.sp
 import app.workoutplanner.R
+import app.workoutplanner.planner.tr
 import java.time.LocalTime
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -112,7 +113,7 @@ private fun <T> DialField(
     var open by remember { mutableStateOf(false) }
     Row(
         modifier.clip(ITEM_SHAPE).background(C.soft).border(1.dp, C.edge, ITEM_SHAPE)
-            .clickable(role = Role.Button, onClickLabel = "$label 맞추기") { open = true }.padding(horizontal = 12.dp, vertical = 11.dp),
+            .clickable(role = Role.Button, onClickLabel = tr("$label 맞추기", "Set $label")) { open = true }.padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(shown, fontSize = 16.sp, color = C.ink, maxLines = 1, modifier = Modifier.weight(1f).semantics { contentDescription = "$label $shown" })
@@ -132,8 +133,8 @@ private fun <T> DialField(
                 Text(bad.orEmpty(), fontSize = 12.sp, color = C.miss, modifier = Modifier.padding(top = 8.dp))
             }
         },
-        confirmButton = { TextButton({ open = false; onDone(value) }, enabled = bad == null) { Text("확인") } },
-        dismissButton = { TextButton({ open = false }) { Text("닫기") } },
+        confirmButton = { TextButton({ open = false; onDone(value) }, enabled = bad == null) { Text(tr("확인", "OK")) } },
+        dismissButton = { TextButton({ open = false }) { Text(tr("닫기", "Close")) } },
     )
 }
 
@@ -144,20 +145,20 @@ private fun minuteOptions(step: Int, now: Int) = ((0..59 step step) + now).disti
 private fun RowScope.TimeDials(t: LocalTime, step: Int, rows: Int = 5, onChange: (LocalTime) -> Unit) {
     val hours = remember { (0..23).toList() }
     val minutes = remember { minuteOptions(step, t.minute) }
-    Wheel("시", hours, t.hour, { "${it}시" }, Modifier.weight(1f), rows) { onChange(t.withHour(it)) }
-    Wheel("분", minutes, t.minute, { "%02d분".format(it) }, Modifier.weight(1f), rows) { onChange(t.withMinute(it)) }
+    Wheel(tr("시", "Hour"), hours, t.hour, { tr("${it}시", "%02d".format(it)) }, Modifier.weight(1f), rows) { onChange(t.withHour(it)) }
+    Wheel(tr("분", "Minute"), minutes, t.minute, { "%02d".format(it) + tr("분", "") }, Modifier.weight(1f), rows) { onChange(t.withMinute(it)) }
 }
 
 @Composable
 private fun RowScope.DurationDials(m: Int, range: IntRange, step: Int, rows: Int = 5, onChange: (Int) -> Unit) {
     val hours = remember { (0..maxOf(range.last, m) / 60).toList() }
     val minutes = remember { minuteOptions(step, m % 60) }
-    Wheel("시간", hours, m / 60, { "${it}시간" }, Modifier.weight(1f), rows) { onChange(it * 60 + m % 60) }
-    Wheel("분", minutes, m % 60, { "${it}분" }, Modifier.weight(1f), rows) { onChange(m / 60 * 60 + it) }
+    Wheel(tr("시간", "Hours"), hours, m / 60, { tr("${it}시간", "$it h") }, Modifier.weight(1f), rows) { onChange(it * 60 + m % 60) }
+    Wheel(tr("분", "Minute"), minutes, m % 60, { tr("${it}분", "$it min") }, Modifier.weight(1f), rows) { onChange(m / 60 * 60 + it) }
 }
 
-internal fun durationText(m: Int) = listOfNotNull("${m / 60}시간".takeIf { m >= 60 }, "${m % 60}분".takeIf { m % 60 != 0 || m == 0 }).joinToString(" ")
-private fun durationProblem(m: Int, range: IntRange) = if (m in range) null else "${durationText(range.first)}~${durationText(range.last)} 사이로 맞춰 주세요"
+internal fun durationText(m: Int) = listOfNotNull(tr("${m / 60}시간", "${m / 60} h").takeIf { m >= 60 }, tr("${m % 60}분", "${m % 60} min").takeIf { m % 60 != 0 || m == 0 }).joinToString(" ")
+private fun durationProblem(m: Int, range: IntRange) = if (m in range) null else tr("${durationText(range.first)}~${durationText(range.last)} 사이로 맞춰 주세요", "Set between ${durationText(range.first)} and ${durationText(range.last)}")
 
 // ---------- 창 안에 바로 보이는 다이얼 (3줄) ----------
 

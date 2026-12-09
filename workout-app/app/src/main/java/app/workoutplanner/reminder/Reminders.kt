@@ -21,6 +21,7 @@ import app.workoutplanner.planner.PlannedSession
 import app.workoutplanner.planner.Reasons
 import app.workoutplanner.planner.RecordMatcher
 import app.workoutplanner.planner.Rules
+import app.workoutplanner.planner.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -50,7 +51,7 @@ object Reminders {
 
     fun ensureChannel(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "운동 알림", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, tr("운동 알림", "Workout reminders"), NotificationManager.IMPORTANCE_HIGH))
     }
 
     private fun code(s: PlannedSession, kind: Int) =
@@ -81,8 +82,8 @@ object Reminders {
                 if (at > now) {
                     val i = Intent(ctx, ReminderReceiver::class.java)
                         .putExtra(EXTRA_START, millis(s.start))
-                        .putExtra(EXTRA_TITLE, "${s.start.format(HM)} ${Reasons.what(s)} — ${rules.reminderMinutesBefore}분 전")
-                        .putExtra(EXTRA_TEXT, "${s.start.format(HM)}–${s.end.format(HM)} · ${s.minutes}분. 출발 준비하세요")
+                        .putExtra(EXTRA_TITLE, tr("${s.start.format(HM)} ${Reasons.what(s)} — ${rules.reminderMinutesBefore}분 전", "${Reasons.what(s)} at ${s.start.format(HM)}, in ${rules.reminderMinutesBefore} min"))
+                        .putExtra(EXTRA_TEXT, tr("${s.start.format(HM)}–${s.end.format(HM)} · ${s.minutes}분. 출발 준비하세요", "${s.start.format(HM)}–${s.end.format(HM)} · ${s.minutes} min. Time to get ready"))
                     val c = code(s, 0)
                     set(ctx, at, PendingIntent.getBroadcast(ctx, c, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
                     codes += c
@@ -101,7 +102,7 @@ object Reminders {
 
     /** 확인용: 10초 뒤 알림 */
     fun test(ctx: Context) {
-        val i = Intent(ctx, ReminderReceiver::class.java).putExtra(EXTRA_TITLE, "테스트 알림").putExtra(EXTRA_TEXT, "운동 전에 이렇게 와요")
+        val i = Intent(ctx, ReminderReceiver::class.java).putExtra(EXTRA_TITLE, tr("테스트 알림", "Test reminder")).putExtra(EXTRA_TEXT, tr("운동 전에 이렇게 와요", "This is how it looks before a workout"))
         val pi = PendingIntent.getBroadcast(ctx, 1, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         ctx.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 10_000, pi)
     }
@@ -147,10 +148,10 @@ object Reminders {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), flags,
         )
         val skip = PendingIntent.getBroadcast(ctx, id, Intent(ctx, ActionReceiver::class.java).setAction(ACTION_SKIP).putExtra(EXTRA_KEY, key), flags)
-        val n = builder(ctx, "운동 확인", question)
-            .addAction(0, "직접 입력", open(ACTION_MANUAL))
-            .addAction(0, "다시 짜기", open(ACTION_REPLAN))
-            .addAction(0, "넘기기", skip)
+        val n = builder(ctx, tr("운동 확인", "Workout check"), question)
+            .addAction(0, tr("직접 입력", "Log manually"), open(ACTION_MANUAL))
+            .addAction(0, tr("다시 짜기", "Replan"), open(ACTION_REPLAN))
+            .addAction(0, tr("넘기기", "Skip"), skip)
             .build()
         NotificationManagerCompat.from(ctx).notify(id, n)
     }
@@ -158,7 +159,7 @@ object Reminders {
     internal fun onAlarm(ctx: Context, intent: Intent) {
         // 알람이 늦게 와서 이미 시작 시각이 지났으면 'n분 전'은 틀린 말 → 안 띄움
         if (System.currentTimeMillis() >= intent.getLongExtra(EXTRA_START, Long.MAX_VALUE)) return
-        show(ctx, intent.getStringExtra(EXTRA_TITLE) ?: "운동 알림", intent.getStringExtra(EXTRA_TEXT) ?: "", intent.hashCode())
+        show(ctx, intent.getStringExtra(EXTRA_TITLE) ?: tr("운동 알림", "Workout reminders"), intent.getStringExtra(EXTRA_TEXT) ?: "", intent.hashCode())
     }
 
     internal fun onAction(ctx: Context, intent: Intent, done: () -> Unit) {
@@ -189,7 +190,7 @@ object Reminders {
                     ask(
                         ctx, key,
                         if (synced != null) RecordMatcher.question(s, list, rules)
-                        else "${s.start.format(HM)} ${Reasons.what(s)} 했어요? 삼성헬스 기록을 읽을 수 없어서 직접 입력해 주세요.",
+                        else tr("${s.start.format(HM)} ${Reasons.what(s)} 했어요? 삼성헬스 기록을 읽을 수 없어서 직접 입력해 주세요.", "Did you do ${Reasons.what(s)} at ${s.start.format(HM)}? We can't read Samsung Health, so please log it manually."),
                     )
                 }
             } finally {

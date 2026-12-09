@@ -19,6 +19,8 @@ import app.workoutplanner.data.Store
 import app.workoutplanner.data.WeatherCache
 import app.workoutplanner.planner.OpenMeteo
 import app.workoutplanner.planner.WeatherApiException
+import app.workoutplanner.planner.monthDay
+import app.workoutplanner.planner.tr
 import app.workoutplanner.planner.weatherChanged
 import app.workoutplanner.planner.withDust
 import app.workoutplanner.reminder.Reminders
@@ -115,35 +117,35 @@ object WeatherSync {
         val now = LocalDateTime.now()
         val last = snap.weather?.fetchedAt?.let { runCatching { LocalDateTime.parse(it, AT) }.getOrNull() }
         if (!force && last != null && ChronoUnit.MINUTES.between(last, now) < RECENT_MINUTES) {
-            return@withContext Outcome(snap.weather?.note ?: "날씨 ${last.format(HM)}에 받음")
+            return@withContext Outcome(snap.weather?.note ?: tr("날씨 ${last.format(HM)}에 받음", "Forecast updated at ${last.format(HM)}"))
         }
         val loc = snap.location ?: locate(ctx)
-            ?: return@withContext Outcome("위치가 없어 날씨를 못 받아요. '내 설정' → 실외 운동 조건에서 위치 받기를 눌러 주세요")
+            ?: return@withContext Outcome(tr("위치가 없어 날씨를 못 받아요. '내 설정' → 실외 운동 조건에서 위치 받기를 눌러 주세요", "No location, so no forecast. Tap Get location in Settings → Outdoor conditions"))
         val zone = ZoneId.systemDefault()
         val hours = try {
-            OpenMeteo.weather(get(OpenMeteo.weatherUrl(loc.lat, loc.lon, zone)), zone).ifEmpty { throw WeatherApiException("예보가 비어 있음") }
+            OpenMeteo.weather(get(OpenMeteo.weatherUrl(loc.lat, loc.lon, zone)), zone).ifEmpty { throw WeatherApiException(tr("예보가 비어 있음", "the forecast is empty")) }
         } catch (e: Exception) {
-            return@withContext Outcome("날씨 예보를 못 받았어요: ${e.message} (전에 받은 날씨로 계속)")
+            return@withContext Outcome(tr("날씨 예보를 못 받았어요: ${e.message} (전에 받은 날씨로 계속)", "Couldn't get the forecast: ${e.message} (using the last one)"))
         }
         var dustNote: String? = null
         val dust = try {
             OpenMeteo.dustBad(get(OpenMeteo.airUrl(loc.lat, loc.lon, zone)), zone)
         } catch (e: Exception) {
-            dustNote = "미세먼지 예보는 못 받아 전에 받은 것으로 계속: ${e.message}"
+            dustNote = tr("미세먼지 예보는 못 받아 전에 받은 것으로 계속: ${e.message}", "Couldn't get air quality, using the last one: ${e.message}")
             snap.weather?.hours.orEmpty().filter { it.dustBad }.map { it.time }.toSet()
         }
         val merged = withDust(hours, dust)
         val until = hours.last().time
-        val note = listOfNotNull("날씨 ${now.format(HM)}에 받음 (${until.monthValue}/${until.dayOfMonth}까지)", dustNote).joinToString(" · ")
+        val note = listOfNotNull(tr("날씨 ${now.format(HM)}에 받음 (${until.monthValue}/${until.dayOfMonth}까지)", "Forecast updated at ${now.format(HM)} (until ${monthDay(until.toLocalDate())})"), dustNote).joinToString(" · ")
         store.writeWeather(WeatherCache(now.format(AT), merged, note))
 
         val rules = snap.rules ?: return@withContext Outcome(note)
         if (snap.plan == null || !weatherChanged(snap.weather?.hours.orEmpty(), merged, rules.weather, now)) {
             return@withContext Outcome(note)
         }
-        val rp = PlanOps.replan(ctx, now, "날씨 예보 바뀜", rules, dropTodayFrom = null, onlyIfChanged = true)
-            ?: return@withContext Outcome("$note · 예보가 바뀌었지만 계획은 그대로")
-        Outcome("$note · 예보가 바뀌어 남은 계획을 다시 짰어요 (${rp.at}). '플랜' 탭에서 바꿀지 골라 주세요", replanned = true)
+        val rp = PlanOps.replan(ctx, now, tr("날씨 예보 바뀜", "forecast changed"), rules, dropTodayFrom = null, onlyIfChanged = true)
+            ?: return@withContext Outcome(tr("$note · 예보가 바뀌었지만 계획은 그대로", "$note · The forecast changed but your plan stays the same"))
+        Outcome(tr("$note · 예보가 바뀌어 남은 계획을 다시 짰어요 (${rp.at}). '플랜' 탭에서 바꿀지 골라 주세요", "$note · The forecast changed, so we replanned the rest of the week (${rp.at}). Choose in the Plan tab"), replanned = true)
     }
 
     private val HM = DateTimeFormatter.ofPattern("M/d HH:mm")
@@ -172,7 +174,7 @@ class WeatherReceiver : BroadcastReceiver() {
                     PlanOps.sync(context)
                     WeatherSync.refresh(context, force = true)
                 }
-                if (out.replanned) Reminders.show(context, "날씨 때문에 다시 짠 계획이 있어요", out.message, 7001, Reminders.ACTION_SHOW_REPLAN)
+                if (out.replanned) Reminders.show(context, tr("날씨 때문에 다시 짠 계획이 있어요", "New plan because of the weather"), out.message, 7001, Reminders.ACTION_SHOW_REPLAN)
             } finally {
                 p.finish()
             }

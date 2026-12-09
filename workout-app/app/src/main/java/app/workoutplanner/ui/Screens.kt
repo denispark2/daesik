@@ -49,10 +49,12 @@ import app.workoutplanner.data.PlanOps
 import app.workoutplanner.data.RecordAsk
 import app.workoutplanner.data.WorkoutModel
 import app.workoutplanner.planner.PlannedSession
+import app.workoutplanner.planner.monthDay
+import app.workoutplanner.planner.tr
 
 /** 이름, 아이콘. 설정 아이콘만 고른 탭용 그림이 따로 (안쪽 동그라미가 바탕색) */
-private val TABS = listOf(
-    "오늘" to R.drawable.ic_home, "플랜" to R.drawable.ic_plan, "기록" to R.drawable.ic_record, "내 설정" to R.drawable.ic_settings,
+private val TABS get() = listOf(
+    tr("오늘", "Today") to R.drawable.ic_home, tr("플랜", "Plan") to R.drawable.ic_plan, tr("기록", "Records") to R.drawable.ic_record, tr("내 설정", "Settings") to R.drawable.ic_settings,
 )
 
 @Composable
@@ -127,7 +129,7 @@ private fun Working(text: String) {
             Spacer(Modifier.height(14.dp))
             Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = C.ink)
             Spacer(Modifier.height(4.dp))
-            Text("조건이 많으면 몇 초 걸려요", fontSize = 12.sp, color = C.sub)
+            Text(tr("조건이 많으면 몇 초 걸려요", "This can take a few seconds"), fontSize = 12.sp, color = C.sub)
         }
     }
 }
@@ -139,13 +141,13 @@ private fun Working(text: String) {
 private fun RecordDialog(model: WorkoutModel, ask: RecordAsk) = AlertDialog(
     onDismissRequest = { model.recordAsk = null },
     containerColor = C.card,
-    title = { DialogTitle("기록 확인") },
+    title = { DialogTitle(tr("기록 확인", "Check record")) },
     text = { Text(ask.text, fontSize = 14.sp) },
-    confirmButton = { TextButton({ model.recordAsk = null; model.manual = ManualEntry(ask.session) }) { Text("직접 입력") } },
+    confirmButton = { TextButton({ model.recordAsk = null; model.manual = ManualEntry(ask.session) }) { Text(tr("직접 입력", "Log manually")) } },
     dismissButton = {
         Row {
-            TextButton({ model.recordAsk = null; model.replanAfterCheck(PlanOps.key(ask.session)) }) { Text("다시 짜기") }
-            TextButton({ model.recordAsk = null }) { Text("닫기") }
+            TextButton({ model.recordAsk = null; model.replanAfterCheck(PlanOps.key(ask.session)) }) { Text(tr("다시 짜기", "Replan")) }
+            TextButton({ model.recordAsk = null }) { Text(tr("닫기", "Close")) }
         }
     },
 )
@@ -160,10 +162,10 @@ private fun RecordScreen(model: WorkoutModel, toToday: () -> Unit) {
         .filter { it.date.year == now.year && it.date.monthValue == now.monthValue }
     val done = list.filter { it.done }
 
-    Title("기록", "꾸준함이 쌓이는 곳")
+    Title(tr("기록", "Records"), tr("꾸준함이 쌓이는 곳", "Where consistency adds up"))
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.okSoft).padding(4.dp)) {
-            listOf(false to "이번 주", true to "이번 달").forEach { (m, name) ->
+            listOf(false to tr("이번 주", "This week"), true to tr("이번 달", "This month")).forEach { (m, name) ->
                 val on = m == month
                 Text(
                     name, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) C.ok else C.sub, textAlign = TextAlign.Center,
@@ -173,18 +175,25 @@ private fun RecordScreen(model: WorkoutModel, toToday: () -> Unit) {
             }
         }
         Row(Modifier.padding(top = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Total("완료한 운동", done.size, "회", Modifier.weight(1f))
-            Total("총 운동 시간", done.sumOf { it.shownMinutes }, "분", Modifier.weight(1f))
+            Total(tr("완료한 운동", "Workouts done"), done.size, tr("회", ""), Modifier.weight(1f))
+            Total(tr("총 운동 시간", "Total time"), done.sumOf { it.shownMinutes }, tr("분", "min"), Modifier.weight(1f))
         }
         model.syncNote?.let { Text(it, fontSize = 12.sp, color = C.ok, modifier = Modifier.fillMaxWidth().clip(PANEL_SHAPE).background(C.okSoft).padding(12.dp)) }
-        if (list.isEmpty()) EmptyRecords(if (model.history.isEmpty()) "첫 운동을 기다리고 있어요" else "${if (month) "이번 달" else "이번 주"} 첫 운동을 기다려요", toToday)
+        if (list.isEmpty()) EmptyRecords(
+            when {
+                model.history.isEmpty() -> tr("첫 운동을 기다리고 있어요", "Waiting for your first workout")
+                month -> tr("이번 달 첫 운동을 기다려요", "Waiting for this month's first workout")
+                else -> tr("이번 주 첫 운동을 기다려요", "Waiting for this week's first workout")
+            },
+            toToday,
+        )
         else Card {
             list.sortedByDescending { it.start }.forEachIndexed { i, s ->
                 if (i > 0) HorizontalDivider(color = C.line)
                 RecordRow(model, s)
             }
         }
-        Pill("+ 운동 직접 기록", { model.manual = ManualEntry(null) }, ghost = true, modifier = Modifier)
+        Pill(tr("+ 운동 직접 기록", "+ Log a workout"), { model.manual = ManualEntry(null) }, ghost = true, modifier = Modifier)
         Source(model)
     }
 }
@@ -205,9 +214,9 @@ private fun EmptyRecords(title: String, toToday: () -> Unit) = Column(
 ) {
     Glyph(R.drawable.ic_calendar_check)
     Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = C.ink)
-    Text("운동을 마치면 이곳에\n나만의 기록이 쌓여요.", fontSize = 13.sp, color = C.sub, textAlign = TextAlign.Center)
+    Text(tr("운동을 마치면 이곳에\n나만의 기록이 쌓여요.", "Finish a workout and\nyour records build up here."), fontSize = 13.sp, color = C.sub, textAlign = TextAlign.Center)
     Text(
-        "오늘 운동 확인", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = C.ok, textAlign = TextAlign.Center,
+        tr("오늘 운동 확인", "See today's workout"), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = C.ok, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.okSoft).clickable(role = Role.Button, onClick = toToday).padding(11.dp),
     )
 }
@@ -218,22 +227,22 @@ private fun RecordRow(model: WorkoutModel, s: PlannedSession) = Column(Modifier.
         Column(Modifier.weight(1f)) {
             ExerciseName(s.name, s.part, color(s))
             Text(
-                "${s.date.monthValue}/${s.date.dayOfMonth} ${dayLabel(s.date)} ${span(s)}" + if (s.done) " · ${s.shownMinutes}분" else "",
+                tr("${s.date.monthValue}/${s.date.dayOfMonth} ${dayLabel(s.date)}", "${dayLabel(s.date)}, ${monthDay(s.date)}") + " ${span(s)}" + if (s.done) tr(" · ${s.shownMinutes}분", " · ${s.shownMinutes} min") else "",
                 fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(start = 16.dp, top = 2.dp),
             )
         }
-        if (s.done) Chip("완료", C.ok, C.okSoft) else LinkText("기록 확인") { model.checkRecord(s) }
+        if (s.done) Chip(tr("완료", "Done"), C.ok, C.okSoft) else LinkText(tr("기록 확인", "Check record")) { model.checkRecord(s) }
     }
     if (s.done) DoneActions(model, s, Modifier.padding(start = 16.dp))
 }
 
 @Composable
 private fun Source(model: WorkoutModel) = Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-    Section("기록을 가져오는 곳")
+    Section(tr("기록을 가져오는 곳", "Where records come from"))
     HealthLink(model)
-    if (model.syncedAt != null) Pill("지금 맞추기", { model.syncNow() }, ghost = true, modifier = Modifier)
+    if (model.syncedAt != null) Pill(tr("지금 맞추기", "Sync now"), { model.syncNow() }, ghost = true, modifier = Modifier)
     Text(
-        "앱을 열 때와 운동이 끝나고 ${model.rules.recordCheck.delayMinutes}분 뒤에 맞춰요. 삼성헬스에서 고치거나 지운 기록도 그대로 따라가요.\n걷기는 운동 횟수에 포함하지 않아요.",
+        tr("앱을 열 때와 운동이 끝나고 ${model.rules.recordCheck.delayMinutes}분 뒤에 맞춰요. 삼성헬스에서 고치거나 지운 기록도 그대로 따라가요.\n걷기는 운동 횟수에 포함하지 않아요.", "Syncs when you open the app and ${model.rules.recordCheck.delayMinutes} min after a workout ends. Edits and deletions in Samsung Health carry over.\nWalking doesn't count as a workout."),
         fontSize = 12.sp, color = C.sub,
     )
 }

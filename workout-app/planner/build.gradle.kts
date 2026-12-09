@@ -21,6 +21,8 @@ dependencies {
 }
 
 tasks.test {
+    // 문장 비교 테스트는 한국어 기준 (영어는 LangTest 에서 바꿔 확인)
+    systemProperty("user.language", "ko")
     useJUnitPlatform()
     // 개인 규칙 테스트용 폴더 (저장소 밖, gitignore). 없으면 그 테스트는 건너뜀
     systemProperty("personalDataDir", rootProject.file("../data/workout").absolutePath)

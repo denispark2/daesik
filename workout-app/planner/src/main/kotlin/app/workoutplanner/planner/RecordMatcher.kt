@@ -86,8 +86,8 @@ object RecordMatcher {
         val tol = rules.recordCheck.toleranceMinutes.toLong()
         val other = sessions.firstOrNull { it.fromHealth && it.start < s.end.plusMinutes(tol) && s.start.minusMinutes(tol) < it.shownEnd }
         val what = "${s.start.format(HM)} ${Reasons.what(s)}"
-        return if (other != null) "$what 대신 ${other.name} 기록이 있어요. 남은 계획을 맞춰 다시 짤까요?"
-        else "$what 기록이 삼성헬스에 없어요. 했으면 직접 입력하고, 안 했으면 다시 짜요."
+        return if (other != null) tr("$what 대신 ${other.name} 기록이 있어요. 남은 계획을 맞춰 다시 짤까요?", "Found a ${shownName(other.name)} record instead of $what. Replan the rest of the week to match?")
+        else tr("$what 기록이 삼성헬스에 없어요. 했으면 직접 입력하고, 안 했으면 다시 짜요.", "No record of $what in Samsung Health. If you did it, log it yourself. If not, replan.")
     }
 
     private val HM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
