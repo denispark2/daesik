@@ -30,7 +30,7 @@ internal class RuleLogic(val rules: Rules, weatherList: List<WeatherHour>) {
         val nth = (date.dayOfMonth - 1) / 7 + 1
         f.closedNthWeekdays.firstOrNull { it.day == date.dayOfWeek && nth in it.nth }?.let {
             val nths = it.nth.joinToString(listSep) { n -> ordinal(n) }
-            return tr("${f.name} ${nths}째 ${dayName(it.day)}요일 휴관", "${shownName(f.name)} closed every $nths ${dayName(it.day)}")
+            return tr("${f.name} ${nths}째 ${dayName(it.day)}요일 휴관", "${shownName(f.name)} closed ($nths ${dayName(it.day)} of the month)")
         }
         return null
     }

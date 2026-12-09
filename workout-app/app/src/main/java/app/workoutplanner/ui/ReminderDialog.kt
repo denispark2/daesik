@@ -48,7 +48,7 @@ internal fun ReminderDialog(model: WorkoutModel, now: LocalDateTime, onClose: ()
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = C.card,
-        title = { DialogTitle(tr("운동 전 알림", "Workout reminder")) },
+        title = { DialogTitle(tr("운동 전 알림", "Workout reminders")) },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -60,18 +60,18 @@ internal fun ReminderDialog(model: WorkoutModel, now: LocalDateTime, onClose: ()
                     if (allowed) Hint(
                         next?.let { s ->
                             val at = s.start.minusMinutes(before.toLong())
-                            tr("다음 알림: ${dayLabel(at.toLocalDate())}요일 ${at.format(HM)} (${s.start.format(HM)} ${nameOf(s)})", "Next: ${dayLabel(at.toLocalDate())} ${at.format(HM)} (${nameOf(s)} at ${s.start.format(HM)})")
+                            tr("다음 알림: ${dayLabel(at.toLocalDate())}요일 ${at.format(HM)} (${s.start.format(HM)} ${nameOf(s)})", "Next reminder: ${dayLabel(at.toLocalDate())} ${at.format(HM)} (${nameOf(s)} at ${s.start.format(HM)})")
                         } ?: tr("이번 주에 남은 알림이 없어요", "No more reminders this week"),
                     )
                     if (!allowed) {
-                        Why(tr("폰에서 이 앱의 알림이 꺼져 있어서 지금은 안 와요.", "Notifications for this app are off on your phone, so reminders won't arrive."))
-                        Pill(tr("폰 설정에서 알림 켜기", "Turn on in phone settings"), { settings.launch(appNotifications(ctx)) })
+                        Why(tr("폰에서 이 앱의 알림이 꺼져 있어서 지금은 안 와요.", "Notifications are turned off for this app, so you won't get reminders."))
+                        Pill(tr("폰 설정에서 알림 켜기", "Open notification settings"), { settings.launch(appNotifications(ctx)) })
                     } else {
                         if (!exact) {
-                            Why(tr("폰의 '알람 및 리마인더'가 꺼져 있어서 알림이 제시간보다 늦을 수 있어요.", "'Alarms & reminders' is off on your phone, so reminders may come late."))
-                            Pill(tr("정확한 시각에 받기", "Get them on time"), { settings.launch(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}"))) })
+                            Why(tr("폰의 '알람 및 리마인더'가 꺼져 있어서 알림이 제시간보다 늦을 수 있어요.", "Reminders may be late because 'Alarms & reminders' is turned off."))
+                            Pill(tr("정확한 시각에 받기", "Allow on-time reminders"), { settings.launch(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}"))) })
                         }
-                        Pill(if (tested) tr("10초쯤 뒤에 와요", "Coming in about 10 seconds") else tr("시험 알림 받아 보기", "Send a test reminder"), { Reminders.test(ctx); tested = true }, ghost = true)
+                        Pill(if (tested) tr("10초쯤 뒤에 와요", "Arriving in about 10 seconds") else tr("시험 알림 받아 보기", "Send test reminder"), { Reminders.test(ctx); tested = true }, ghost = true)
                     }
                 }
             }

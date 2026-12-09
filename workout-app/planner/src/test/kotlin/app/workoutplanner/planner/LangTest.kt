@@ -64,7 +64,8 @@ class LangTest {
             Summaries.times(rules).flatMap { listOf(it.first, it.second) } + Summaries.fixed(rules) + Summaries.outdoor(rules.weather) + Summaries.rests(rules) +
                 Summaries.limits(rules) + s.map(Summaries::headline) + Summaries.partOf(rules, leg) + s.map { RecordMatcher.question(it, s, rules) },
         )
-        assertEquals("No Running on Legs days or the day after", Summaries.rests(rules).single())
+        assertEquals("No running on leg days or the day after", Summaries.rests(rules).single())
+        assertTrue(s.map(Summaries::headline).containsAll(listOf("Easy run\nthis evening", "Gym · Legs\nthis evening")))
     }
 
     @Test

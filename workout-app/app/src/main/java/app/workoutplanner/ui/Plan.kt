@@ -72,7 +72,7 @@ internal fun PlanScreen(model: WorkoutModel, toSettings: () -> Unit) {
     val sessions = if (weeksAgo == 0) plan.sessions else model.history.filter { it.date >= week && it.date < week.plusDays(7) }
     val day = week.plusDays(picked.toLong())
 
-    Title(tr("플랜", "Plan"), tr("내 생활에 맞춘 일주일", "A week that fits your life")) { LinkText(tr("조건 수정", "Edit settings"), 12, onClick = toSettings) }
+    Title(tr("플랜", "Plan"), tr("내 생활에 맞춘 일주일", "Your week, your way")) { LinkText(tr("조건 수정", "Edit settings"), 12, onClick = toSettings) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (model.pending) ProposedPlan(model, now)
         else model.replanNote?.let { Card { Text(it, fontSize = 13.sp, color = C.ink) } }
@@ -90,7 +90,7 @@ internal fun PlanScreen(model: WorkoutModel, toSettings: () -> Unit) {
             WeekList(model, week, sessions, now) { picked = it; whole = false }
         } else {
             val list = sessions.filter { it.date == day }
-            if (list.isEmpty()) Card { Text(if (weeksAgo > 0) tr("한 운동이 없어요", "No workouts done") else tr("쉬는 날이에요", "Rest day"), fontSize = 14.sp, color = C.sub) }
+            if (list.isEmpty()) Card { Text(if (weeksAgo > 0) tr("한 운동이 없어요", "No workouts logged") else tr("쉬는 날이에요", "Rest day"), fontSize = 14.sp, color = C.sub) }
             list.forEach { s -> SessionCard(model, s, now) { moving = s } }
             // 그날 이야기가 나오는 이유만 그날 밑에 (비 예보 등). 추가·빠짐은 칸마다 붙는 이유로 대신함
             if (weeksAgo == 0) plan.reasons.filter { Reasons.day(day) in it && !Reasons.isDiff(it) }.forEach { Text(it, fontSize = 12.sp, color = C.sub) }
@@ -141,15 +141,15 @@ internal fun SessionCard(model: WorkoutModel, s: PlannedSession, now: LocalDateT
                     Text(nameOf(s), fontSize = 21.sp, fontWeight = FontWeight.Bold, color = C.ink, modifier = Modifier.weight(1f))
                     Chip(placeOf(model, s), if (outdoor) C.run else C.sub, if (outdoor) C.runSoft else C.soft)
                 }
-                Text(tr("${s.shownMinutes}분", "${s.shownMinutes} min") + if (s.done) tr(" · 완료", " · Done") else if (before > 0 && s.start > now) tr(" · 시작 ${before}분 전 알림", " · reminder $before min before") else "", fontSize = 12.sp, color = C.sub)
+                Text(tr("${s.shownMinutes}분", "${s.shownMinutes} min") + if (s.done) tr(" · 완료", " · Done") else if (before > 0 && s.start > now) tr(" · 시작 ${before}분 전 알림", " · Reminder $before min before") else "", fontSize = 12.sp, color = C.sub)
             }
         }
         if (!s.done) ChangeBox(model, s, Modifier.padding(top = 12.dp))
         Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
             when {
                 s.done -> DoneActions(model, s)
-                s.end <= now -> LinkText(tr("기록 확인", "Check record"), weight = FontWeight.Bold) { model.checkRecord(s) }
-                s.fixed -> Text(tr("고정 일정", "Fixed schedule"), fontSize = 13.sp, color = C.sub, modifier = Modifier.padding(top = 8.dp))
+                s.end <= now -> LinkText(tr("기록 확인", "Check workout"), weight = FontWeight.Bold) { model.checkRecord(s) }
+                s.fixed -> Text(tr("고정 일정", "Fixed workout"), fontSize = 13.sp, color = C.sub, modifier = Modifier.padding(top = 8.dp))
                 else -> LinkText(tr("시간 변경", "Change time"), weight = FontWeight.Bold, onClick = onMove)
             }
         }
@@ -164,7 +164,7 @@ internal fun ChangeBox(model: WorkoutModel, s: PlannedSession, modifier: Modifie
 
 @Composable
 private fun ChangeBox(c: SessionChange, modifier: Modifier = Modifier) = NoteBox(
-    if (c.from != null) tr("자동으로 옮긴 운동", "Moved automatically") else tr("새로 넣은 운동", "Newly added"),
+    if (c.from != null) tr("자동으로 옮긴 운동", "Moved automatically") else tr("새로 넣은 운동", "New workout"),
     c.from?.let { "${at(it)} → ${at(c.start)}" }, c.why, modifier,
 )
 
@@ -210,7 +210,7 @@ private fun WeekList(model: WorkoutModel, week: LocalDate, sessions: List<Planne
                 color = if (d == now.toLocalDate()) C.ok else C.sub, modifier = Modifier.width(if (isKorean) 44.dp else 50.dp).padding(top = 2.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val list = sessions.filter { it.date == d }
-                if (list.isEmpty()) Text(if (d < now.toLocalDate()) tr("한 운동 없음", "No workouts done") else tr("쉬는 날", "Rest day"), fontSize = 13.sp, color = C.sub)
+                if (list.isEmpty()) Text(if (d < now.toLocalDate()) tr("한 운동 없음", "No workouts logged") else tr("쉬는 날", "Rest day"), fontSize = 13.sp, color = C.sub)
                 list.forEach { s ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(s.start.format(HM), fontSize = 13.sp, color = C.sub, modifier = Modifier.width(46.dp))
@@ -218,7 +218,7 @@ private fun WeekList(model: WorkoutModel, week: LocalDate, sessions: List<Planne
                         val c = model.changes.firstOrNull { it.isFor(s) }
                         when {
                             s.done -> Chip(tr("완료", "Done"), C.ok, C.okSoft)
-                            s.end <= now -> Chip(tr("기록 없음", "No record"), C.miss, C.soft)
+                            s.end <= now -> Chip(tr("기록 없음", "Not logged"), C.miss, C.soft)
                             c != null -> Chip(if (c.from != null) tr("자동 변경", "Moved") else tr("새로 넣음", "Added"), C.warn, C.warnSoft)
                         }
                     }
@@ -238,8 +238,8 @@ private fun Checks(plan: WeekPlan) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Glyph(if (fine) R.drawable.ic_check else R.drawable.ic_info, if (fine) C.ok else C.warn)
             Column(Modifier.weight(1f)) {
-                Text(if (fine) tr("내 조건을 모두 지켰어요", "All your conditions are met") else tr("못 지킨 조건이 ${bad.size}개 있어요", "${plural(bad.size, "condition")} not met"), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (fine) C.ok else C.warn)
-                Text(tr("운동 횟수 · 회복 간격 · 가능한 시간", "Workout count · Recovery gaps · Available times"), fontSize = 11.sp, color = C.sub, modifier = Modifier.padding(top = 2.dp))
+                Text(if (fine) tr("내 조건을 모두 지켰어요", "Fits all your rules") else tr("못 지킨 조건이 ${bad.size}개 있어요", "${plural(bad.size, "rule")} not met"), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (fine) C.ok else C.warn)
+                Text(tr("운동 횟수 · 회복 간격 · 가능한 시간", "Weekly goals · Recovery · Available times"), fontSize = 11.sp, color = C.sub, modifier = Modifier.padding(top = 2.dp))
             }
             Glyph(R.drawable.ic_chevron_16, if (fine) C.ok else C.warn, Modifier.rotate(if (open) 90f else 0f), if (open) tr("접기", "Hide") else tr("자세히", "Details"))
         }
@@ -299,11 +299,11 @@ internal fun MoveDialog(model: WorkoutModel, s: PlannedSession, onClose: () -> U
         title = { DialogTitle(tr("${nameOf(s)} 시간 변경", "Change time: ${nameOf(s)}")) },
         text = {
             Column {
-                Text(tr("지금 ${dayLabel(s.date)}요일 ${span(s)}", "Now ${dayLabel(s.date)} ${span(s)}"), fontSize = 13.sp, color = C.sub)
+                Text(tr("지금 ${dayLabel(s.date)}요일 ${span(s)}", "Current: ${dayLabel(s.date)} ${span(s)}"), fontSize = 13.sp, color = C.sub)
                 val list = options
                 when {
-                    list == null -> Hint(tr("옮길 수 있는 시간을 찾는 중…", "Looking for times…"))
-                    pick == null -> Hint(tr("내 조건을 지키면서 옮길 수 있는 시간이 이번 주에 없어요", "No other time this week fits your conditions"))
+                    list == null -> Hint(tr("옮길 수 있는 시간을 찾는 중…", "Finding available times…"))
+                    pick == null -> Hint(tr("내 조건을 지키면서 옮길 수 있는 시간이 이번 주에 없어요", "No other times this week fit your rules"))
                     else -> {
                         val days = remember(list) { list.groupBy { it.session.date } }
                         val dates = remember(list) { days.keys.toList() }
@@ -315,10 +315,10 @@ internal fun MoveDialog(model: WorkoutModel, s: PlannedSession, onClose: () -> U
                             }
                             key(date) { Wheel(tr("시각", "Time"), days.getValue(date), pick, { it.session.start.format(HM) }, Modifier.weight(1f)) { picked = it } }
                         }
-                        Hint(tr("내 조건을 지키는 시간만 나와요", "Only times that fit your conditions are shown"))
+                        Hint(tr("내 조건을 지키는 시간만 나와요", "Showing only times that fit your rules"))
                     }
                 }
-                pick?.caution?.let { Why(tr("피하려던 조건이에요: $it", "You wanted to avoid this: $it")) }
+                pick?.caution?.let { Why(tr("피하려던 조건이에요: $it", "On your avoid list: $it")) }
             }
         },
         confirmButton = { TextButton({ pick?.let { model.move(s, it); onClose() } }, enabled = pick != null) { Text(tr("바꾸기", "Change")) } },

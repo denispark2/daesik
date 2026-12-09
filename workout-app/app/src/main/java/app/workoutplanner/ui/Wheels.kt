@@ -158,7 +158,7 @@ private fun RowScope.DurationDials(m: Int, range: IntRange, step: Int, rows: Int
 }
 
 internal fun durationText(m: Int) = listOfNotNull(tr("${m / 60}시간", "${m / 60} h").takeIf { m >= 60 }, tr("${m % 60}분", "${m % 60} min").takeIf { m % 60 != 0 || m == 0 }).joinToString(" ")
-private fun durationProblem(m: Int, range: IntRange) = if (m in range) null else tr("${durationText(range.first)}~${durationText(range.last)} 사이로 맞춰 주세요", "Set between ${durationText(range.first)} and ${durationText(range.last)}")
+private fun durationProblem(m: Int, range: IntRange) = if (m in range) null else tr("${durationText(range.first)}~${durationText(range.last)} 사이로 맞춰 주세요", "Must be between ${durationText(range.first)} and ${durationText(range.last)}")
 
 // ---------- 창 안에 바로 보이는 다이얼 (3줄) ----------
 

@@ -17,7 +17,7 @@ fun Rules.matches(t: Target, s: PlannedSession) = matches(t, s.activity, s.part)
 
 /** 사람이 읽는 이름: "헬스 하체", "수영", "하체". */
 fun Rules.label(t: Target): String =
-    listOfNotNull(t.activity?.let { def(it).name } ?: t.group, t.part).joinToString(" ") { shownName(it) }.ifEmpty { tr("운동", "Workout") }
+    listOfNotNull(t.activity?.let { def(it).name } ?: t.group, t.part).joinToString(tr(" ", " · ")) { shownName(it) }.ifEmpty { tr("운동", "Workout") }
 
 val Rules.countRules: List<CountRule> get() = constraints.filterIsInstance<CountRule>()
 val Rules.gapRules: List<GapRule> get() = constraints.filterIsInstance<GapRule>()

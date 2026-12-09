@@ -35,5 +35,8 @@ private val NAMES = listOf(
 
 fun shownName(stored: String): String = if (isKorean) stored else NAMES.firstOrNull { it.first == stored }?.second ?: stored
 
+/** 영어 문장 가운데에 쓰는 이름: "running", "legs". 직접 적은 이름과 고유명사(Pilates)는 그대로 */
+fun midName(stored: String): String = shownName(stored).let { if (it == stored || it == "Pilates") it else it.lowercase() }
+
 /** 화면에서 적은 이름 → 저장할 이름 (영어 화면에서 "Gym" 을 그대로 두고 저장해도 "헬스" 로 남게) */
 fun storedName(typed: String): String = if (isKorean) typed else NAMES.firstOrNull { it.second.equals(typed, ignoreCase = true) }?.first ?: typed

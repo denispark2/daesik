@@ -73,14 +73,14 @@ fun sessionChanges(
     pair { x, a -> x.activity == a.activity }
     return added.map { a ->
         val old = pairs[a]
-        val why = if (old == null) tr("새로 넣었어요 ($cause).", "Newly added ($cause).") else {
+        val why = if (old == null) tr("새로 넣었어요 ($cause).", "Added to your plan ($cause).") else {
             val day = tr("${dayName(old.date.dayOfWeek)}요일", dayName(old.date.dayOfWeek))
             val h = logic.hits(old.activity, old.start, old.end)
             val bad = h.forbidden ?: h.avoid.firstOrNull()?.first
             when {
-                old.date == restDay -> tr("${day}에 쉬어서 옮겼어요.", "Moved because you rested on $day.")
-                bad != null -> tr("$day $bad 예보를 피해 옮겼어요.", "Moved to avoid the forecast for $day: $bad.")
-                else -> tr("다시 짜면서 옮겼어요 ($cause).", "Moved while replanning ($cause).")
+                old.date == restDay -> tr("${day}에 쉬어서 옮겼어요.", "Moved from your rest day ($day).")
+                bad != null -> tr("$day $bad 예보를 피해 옮겼어요.", "Moved to avoid $bad on $day.")
+                else -> tr("다시 짜면서 옮겼어요 ($cause).", "Moved to fit your new plan ($cause).")
             }
         }
         SessionChange(a.activity, a.start, a.part, old?.start, why)

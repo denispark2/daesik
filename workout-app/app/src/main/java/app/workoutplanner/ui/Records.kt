@@ -55,7 +55,7 @@ internal fun HealthLink(model: WorkoutModel) {
             Text(
                 when (link) {
                     null -> tr("확인 중", "Checking")
-                    Link.NO_APP -> tr("앱 설치 필요", "App needed")
+                    Link.NO_APP -> tr("앱 설치 필요", "App required")
                     Link.OFF -> tr("연결 안 됨", "Not connected")
                     Link.PARTIAL, Link.ON -> tr("연결됨", "Connected")
                 },
@@ -65,12 +65,12 @@ internal fun HealthLink(model: WorkoutModel) {
         when (link) {
             Link.OFF -> Pill(tr("삼성헬스 기록 연결하기", "Connect Samsung Health"), { ask.launch(HealthRecords.permissions(ctx)) }, modifier = Modifier)
             Link.PARTIAL -> {
-                Text(tr("지금은 앱을 열 때만 기록을 가져와요. 운동이 끝나면 자동으로 확인하려면 '백그라운드 액세스'도 허용해 주세요.", "Records only come in when you open the app. To check automatically after a workout, also allow background access."), fontSize = 12.sp, color = C.sub)
-                Pill(tr("자동 확인 허용하기", "Allow automatic checks"), { ask.launch(HealthRecords.permissions(ctx)) }, ghost = true, modifier = Modifier)
+                Text(tr("지금은 앱을 열 때만 기록을 가져와요. 운동이 끝나면 자동으로 확인하려면 '백그라운드 액세스'도 허용해 주세요.", "Workouts currently sync only when you open the app. Allow background access to sync automatically after workouts."), fontSize = 12.sp, color = C.sub)
+                Pill(tr("자동 확인 허용하기", "Allow background sync"), { ask.launch(HealthRecords.permissions(ctx)) }, ghost = true, modifier = Modifier)
             }
             else -> Unit
         }
-        Text(tr("삼성헬스 앱의 설정 → 헬스 커넥트에서 '운동'도 켜져 있어야 기록이 넘어와요.", "Exercise must also be on in Samsung Health → Settings → Health Connect."), fontSize = 12.sp, color = C.sub)
+        Text(tr("삼성헬스 앱의 설정 → 헬스 커넥트에서 '운동'도 켜져 있어야 기록이 넘어와요.", "Make sure Exercise is turned on in Samsung Health → Settings → Health Connect."), fontSize = 12.sp, color = C.sub)
     }
 }
 
@@ -96,7 +96,7 @@ internal fun ManualDialog(model: WorkoutModel, entry: ManualEntry) {
     AlertDialog(
         onDismissRequest = { model.manual = null },
         containerColor = C.card,
-        title = { DialogTitle(if (s == null) tr("운동 직접 기록", "Log a workout") else tr("${nameOf(s)} 직접 입력", "Log ${nameOf(s)}")) },
+        title = { DialogTitle(if (s == null) tr("운동 직접 기록", "Log workout") else tr("${nameOf(s)} 직접 입력", "Log ${nameOf(s)}")) },
         text = {
             Column {
                 Column(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
@@ -111,7 +111,7 @@ internal fun ManualDialog(model: WorkoutModel, entry: ManualEntry) {
                     TimeWheels(time, step = 1) { time = it }
                     Ask(tr("운동한 시간", "Duration"))
                     DurationWheels(minutes, 1..MAX_MINUTES, step = 1) { minutes = it }
-                    Hint(tr("나중에 같은 시간의 삼성헬스 기록이 들어오면 그 기록으로 바뀌고, 한 번만 세요", "If a Samsung Health record for the same time comes in later, it replaces this one and counts once"))
+                    Hint(tr("나중에 같은 시간의 삼성헬스 기록이 들어오면 그 기록으로 바뀌고, 한 번만 세요", "If the same workout syncs from Samsung Health later, it will replace this entry"))
                 }
                 err?.let { Text(it, color = C.miss, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
             }
@@ -121,9 +121,9 @@ internal fun ManualDialog(model: WorkoutModel, entry: ManualEntry) {
                 val start = date.atTime(time)
                 val a = s?.activity ?: act?.id
                 when {
-                    a == null -> err = if (acts.isEmpty()) tr("먼저 '내 설정'에서 운동을 추가해 주세요", "Add a workout in Settings first") else tr("어떤 운동인지 골라 주세요", "Pick a workout")
-                    minutes !in 1..MAX_MINUTES -> err = tr("운동한 시간을 맞춰 주세요", "Set the duration")
-                    start.plusMinutes(minutes.toLong()) > LocalDateTime.now().plusMinutes(1) -> err = tr("아직 안 끝난 시각이에요. 시작 시각이나 시간을 확인해 주세요", "That hasn't ended yet. Check the start time or duration")
+                    a == null -> err = if (acts.isEmpty()) tr("먼저 '내 설정'에서 운동을 추가해 주세요", "Add workouts in Settings first") else tr("어떤 운동인지 골라 주세요", "Select workout")
+                    minutes !in 1..MAX_MINUTES -> err = tr("운동한 시간을 맞춰 주세요", "Set duration")
+                    start.plusMinutes(minutes.toLong()) > LocalDateTime.now().plusMinutes(1) -> err = tr("아직 안 끝난 시각이에요. 시작 시각이나 시간을 확인해 주세요", "End time is in the future. Check start time or duration")
                     else -> model.saveManual(s, a, part, start, minutes)
                 }
             }) { Text(tr("저장", "Save")) }
@@ -144,23 +144,23 @@ internal const val MAX_GAP = 720
 internal fun DoneActions(model: WorkoutModel, s: PlannedSession, modifier: Modifier = Modifier) {
     var sure by remember(s) { mutableStateOf(false) }
     if (s.fromHealth) {
-        Text(tr("삼성헬스 기록 · 삼성헬스에서 지우면 같이 취소돼요", "From Samsung Health · Delete it there to undo it here"), fontSize = 12.sp, color = C.sub, modifier = modifier.padding(vertical = 8.dp))
+        Text(tr("삼성헬스 기록 · 삼성헬스에서 지우면 같이 취소돼요", "From Samsung Health · Delete it there to remove it here"), fontSize = 12.sp, color = C.sub, modifier = modifier.padding(vertical = 8.dp))
         return
     }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(tr("직접 입력", "Logged manually"), fontSize = 12.sp, color = C.sub)
-        if (s.date >= (model.plan?.weekStart ?: s.date)) LinkText(tr("기록 수정", "Edit record"), 12) { model.manual = ManualEntry(s) }
-        LinkText(tr("완료 취소", "Undo"), 12, C.miss) { sure = true }
+        if (s.date >= (model.plan?.weekStart ?: s.date)) LinkText(tr("기록 수정", "Edit"), 12) { model.manual = ManualEntry(s) }
+        LinkText(tr("완료 취소", "Delete"), 12, C.miss) { sure = true }
     }
     if (sure) AlertDialog(
         onDismissRequest = { sure = false },
         containerColor = C.card,
-        title = { DialogTitle(tr("완료를 취소할까요?", "Undo this workout?")) },
+        title = { DialogTitle(tr("완료를 취소할까요?", "Delete this entry?")) },
         text = {
             val keeps = s.record == null || s.record?.slot != null
-            Text(tr("${nameOf(s)} ${s.shownMinutes}분 기록을 지워요.", "This deletes the ${s.shownMinutes} min ${nameOf(s)} record.") + if (keeps) tr(" 계획은 다시 안 한 운동으로 돌아가요.", " The planned workout goes back to not done.") else "", fontSize = 14.sp)
+            Text(tr("${nameOf(s)} ${s.shownMinutes}분 기록을 지워요.", "${nameOf(s)}, ${s.shownMinutes} min, will be deleted.") + if (keeps) tr(" 계획은 다시 안 한 운동으로 돌아가요.", " The workout will go back to your plan as not done.") else "", fontSize = 14.sp)
         },
-        confirmButton = { TextButton({ sure = false; model.undo(s) }) { Text(tr("완료 취소", "Undo"), color = C.miss) } },
+        confirmButton = { TextButton({ sure = false; model.undo(s) }) { Text(tr("완료 취소", "Delete"), color = C.miss) } },
         dismissButton = { TextButton({ sure = false }) { Text(tr("닫기", "Close")) } },
     )
 }
