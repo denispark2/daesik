@@ -71,9 +71,9 @@ object OpenMeteo {
             Json.parseToJsonElement(text) as? JsonObject
         } catch (e: SerializationException) {
             null
-        } ?: throw WeatherApiException(tr("$what 응답을 못 읽음: ${text.take(100)}", "$what: couldn't read the response: ${text.take(100)}"))
+        } ?: throw WeatherApiException(tr("$what 응답을 못 읽음: ${text.take(100)}", "$what: couldn't read response: ${text.take(100)}"))
         if (root["error"]?.jsonPrimitive?.booleanOrNull == true) throw WeatherApiException(tr("$what 오류: ", "$what error: ") + root["reason"]?.jsonPrimitive?.contentOrNull)
-        return root["hourly"]?.jsonObject ?: throw WeatherApiException(tr("$what 응답에 시간별 예보가 없음", "$what: no hourly forecast in the response"))
+        return root["hourly"]?.jsonObject ?: throw WeatherApiException(tr("$what 응답에 시간별 예보가 없음", "$what: no hourly forecast in response"))
     }
 
     private fun JsonObject.numbers(key: String) = this[key]?.jsonArray?.map { it.jsonPrimitive.doubleOrNull }.orEmpty()

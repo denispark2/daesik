@@ -42,7 +42,7 @@ internal class Checker(
         val name = Reasons.countRule(r, c)
         val list = week.filter { r.matches(c.target, it) }
         return when {
-            c.max != null && list.size > c.max -> RuleCheck(name, CheckStatus.VIOLATED, tr("최대 초과: ", "Over the maximum: ") + countText(list))
+            c.max != null && list.size > c.max -> RuleCheck(name, CheckStatus.VIOLATED, tr("최대 초과: ", "Over maximum: ") + countText(list))
             list.size >= c.min -> RuleCheck(name, CheckStatus.OK, countText(list))
             else -> unmet.firstOrNull { it.rule == name }
                 ?.let { RuleCheck(name, CheckStatus.NOT_POSSIBLE, it.reason) }
@@ -78,14 +78,14 @@ internal class Checker(
             val avoided = hits.filter { (s, h) -> r.matches(m.target, s) && h.avoidCount > 0 }.keys
             val others = week.count { r.matches(m.target, it) } - avoided.size
             if (avoided.isNotEmpty() && others >= m.min) {
-                avoided.forEach { bad += "${Reasons.at(it)} ${hits.getValue(it).avoid.joinToString(listSep) { a -> a.first }} " + tr("(최소 횟수 이미 채움)", "(minimum already met)") }
+                avoided.forEach { bad += "${Reasons.at(it)} ${hits.getValue(it).avoid.joinToString(listSep) { a -> a.first }} " + tr("(최소 횟수 이미 채움)", "(weekly minimum already met)") }
             }
         }
-        return check(tr("실외 운동 조건: 절대 안 함·기온 범위 지킴, 피할 시간은 최소 횟수용만", "Outdoor conditions: \"never\" and temperature range kept, \"avoid\" times used only to reach the minimum"), bad, tr("지킴", "Met"))
+        return check(tr("실외 운동 조건: 절대 안 함·기온 범위 지킴, 피할 시간은 최소 횟수용만", "Outdoor conditions (\"Avoid\" times used only to reach weekly minimums)"), bad, tr("지킴", "Met"))
     }
 
     private fun fixed(): RuleCheck {
-        val name = tr("고정 일정 (강습 등)", "Fixed schedule (lessons etc.)")
+        val name = tr("고정 일정 (강습 등)", "Fixed workouts (lessons, classes)")
         val expected = r.fixed.mapNotNull { f -> days.firstOrNull { it.dayOfWeek == f.day }?.let { f to it.atTime(f.start) } }
             .filter { (_, t) -> req.replanFrom == null || t >= req.replanFrom }
         if (expected.isEmpty()) return RuleCheck(name, CheckStatus.OK, tr("없음", "None"))
@@ -96,13 +96,13 @@ internal class Checker(
                 unexplained.joinToString(", ") { (f, t) -> Reasons.day(t.toLocalDate()) + tr(" ${f.label} 빠짐", " ${shownName(f.label)} missing") })
             missing.isNotEmpty() -> RuleCheck(name, CheckStatus.NOT_POSSIBLE,
                 skippedFixed.joinToString(" / ") { (s, why) -> "${Reasons.day(s.date)} ${s.note?.let(::shownName) ?: Reasons.what(s)}: $why" })
-            else -> RuleCheck(name, CheckStatus.OK, tr("${expected.size}회 모두 넣음", "All ${expected.size} added"))
+            else -> RuleCheck(name, CheckStatus.OK, tr("${expected.size}회 모두 넣음", "All ${expected.size} scheduled"))
         }
     }
 
     private fun dayMax(): RuleCheck {
         val bad = days.filter { d -> week.count { it.date == d } > r.day.maxSessions }.map { Reasons.day(it) }
-        return check(tr("하루 최대 ${r.day.maxSessions}개", "Up to ${r.day.maxSessions} a day"), bad, tr("지킴", "Met"))
+        return check(tr("하루 최대 ${r.day.maxSessions}개", "Up to ${plural(r.day.maxSessions, "workout")} per day"), bad, tr("지킴", "Met"))
     }
 
     private fun gap(): RuleCheck {
@@ -115,12 +115,12 @@ internal class Checker(
         }
         val h = r.day.minGapMinutes / 60.0
         val hours = if (h % 1.0 == 0.0) "${h.toInt()}" else "$h"
-        return check(tr("운동 사이 ${hours}시간 (실제 끝 기준, 기록+${r.recordPaddingMinutes}분)", "$hours h between workouts (from the actual end, record + ${r.recordPaddingMinutes} min)"), bad, tr("지킴", "Met"))
+        return check(tr("운동 사이 ${hours}시간 (실제 끝 기준, 기록+${r.recordPaddingMinutes}분)", "At least $hours h between workouts (logged time + ${r.recordPaddingMinutes} min buffer)"), bad, tr("지킴", "Met"))
     }
 
     private fun weekdayDoubles(): RuleCheck {
         val doubles = days.filter { d -> RuleLogic.isWeekday(d) && week.count { it.date == d } >= 2 }
-        val name = tr("평일 하루 2개는 주 ${r.day.weekdayDoubleMaxPerWeek}회까지", "Two on a weekday: up to ${r.day.weekdayDoubleMaxPerWeek}× a week")
+        val name = tr("평일 하루 2개는 주 ${r.day.weekdayDoubleMaxPerWeek}회까지", "Two-workout weekdays: up to ${r.day.weekdayDoubleMaxPerWeek} per week")
         return if (doubles.size > r.day.weekdayDoubleMaxPerWeek)
             RuleCheck(name, CheckStatus.VIOLATED, doubles.joinToString(listSep) { Reasons.day(it) })
         else RuleCheck(name, CheckStatus.OK, tr("${doubles.size}회", "${doubles.size}×"))
@@ -135,18 +135,18 @@ internal class Checker(
             val tooEarly = req.replanFrom != null && s.start < req.replanFrom
             inBlackout || !inWindow || tooEarly
         }.map { "${Reasons.at(it)} ${Reasons.what(it)}" }
-        return check(tr("운동 가능 시간대·예외 일정", "Available times and exceptions"), bad, tr("지킴", "Met"))
+        return check(tr("운동 가능 시간대·예외 일정", "Available and blocked times"), bad, tr("지킴", "Met"))
     }
 
     private fun duration(): RuleCheck {
         val bad = planned.filter { !it.fixed && it.minutes < r.shortest(it.activity) }
             .map { "${Reasons.at(it)} " + tr("${it.minutes}분", "${it.minutes} min") }
-        return check(tr("1회 ${r.session.minMinutes}분 이상 (운동마다 정한 시간)", "At least ${r.session.minMinutes} min each (or the length you set)"), bad, tr("지킴", "Met"))
+        return check(tr("1회 ${r.session.minMinutes}분 이상 (운동마다 정한 시간)", "At least ${r.session.minMinutes} min per workout (or your set duration)"), bad, tr("지킴", "Met"))
     }
 
     private fun facilities(): RuleCheck {
         val bad = planned.filter { s -> logic.facility(s.activity)?.let { !logic.facilityAllows(it, s.start, s.end) } ?: false }
             .map { "${Reasons.at(it)} ${Reasons.what(it)}" }
-        return check(tr("시설 운영시간·휴장·휴식시간", "Facility opening hours, closures and breaks"), bad, tr("지킴", "Met"))
+        return check(tr("시설 운영시간·휴장·휴식시간", "Facility hours, closures and breaks"), bad, tr("지킴", "Met"))
     }
 }

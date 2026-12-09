@@ -62,7 +62,7 @@ internal class Planner(private val req: PlanRequest) {
             val blackout = logic.blackoutAt(s.start, s.end)
             val why = when {
                 closure != null -> "$closure"
-                blackout != null -> tr("예외 일정(${blackout.label})과 겹침", "overlaps an exception (${blackout.label})")
+                blackout != null -> tr("예외 일정(${blackout.label})과 겹침", "overlaps blocked time (${blackout.label})")
                 // 고정 일정은 모든 운동 규칙보다 우선 → 휴장·예외 일정만 아니면 넣음
                 else -> null
             }
@@ -251,9 +251,9 @@ internal class Planner(private val req: PlanRequest) {
         if (slots.isEmpty()) return tr("운동 가능한 시간이 없음", "no available time")
         if (slots.all { forbidden(it) != null }) {
             val what = slots.mapNotNull { forbidden(it) }.distinct().joinToString(listSep)
-            return tr("운동 가능한 시간이 모두 $what 예보 (실외 운동 조건이 우선)", "every available time has a bad forecast: $what (outdoor conditions come first)")
+            return tr("운동 가능한 시간이 모두 $what 예보 (실외 운동 조건이 우선)", "bad forecast at every available time: $what")
         }
-        return tr("하루 최대 개수·운동 사이 간격·운동 조건과 겹침", "conflicts with the daily maximum, the gap between workouts or your other conditions")
+        return tr("하루 최대 개수·운동 사이 간격·운동 조건과 겹침", "conflicts with your daily limit, rest time or other rules")
     }
 
     // ---------- ③·④ 빈 시간 채우기 ----------

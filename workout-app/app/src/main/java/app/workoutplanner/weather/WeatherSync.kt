@@ -120,23 +120,23 @@ object WeatherSync {
             return@withContext Outcome(snap.weather?.note ?: tr("날씨 ${last.format(HM)}에 받음", "Forecast updated at ${last.format(HM)}"))
         }
         val loc = snap.location ?: locate(ctx)
-            ?: return@withContext Outcome(tr("위치가 없어 날씨를 못 받아요. '내 설정' → 실외 운동 조건에서 위치 받기를 눌러 주세요", "No location, so no forecast. Tap Get location in Settings → Outdoor conditions"))
+            ?: return@withContext Outcome(tr("위치가 없어 날씨를 못 받아요. '내 설정' → 실외 운동 조건에서 위치 받기를 눌러 주세요", "Location needed for forecast. Go to Settings → Outdoor conditions → Get location"))
         val zone = ZoneId.systemDefault()
         val hours = try {
-            OpenMeteo.weather(get(OpenMeteo.weatherUrl(loc.lat, loc.lon, zone)), zone).ifEmpty { throw WeatherApiException(tr("예보가 비어 있음", "the forecast is empty")) }
+            OpenMeteo.weather(get(OpenMeteo.weatherUrl(loc.lat, loc.lon, zone)), zone).ifEmpty { throw WeatherApiException(tr("예보가 비어 있음", "no forecast data")) }
         } catch (e: Exception) {
-            return@withContext Outcome(tr("날씨 예보를 못 받았어요: ${e.message} (전에 받은 날씨로 계속)", "Couldn't get the forecast: ${e.message} (using the last one)"))
+            return@withContext Outcome(tr("날씨 예보를 못 받았어요: ${e.message} (전에 받은 날씨로 계속)", "Couldn't update forecast: ${e.message} (using last update)"))
         }
         var dustNote: String? = null
         val dust = try {
             OpenMeteo.dustBad(get(OpenMeteo.airUrl(loc.lat, loc.lon, zone)), zone)
         } catch (e: Exception) {
-            dustNote = tr("미세먼지 예보는 못 받아 전에 받은 것으로 계속: ${e.message}", "Couldn't get air quality, using the last one: ${e.message}")
+            dustNote = tr("미세먼지 예보는 못 받아 전에 받은 것으로 계속: ${e.message}", "Couldn't update air quality: ${e.message} (using last update)")
             snap.weather?.hours.orEmpty().filter { it.dustBad }.map { it.time }.toSet()
         }
         val merged = withDust(hours, dust)
         val until = hours.last().time
-        val note = listOfNotNull(tr("날씨 ${now.format(HM)}에 받음 (${until.monthValue}/${until.dayOfMonth}까지)", "Forecast updated at ${now.format(HM)} (until ${monthDay(until.toLocalDate())})"), dustNote).joinToString(" · ")
+        val note = listOfNotNull(tr("날씨 ${now.format(HM)}에 받음 (${until.monthValue}/${until.dayOfMonth}까지)", "Forecast updated at ${now.format(HM)} (through ${monthDay(until.toLocalDate())})"), dustNote).joinToString(" · ")
         store.writeWeather(WeatherCache(now.format(AT), merged, note))
 
         val rules = snap.rules ?: return@withContext Outcome(note)
@@ -144,8 +144,8 @@ object WeatherSync {
             return@withContext Outcome(note)
         }
         val rp = PlanOps.replan(ctx, now, tr("날씨 예보 바뀜", "forecast changed"), rules, dropTodayFrom = null, onlyIfChanged = true)
-            ?: return@withContext Outcome(tr("$note · 예보가 바뀌었지만 계획은 그대로", "$note · The forecast changed but your plan stays the same"))
-        Outcome(tr("$note · 예보가 바뀌어 남은 계획을 다시 짰어요 (${rp.at}). '플랜' 탭에서 바꿀지 골라 주세요", "$note · The forecast changed, so we replanned the rest of the week (${rp.at}). Choose in the Plan tab"), replanned = true)
+            ?: return@withContext Outcome(tr("$note · 예보가 바뀌었지만 계획은 그대로", "$note · Forecast changed, no plan changes needed"))
+        Outcome(tr("$note · 예보가 바뀌어 남은 계획을 다시 짰어요 (${rp.at}). '플랜' 탭에서 바꿀지 골라 주세요", "$note · Forecast changed. Review your new plan in the Plan tab (${rp.at})"), replanned = true)
     }
 
     private val HM = DateTimeFormatter.ofPattern("M/d HH:mm")
@@ -174,7 +174,7 @@ class WeatherReceiver : BroadcastReceiver() {
                     PlanOps.sync(context)
                     WeatherSync.refresh(context, force = true)
                 }
-                if (out.replanned) Reminders.show(context, tr("날씨 때문에 다시 짠 계획이 있어요", "New plan because of the weather"), out.message, 7001, Reminders.ACTION_SHOW_REPLAN)
+                if (out.replanned) Reminders.show(context, tr("날씨 때문에 다시 짠 계획이 있어요", "Weather changed: new plan ready"), out.message, 7001, Reminders.ACTION_SHOW_REPLAN)
             } finally {
                 p.finish()
             }

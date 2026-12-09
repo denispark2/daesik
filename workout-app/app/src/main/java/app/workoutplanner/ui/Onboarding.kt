@@ -67,7 +67,7 @@ private class Answers(old: Rules?) {
     var weekend by mutableStateOf(times(old, DayOfWeek.SATURDAY, TimeChoices.weekend))
     /** 시간 답이 이상하면 이유 (다음으로 못 넘어감) */
     val timeProblem get() = when {
-        weekday.isEmpty() && weekend.isEmpty() -> tr("운동할 시간을 하나 이상 넣어 주세요", "Add at least one time you can work out")
+        weekday.isEmpty() && weekend.isEmpty() -> tr("운동할 시간을 하나 이상 넣어 주세요", "Add at least one available time")
         TimeChoices.overlaps(weekday) -> tr("평일 시간이 서로 겹쳐요", "Your weekday times overlap")
         TimeChoices.overlaps(weekend) -> tr("주말 시간이 서로 겹쳐요", "Your weekend times overlap")
         else -> null
@@ -96,10 +96,10 @@ fun Onboarding(model: WorkoutModel, onDone: (Rules) -> Unit) {
     val a = remember { Answers(if (again) model.rules else null) }
     var step by rememberSaveable { mutableIntStateOf(0) }
     val steps: List<Pair<String, @Composable () -> Unit>> = listOfNotNull(
-        tr("어떤 운동을 하나요?", "What workouts do you do?") to { StepActivities(a) },
-        tr("주에 몇 번 이상 할까요?", "How many times a week?") to { StepCounts(a) },
+        tr("어떤 운동을 하나요?", "Choose your workouts") to { StepActivities(a) },
+        tr("주에 몇 번 이상 할까요?", "How often per week?") to { StepCounts(a) },
         tr("언제 운동할 수 있나요?", "When can you work out?") to { StepTimes(a) },
-        tr("하루에 몇 개까지, 얼마나 쉬고?", "How many a day, and how much rest?") to { StepDay(a) },
+        tr("하루에 몇 개까지, 얼마나 쉬고?", "Daily limit and rest time") to { StepDay(a) },
         // 운동 규칙·고정 일정·넣는 순서는 질문에서 뺌 (12/04 사용자 결정): 기본값으로 두고 '내 설정'에서 고침
         if (a.draft.activities.any { it.outdoor }) tr("실외 운동 조건", "Outdoor conditions") to { OutdoorEditor(a.weather) { a.weather = it } } else null,
         tr("삼성헬스와 연결할게요", "Connect Samsung Health") to { StepHealth(model) },
@@ -117,18 +117,18 @@ fun Onboarding(model: WorkoutModel, onDone: (Rules) -> Unit) {
         // 아래 버튼: 기본값으로 바로 보기 / 이전 · 다음 (12/08 사용자가 준 그림)
         Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val problem = when {
-                step == 0 && a.draft.activities.isEmpty() -> tr("운동을 하나 이상 골라 주세요", "Pick at least one workout")
+                step == 0 && a.draft.activities.isEmpty() -> tr("운동을 하나 이상 골라 주세요", "Select at least one workout")
                 step == STEP_TIMES -> a.timeProblem
                 else -> null
             }
             if (problem != null) Text(problem, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.miss)
             // 운동·시간만 정하면 나머지는 기본값으로 바로 계획을 볼 수 있음
-            if (step in STEP_TIMES until steps.lastIndex && problem == null) Pill(tr("나머지는 기본값으로 계획 보기", "Use defaults and see my plan"), { onDone(a.toRules()) }, ghost = true, modifier = Modifier)
+            if (step in STEP_TIMES until steps.lastIndex && problem == null) Pill(tr("나머지는 기본값으로 계획 보기", "Skip and use defaults"), { onDone(a.toRules()) }, ghost = true, modifier = Modifier)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (step > 0) Pill(tr("이전", "Back"), { step-- }, ghost = true, modifier = Modifier.weight(1f))
                 else if (again) Pill(tr("그만두기", "Cancel"), { model.cancelOnboarding() }, ghost = true, modifier = Modifier.weight(1f))
                 val last = step == steps.lastIndex
-                Pill(if (last) tr("계획 만들기", "Make my plan") else tr("다음", "Next"), { if (last) onDone(a.toRules()) else step++ }, modifier = Modifier.weight(1f), enabled = problem == null)
+                Pill(if (last) tr("계획 만들기", "Create plan") else tr("다음", "Next"), { if (last) onDone(a.toRules()) else step++ }, modifier = Modifier.weight(1f), enabled = problem == null)
             }
         }
     }
@@ -160,7 +160,7 @@ private fun StepActivities(a: Answers) {
         add = { r, d -> Catalog.add(r, d) }, remove = { r, id -> Catalog.remove(r, id) },
         presets = Catalog.presets.filter { it.id !in Catalog.fixedOnly },
     )
-    Hint(tr("눌러서 고치거나 빼요. 수영 강습처럼 정해진 시간에 하는 운동은 '내 설정' → 고정 일정에서 넣어요", "Tap one to edit or remove it. For workouts at a set time, like lessons, use Settings → Fixed schedule"))
+    Hint(tr("눌러서 고치거나 빼요. 수영 강습처럼 정해진 시간에 하는 운동은 '내 설정' → 고정 일정에서 넣어요", "Tap to edit or remove. Add lessons and classes later in Settings → Fixed workouts"))
 }
 
 @Composable
@@ -168,7 +168,7 @@ private fun StepCounts(a: Answers) {
     val r = a.draft
     r.groups.forEach { g ->
         val t = Target(group = g)
-        Ask(tr("$g (주 최소, 0 = 정하지 않음)", "${shownName(g)} (weekly minimum, 0 = not set)"))
+        Ask(tr("$g (주 최소, 0 = 정하지 않음)", "${shownName(g)} (weekly minimum)"))
         Chips((0..7).toList(), r.countRules.firstOrNull { it.target == t }?.min ?: 0, { if (it == 0) tr("정하지 않음", "Not set") else tr("${it}회", "$it×") }) {
             a.draft = a.draft.withMinimum(t, it)
         }
@@ -178,13 +178,13 @@ private fun StepCounts(a: Answers) {
         act.parts.forEach { p ->
             val t = Target(activity = act.id, part = p)
             val now = r.countRules.firstOrNull { it.target == t }
-            Ask(tr("${r.label(t)} 주 몇 번 (최대도 같음)", "${r.label(t)}: times a week (also the maximum)"))
+            Ask(tr("${r.label(t)} 주 몇 번 (최대도 같음)", "${r.label(t)} (exact times per week)"))
             Chips((0..3).toList(), now?.min ?: 0, { tr("${it}번", "$it×") }) { n ->
                 a.draft = a.draft.copy(constraints = a.draft.constraints.filter { it != now } + CountRule(t, n, n))
             }
         }
     }
-    Hint(tr("상한·사이 간격·같이 못 하는 운동·넣는 순서는 기본값으로 두고, 나중에 '내 설정'에서 고쳐요", "Maximums, gaps, workouts that don't mix and planning order use defaults. Change them later in Settings"))
+    Hint(tr("상한·사이 간격·같이 못 하는 운동·넣는 순서는 기본값으로 두고, 나중에 '내 설정'에서 고쳐요", "Fine-tune limits, rest time and priorities later in Settings"))
 }
 
 @Composable
@@ -202,9 +202,9 @@ internal fun Times(title: String, list: List<TimeWindow>, ideas: List<TimeWindow
     list.forEachIndexed { i, w ->
         fun set(n: TimeWindow) = onChange(list.mapIndexed { j, o -> if (j == i) n else o })
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TimeField(tr("$title 시작 시각", "$title: start"), w.start, Modifier.weight(1f), TimeChoices.STEP, { TimeChoices.startProblem(it) }) { set(TimeChoices.withStart(w, it)) }
+            TimeField(tr("$title 시작 시각", "$title: start time"), w.start, Modifier.weight(1f), TimeChoices.STEP, { TimeChoices.startProblem(it) }) { set(TimeChoices.withStart(w, it)) }
             Text("–", fontSize = 16.sp, color = C.ink)
-            TimeField(tr("$title 끝 시각", "$title: end"), w.end, Modifier.weight(1f), TimeChoices.STEP, { TimeChoices.endProblem(w.start, it) }) { set(w.copy(end = it)) }
+            TimeField(tr("$title 끝 시각", "$title: end time"), w.end, Modifier.weight(1f), TimeChoices.STEP, { TimeChoices.endProblem(w.start, it) }) { set(w.copy(end = it)) }
         }
     }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
@@ -222,37 +222,37 @@ private fun RangeAction(text: String, label: String, color: Color, onClick: () -
 
 @Composable
 private fun StepDay(a: Answers) {
-    Ask(tr("하루 최대", "Most in a day"))
+    Ask(tr("하루 최대", "Max per day"))
     Chips(listOf(1, 2, 3), a.dayMax, { tr("${it}개", "$it") }) { a.dayMax = it }
-    Ask(tr("운동 사이 최소", "Minimum gap between workouts"))
-    DurationField(tr("운동 사이 최소", "Minimum gap between workouts"), a.gap, 0..MAX_GAP) { a.gap = it }
-    Ask(tr("평일에 하루 2개는 주 몇 번까지", "Weekdays with two workouts, at most"))
-    Chips((0..5).toList(), a.weekdayDoubles, { tr("${it}번", "$it×") }) { a.weekdayDoubles = it }
+    Ask(tr("운동 사이 최소", "Minimum time between workouts"))
+    DurationField(tr("운동 사이 최소", "Minimum time between workouts"), a.gap, 0..MAX_GAP) { a.gap = it }
+    Ask(tr("평일에 하루 2개는 주 몇 번까지", "Max two-workout weekdays per week"))
+    Chips((0..5).toList(), a.weekdayDoubles, { tr("${it}번", "$it") }) { a.weekdayDoubles = it }
 }
 
 /** 실외 운동 조건 (첫 질문·내 설정 같이 씀). 모든 실외 운동에 똑같이 적용. 다 안 골라도 됨 */
 @Composable
 internal fun OutdoorEditor(w: WeatherRules, onChange: (WeatherRules) -> Unit) {
-    Hint(tr("실외 운동 전체에 적용돼요. 안 고른 조건은 신경 쓰지 않아요", "Applies to all outdoor workouts. Anything not selected is ignored"))
+    Hint(tr("실외 운동 전체에 적용돼요. 안 고른 조건은 신경 쓰지 않아요", "Applies to all outdoor workouts"))
     Ask(tr("비·눈", "Rain or snow"))
     Condition(w.precipitation) { onChange(w.copy(precipitation = it)) }
-    Ask(tr("미세먼지 나쁨 이상", "Poor air quality (fine dust)"))
+    Ask(tr("미세먼지 나쁨 이상", "Poor air quality"))
     Condition(w.dust) { onChange(w.copy(dust = it)) }
     Ask(tr("기온", "Temperature"))
     val t = w.temp
     if (t == null) RangeAction(tr("+  기온 범위 추가", "+  Add temperature range"), tr("기온 범위 추가", "Add temperature range"), C.ok) { onChange(w.copy(temp = TempChoices.first)) }
     else {
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            NumberField(tr("최저 기온", "Lowest temperature"), t.min, TempChoices.mins, "℃", Modifier.weight(1f)) { onChange(w.copy(temp = TempChoices.withMin(t, it))) }
+            NumberField(tr("최저 기온", "Min temperature"), t.min, TempChoices.mins, "℃", Modifier.weight(1f)) { onChange(w.copy(temp = TempChoices.withMin(t, it))) }
             Text("–", fontSize = 16.sp, color = C.ink)
-            NumberField(tr("최고 기온", "Highest temperature"), t.max, TempChoices.maxes(t.min), "℃", Modifier.weight(1f)) { onChange(w.copy(temp = t.copy(max = it))) }
+            NumberField(tr("최고 기온", "Max temperature"), t.max, TempChoices.maxes(t.min), "℃", Modifier.weight(1f)) { onChange(w.copy(temp = t.copy(max = it))) }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("이 기온일 때만 넣어요", "Only planned in this range"), fontSize = 12.sp, color = C.sub, modifier = Modifier.weight(1f))
+            Text(tr("이 기온일 때만 넣어요", "Schedule only in this range"), fontSize = 12.sp, color = C.sub, modifier = Modifier.weight(1f))
             RangeAction(tr("빼기", "Remove"), tr("기온 범위 빼기", "Remove temperature range"), C.sub) { onChange(w.copy(temp = null)) }
         }
     }
-    if (w.precipitation == Severity.AVOID || w.dust == Severity.AVOID) Why(tr("가능하면 피함 = 다른 시간이 있으면 피하고, 없으면 가장 덜 나쁜 시간에 넣고 이유를 알려줘요.", "Avoid if possible = we use another time if there is one. If not, we pick the least bad time and tell you why."))
+    if (w.precipitation == Severity.AVOID || w.dust == Severity.AVOID) Why(tr("가능하면 피함 = 다른 시간이 있으면 피하고, 없으면 가장 덜 나쁜 시간에 넣고 이유를 알려줘요.", "Avoid if possible: we'll look for another time first. If there isn't one, we'll pick the best option and tell you why."))
 }
 
 /** 고른 것을 다시 누르면 안 고른 것(상관없음)으로 */
@@ -263,6 +263,6 @@ private fun Condition(now: Severity, onChange: (Severity) -> Unit) =
 @Composable
 private fun StepHealth(model: WorkoutModel) {
     HealthLink(model)
-    Why(tr("운동하면 삼성헬스 기록이 실제 시각과 시간 그대로 들어와요. 삼성헬스에서 지우면 여기서도 취소돼요. 기록이 없으면 직접 입력할 수 있어요.", "Your Samsung Health workouts come in with their actual time and length. Delete one there and it's undone here too. You can also log workouts manually."))
-    Hint(tr("운동 시작 30분 전에 알려드려요", "We'll remind you 30 minutes before each workout"))
+    Why(tr("운동하면 삼성헬스 기록이 실제 시각과 시간 그대로 들어와요. 삼성헬스에서 지우면 여기서도 취소돼요. 기록이 없으면 직접 입력할 수 있어요.", "Workouts sync automatically from Samsung Health, including edits and deletions. You can also log workouts manually."))
+    Hint(tr("운동 시작 30분 전에 알려드려요", "Get reminders 30 min before each workout"))
 }

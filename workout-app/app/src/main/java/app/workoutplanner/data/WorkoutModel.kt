@@ -135,8 +135,8 @@ class WorkoutModel(private val context: Context) {
         if (synced != null) {
             syncedAt = LocalTime.now()
             val names = { l: List<PlannedSession> -> l.map { shownName(it.name) }.distinct().joinToString(listSep) }
-            if (synced.removed.isNotEmpty()) syncNote = tr("삼성헬스에서 지운 ${names(synced.removed)} 기록을 여기서도 취소했어요", "Deleted in Samsung Health, so undone here too: ${names(synced.removed)}")
-            else if (synced.added.isNotEmpty()) syncNote = tr("삼성헬스에서 ${names(synced.added)} 기록을 가져왔어요", "Added from Samsung Health: ${names(synced.added)}")
+            if (synced.removed.isNotEmpty()) syncNote = tr("삼성헬스에서 지운 ${names(synced.removed)} 기록을 여기서도 취소했어요", "Removed (deleted in Samsung Health): ${names(synced.removed)}")
+            else if (synced.added.isNotEmpty()) syncNote = tr("삼성헬스에서 ${names(synced.added)} 기록을 가져왔어요", "Synced from Samsung Health: ${names(synced.added)}")
         }
         val snap = store.read()
         replan = snap.replan
@@ -186,7 +186,7 @@ class WorkoutModel(private val context: Context) {
     fun syncNow() = scope.launch {
         syncNote = null
         load()
-        if (syncNote == null && syncedAt != null) syncNote = tr("새로 바뀐 기록이 없어요", "No new changes")
+        if (syncNote == null && syncedAt != null) syncNote = tr("새로 바뀐 기록이 없어요", "Already up to date")
     }
 
     /** 앱으로 돌아올 때: 알림 버튼·자동 확인이 저장소를 바꿨을 수 있음. */
@@ -201,7 +201,7 @@ class WorkoutModel(private val context: Context) {
     /** 위치 권한 받은 뒤: 폰 위치 한 번 새로 받고 날씨 받기. */
     fun locateAndRefreshWeather() = scope.launch {
         val loc = WeatherSync.locate(context)
-        if (loc == null) weatherNote = tr("위치를 못 받았어요. 위치(GPS)를 켜고 다시 눌러 주세요", "Couldn't get your location. Turn on location (GPS) and try again")
+        if (loc == null) weatherNote = tr("위치를 못 받았어요. 위치(GPS)를 켜고 다시 눌러 주세요", "Couldn't get your location. Turn on GPS and try again")
         location = loc ?: location
         refresh(force = true)
     }
@@ -247,7 +247,7 @@ class WorkoutModel(private val context: Context) {
             store.addChecked(key)
             store.read().plan?.sessions?.firstOrNull { PlanOps.key(it) == key && !it.done }
         }
-        val cause = if (s == null) tr("운동 기록 확인", "record check") else tr("${Reasons.at(s)} ${Reasons.what(s)} 안 함", "skipped ${Reasons.what(s)}, ${Reasons.at(s)}")
+        val cause = if (s == null) tr("운동 기록 확인", "missed workout") else tr("${Reasons.at(s)} ${Reasons.what(s)} 안 함", "missed ${Reasons.what(s)}, ${Reasons.at(s)}")
         replanFrom(LocalDateTime.now(), cause, rules, dropTodayFrom = null)
         requestedTab = TAB_PLAN
     }
@@ -263,8 +263,8 @@ class WorkoutModel(private val context: Context) {
         val result = lock.withLock { PlanOps.accept(context) }
         replanNote = when (result) {
             PlanOps.Accept.APPLIED -> null
-            PlanOps.Accept.REPLANNED_AGAIN -> tr("그사이 계획이 바뀌어 지금 계획으로 다시 짰어요. 확인하고 다시 골라 주세요", "Your plan changed in the meantime, so we replanned from the current one. Please check and choose again")
-            PlanOps.Accept.NOTHING -> tr("고를 계획이 없어요 (지난주 계획이었거나 이미 골랐어요)", "Nothing to choose (it was last week's plan or you already chose)")
+            PlanOps.Accept.REPLANNED_AGAIN -> tr("그사이 계획이 바뀌어 지금 계획으로 다시 짰어요. 확인하고 다시 골라 주세요", "Your plan changed, so we made a new suggestion. Review and choose again")
+            PlanOps.Accept.NOTHING -> tr("고를 계획이 없어요 (지난주 계획이었거나 이미 골랐어요)", "This plan is no longer available")
         }
         load()
     }
@@ -347,7 +347,7 @@ class WorkoutModel(private val context: Context) {
         recordAsk = RecordAsk(
             left,
             if (readable) RecordMatcher.question(left, list, rules)
-            else tr("삼성헬스와 연결되지 않아 기록을 볼 수 없어요. '기록' 탭에서 연결하거나 직접 입력해 주세요.", "Samsung Health isn't connected, so we can't see your records. Connect it in the Records tab or log it manually."),
+            else tr("삼성헬스와 연결되지 않아 기록을 볼 수 없어요. '기록' 탭에서 연결하거나 직접 입력해 주세요.", "Samsung Health isn't connected. Connect it in the History tab or log your workout manually."),
         )
     }
 
@@ -378,7 +378,7 @@ class WorkoutModel(private val context: Context) {
     /** '오늘은 쉬기' — 오늘 남은 운동은 빼고 내일부터 다시 짬. */
     fun skipToday() = scope.launch {
         if (working != null) return@launch
-        replanFrom(LocalDate.now().plusDays(1).atStartOfDay(), tr("오늘 운동 못 함", "resting today"), rules, dropTodayFrom = LocalDate.now())
+        replanFrom(LocalDate.now().plusDays(1).atStartOfDay(), tr("오늘 운동 못 함", "rest day today"), rules, dropTodayFrom = LocalDate.now())
     }
 
     /** 규칙 저장 → 지금 이후만 다시 짬. */

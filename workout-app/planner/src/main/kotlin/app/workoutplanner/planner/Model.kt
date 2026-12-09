@@ -86,7 +86,7 @@ data class TimeWindow(val start: LocalTime, val end: LocalTime)
 
 /** 조건마다: 절대 안 함 / 가능하면 피함 / 상관없음. */
 enum class Severity(private val ko: String, private val en: String) {
-    FORBID("절대 안 함", "Never"), AVOID("가능하면 피함", "Avoid if possible"), IGNORE("상관없음", "Don't mind");
+    FORBID("절대 안 함", "Never"), AVOID("가능하면 피함", "Avoid if possible"), IGNORE("상관없음", "Doesn't matter");
 
     val label: String get() = tr(ko, en)
 }
