@@ -6,16 +6,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,10 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.DialogProperties
 import androidx.health.connect.client.PermissionController
 import app.workoutplanner.R
 import app.workoutplanner.data.ManualEntry
@@ -41,7 +35,6 @@ import app.workoutplanner.health.HealthRecords.Link
 import app.workoutplanner.planner.ActivityDef
 import app.workoutplanner.planner.PlannedSession
 import java.time.LocalDateTime
-import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
 /** 삼성헬스 연결 상태 + 허용하기 버튼 (첫 질문·기록 탭 같이 씀) */
@@ -95,14 +88,11 @@ internal fun ManualDialog(model: WorkoutModel, entry: ManualEntry) {
     }
     val week = model.plan?.weekStart ?: now.toLocalDate()
     var date by remember { mutableStateOf(s?.date ?: maxOf(first.toLocalDate(), week)) }
-    var hour by remember { mutableStateOf("${first.hour}") }
-    var minute by remember { mutableStateOf("%02d".format(first.minute)) }
-    var minutes by remember { mutableStateOf("${s?.shownMinutes ?: 60}") }
+    var time by remember { mutableStateOf(first.toLocalTime()) }
+    var minutes by remember { mutableStateOf(s?.shownMinutes ?: 60) }
     var err by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = { model.manual = null },
-        modifier = Modifier.imePadding(),
-        properties = KeyboardDialog,
         containerColor = C.card,
         title = { DialogTitle(if (s == null) "운동 직접 기록" else "${nameOf(s)} 직접 입력") },
         text = {
@@ -116,11 +106,9 @@ internal fun ManualDialog(model: WorkoutModel, entry: ManualEntry) {
                         Chips((0..ChronoUnit.DAYS.between(week, now.toLocalDate())).map { week.plusDays(it) }, date, { "${dayLabel(it)} ${it.dayOfMonth}일" }) { date = it }
                     }
                     Ask("시작 시각")
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MinutesField(hour, "시 (0~23)", Modifier.weight(1f), 2) { hour = it }
-                        MinutesField(minute, "분", Modifier.weight(1f), 2) { minute = it }
-                    }
-                    MinutesField(minutes, "운동한 시간 (분)") { minutes = it }
+                    TimeWheels(time, step = 1) { time = it }
+                    Ask("운동한 시간")
+                    DurationWheels(minutes, 1..MAX_MINUTES, step = 1) { minutes = it }
                     Hint("나중에 같은 시간의 삼성헬스 기록이 들어오면 그 기록으로 바뀌고, 한 번만 세요")
                 }
                 err?.let { Text(it, color = C.miss, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
@@ -128,17 +116,13 @@ internal fun ManualDialog(model: WorkoutModel, entry: ManualEntry) {
         },
         confirmButton = {
             TextButton({
-                val h = hour.toIntOrNull()?.takeIf { it in 0..23 }
-                val min = minute.toIntOrNull()?.takeIf { it in 0..59 }
-                val start = if (h == null || min == null) null else date.atTime(LocalTime.of(h, min))
-                val m = minutes.toIntOrNull() ?: 0
+                val start = date.atTime(time)
                 val a = s?.activity ?: act?.id
                 when {
                     a == null -> err = if (acts.isEmpty()) "먼저 '내 설정'에서 운동을 추가해 주세요" else "어떤 운동인지 골라 주세요"
-                    start == null -> err = "시작 시각을 0~23시, 0~59분으로 적어 주세요"
-                    m !in 1..MAX_MINUTES -> err = "운동한 시간은 1~${MAX_MINUTES}분으로 적어 주세요"
-                    start.plusMinutes(m.toLong()) > LocalDateTime.now().plusMinutes(1) -> err = "아직 안 끝난 시각이에요. 시작 시각이나 시간을 확인해 주세요"
-                    else -> model.saveManual(s, a, part, start, m)
+                    minutes !in 1..MAX_MINUTES -> err = "운동한 시간을 맞춰 주세요"
+                    start.plusMinutes(minutes.toLong()) > LocalDateTime.now().plusMinutes(1) -> err = "아직 안 끝난 시각이에요. 시작 시각이나 시간을 확인해 주세요"
+                    else -> model.saveManual(s, a, part, start, minutes)
                 }
             }) { Text("저장") }
         },
@@ -146,17 +130,12 @@ internal fun ManualDialog(model: WorkoutModel, entry: ManualEntry) {
     )
 }
 
+/** 운동 한 번 최대 (분) */
 internal const val MAX_MINUTES = 600
-
-/** 글자를 입력하는 창: 키보드가 떠도 버튼이 가려지지 않게 (Modifier.imePadding 과 같이 씀) */
-internal val KeyboardDialog = DialogProperties(decorFitsSystemWindows = false)
-
-/** 분을 숫자로 직접 입력 */
-@Composable
-internal fun MinutesField(value: String, label: String, modifier: Modifier = Modifier.fillMaxWidth(), digits: Int = 3, onChange: (String) -> Unit) = OutlinedTextField(
-    value, { t -> onChange(t.filter(Char::isDigit).take(digits)) }, label = { Text(label) }, singleLine = true,
-    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = modifier.padding(top = 8.dp),
-)
+/** 계획에 넣는 운동 한 번 (분) */
+internal val SESSION_MINUTES = 10..MAX_MINUTES
+/** 운동 사이 간격 최대 (분) */
+internal const val MAX_GAP = 720
 
 /** 한 운동 아래: 어디서 온 기록인지 + 고치기·취소 (직접 입력한 것만) */
 @Composable

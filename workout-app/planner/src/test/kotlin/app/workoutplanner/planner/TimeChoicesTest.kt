@@ -4,6 +4,7 @@ import java.time.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -26,7 +27,10 @@ class TimeChoicesTest {
         assertEquals(w("19:00", "21:00"), TimeChoices.withStart(w("18:00", "21:00"), LocalTime.of(19, 0)))
         assertEquals(w("21:00", "22:00"), TimeChoices.withStart(w("18:00", "21:00"), LocalTime.of(21, 0)))
         assertEquals(w("23:00", "23:30"), TimeChoices.withStart(w("18:00", "21:00"), LocalTime.of(23, 0)))
-        TimeChoices.starts.forEach { assertTrue(TimeChoices.ends(it).isNotEmpty()) }
+        assertNull(TimeChoices.startProblem(LocalTime.of(23, 0)))
+        assertNotNull(TimeChoices.startProblem(LocalTime.of(23, 30)))
+        assertNull(TimeChoices.endProblem(LocalTime.of(18, 0), LocalTime.of(18, 30)))
+        assertNotNull(TimeChoices.endProblem(LocalTime.of(18, 0), LocalTime.of(18, 0)))
         assertTrue(TimeChoices.overlaps(listOf(w("18:00", "21:00"), w("20:30", "22:00"))))
         assertFalse(TimeChoices.overlaps(listOf(w("18:00", "20:00"), w("20:00", "22:00"))))
     }

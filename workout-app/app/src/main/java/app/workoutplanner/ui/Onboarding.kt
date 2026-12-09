@@ -1,7 +1,6 @@
 package app.workoutplanner.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,15 +13,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,16 +30,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.workoutplanner.R
 import app.workoutplanner.data.Catalog
 import app.workoutplanner.data.WorkoutModel
 import app.workoutplanner.planner.CountRule
@@ -210,9 +200,9 @@ internal fun Times(title: String, list: List<TimeWindow>, ideas: List<TimeWindow
     list.forEachIndexed { i, w ->
         fun set(n: TimeWindow) = onChange(list.mapIndexed { j, o -> if (j == i) n else o })
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            RangePick("$title 시작 시각", w.start, TimeChoices.starts, { "$it" }, Modifier.weight(1f)) { set(TimeChoices.withStart(w, it)) }
+            TimeField("$title 시작 시각", w.start, Modifier.weight(1f), TimeChoices.STEP, { TimeChoices.startProblem(it) }) { set(TimeChoices.withStart(w, it)) }
             Text("–", fontSize = 16.sp, color = C.ink)
-            RangePick("$title 끝 시각", w.end, TimeChoices.ends(w.start), { "$it" }, Modifier.weight(1f)) { set(w.copy(end = it)) }
+            TimeField("$title 끝 시각", w.end, Modifier.weight(1f), TimeChoices.STEP, { TimeChoices.endProblem(w.start, it) }) { set(w.copy(end = it)) }
         }
     }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
@@ -228,37 +218,12 @@ private fun RangeAction(text: String, label: String, color: Color, onClick: () -
     modifier = Modifier.clip(ITEM_SHAPE).clickable(role = Role.Button, onClickLabel = label, onClick = onClick).padding(10.dp),
 )
 
-/** 누르면 목록이 열리는 칸 (시각·기온). 목록은 지금 값이 보이게 열림 */
-@Composable
-private fun <T> RangePick(label: String, now: T, options: List<T>, text: (T) -> String, modifier: Modifier, onPick: (T) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        Row(
-            Modifier.fillMaxWidth().clip(ITEM_SHAPE).background(C.soft).border(1.dp, C.edge, ITEM_SHAPE)
-                .clickable(role = Role.DropdownList, onClickLabel = "$label 고르기") { open = true }.padding(horizontal = 12.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(text(now), fontSize = 16.sp, color = C.ink, maxLines = 1, modifier = Modifier.weight(1f).semantics { contentDescription = "$label ${text(now)}" })
-            Glyph(R.drawable.ic_chevron_16, C.ink, Modifier.rotate(90f))
-        }
-        if (open) {
-            val row = with(LocalDensity.current) { 48.dp.roundToPx() } // 목록 한 줄 높이
-            val scroll = rememberScrollState(((options.indexOf(now) - 2) * row).coerceAtLeast(0))
-            DropdownMenu(true, { open = false }, Modifier.heightIn(max = 320.dp), scrollState = scroll, shape = ITEM_SHAPE, containerColor = C.card, border = BorderStroke(1.dp, C.edge)) {
-                options.forEach { t ->
-                    DropdownMenuItem({ Text(text(t), fontSize = 15.sp, color = if (t == now) C.ok else C.ink, fontWeight = if (t == now) FontWeight.Bold else FontWeight.Normal) }, { open = false; onPick(t) })
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun StepDay(a: Answers) {
     Ask("하루 최대")
     Chips(listOf(1, 2, 3), a.dayMax, { "${it}개" }) { a.dayMax = it }
     Ask("운동 사이 최소")
-    Chips(listOf(60, 90, 120, 180), a.gap, { if (it % 60 == 0) "${it / 60}시간" else "${it / 60}시간 ${it % 60}분" }) { a.gap = it }
+    DurationField("운동 사이 최소", a.gap, 0..MAX_GAP) { a.gap = it }
     Ask("평일에 하루 2개는 주 몇 번까지")
     Chips((0..5).toList(), a.weekdayDoubles, { "${it}번" }) { a.weekdayDoubles = it }
 }
@@ -276,9 +241,9 @@ internal fun OutdoorEditor(w: WeatherRules, onChange: (WeatherRules) -> Unit) {
     if (t == null) RangeAction("+  기온 범위 추가", "기온 범위 추가", C.ok) { onChange(w.copy(temp = TempChoices.first)) }
     else {
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            RangePick("최저 기온", t.min, TempChoices.mins, { "$it℃" }, Modifier.weight(1f)) { onChange(w.copy(temp = TempChoices.withMin(t, it))) }
+            NumberField("최저 기온", t.min, TempChoices.mins, "℃", Modifier.weight(1f)) { onChange(w.copy(temp = TempChoices.withMin(t, it))) }
             Text("–", fontSize = 16.sp, color = C.ink)
-            RangePick("최고 기온", t.max, TempChoices.maxes(t.min), { "$it℃" }, Modifier.weight(1f)) { onChange(w.copy(temp = t.copy(max = it))) }
+            NumberField("최고 기온", t.max, TempChoices.maxes(t.min), "℃", Modifier.weight(1f)) { onChange(w.copy(temp = t.copy(max = it))) }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("이 기온일 때만 넣어요", fontSize = 12.sp, color = C.sub, modifier = Modifier.weight(1f))

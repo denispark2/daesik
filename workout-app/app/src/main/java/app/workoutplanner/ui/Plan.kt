@@ -9,19 +9,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -45,6 +43,7 @@ import app.workoutplanner.planner.PlannedSession
 import app.workoutplanner.planner.Reasons
 import app.workoutplanner.planner.SessionChange
 import app.workoutplanner.planner.WeekPlan
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
@@ -287,21 +286,32 @@ private fun ProposedPlan(model: WorkoutModel, now: LocalDateTime) {
 @Composable
 internal fun MoveDialog(model: WorkoutModel, s: PlannedSession, onClose: () -> Unit) {
     val options by produceState<List<MoveOption>?>(null, s) { value = model.moveChoices(s) }
-    var pick by remember { mutableStateOf<MoveOption?>(null) }
+    var picked by remember { mutableStateOf<MoveOption?>(null) }
+    // 처음엔 지금 시간과 가장 가까운 시간
+    val pick = picked ?: options?.minByOrNull { Duration.between(s.start, it.session.start).abs() }
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = C.card,
         title = { DialogTitle("${nameOf(s)} 시간 변경") },
         text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            Column {
                 Text("지금 ${dayLabel(s.date)}요일 ${span(s)}", fontSize = 13.sp, color = C.sub)
                 val list = options
                 when {
                     list == null -> Hint("옮길 수 있는 시간을 찾는 중…")
-                    list.isEmpty() -> Hint("내 조건을 지키면서 옮길 수 있는 시간이 이번 주에 없어요")
-                    else -> list.groupBy { it.session.date }.forEach { (d, day) ->
-                        Ask("${dayLabel(d)}요일 ${d.monthValue}/${d.dayOfMonth}")
-                        Chips<MoveOption?>(day, pick, { it?.session?.start?.format(HM).orEmpty() }) { pick = it }
+                    pick == null -> Hint("내 조건을 지키면서 옮길 수 있는 시간이 이번 주에 없어요")
+                    else -> {
+                        val days = remember(list) { list.groupBy { it.session.date } }
+                        val dates = remember(list) { days.keys.toList() }
+                        val date = pick.session.date
+                        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Wheel("날짜", dates, date, { "${dayLabel(it)} ${it.monthValue}/${it.dayOfMonth}" }, Modifier.weight(1f)) { d ->
+                                // 날짜를 바꾸면 그날 되는 시간 중 지금 고른 시각과 가장 가까운 것
+                                if (d != date) picked = days.getValue(d).minBy { Duration.between(pick.session.start.toLocalTime(), it.session.start.toLocalTime()).abs() }
+                            }
+                            key(date) { Wheel("시각", days.getValue(date), pick, { it.session.start.format(HM) }, Modifier.weight(1f)) { picked = it } }
+                        }
+                        Hint("내 조건을 지키는 시간만 나와요")
                     }
                 }
                 pick?.caution?.let { Why("피하려던 조건이에요: $it") }
