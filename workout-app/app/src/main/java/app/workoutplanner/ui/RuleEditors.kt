@@ -181,7 +181,7 @@ internal fun ActivityDialog(
                         val groups = rules.activities.filter { it.id != initial.id }.map { shownName(it.group ?: it.name) }.distinct()
                         if (groups.isNotEmpty()) {
                             Hint(tr("있는 묶음에 넣기 (주 횟수·삼성헬스 기록은 묶음으로 셈)", "Or choose existing group. Weekly goals count by group"))
-                            Chips(groups, group, { it }) { group = if (group == it) "" else it }
+                            Chips(groups.map(::shownName), group, { it }) { group = if (group == it) "" else it }
                         }
                         OutlinedTextField(parts, { parts = it }, label = { Text(tr("나눠서 셀 부위 (쉼표로, 예: 하체)", "Body parts to track (e.g. Legs, Arms)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         if (!custom) healthPicker()
@@ -192,7 +192,7 @@ internal fun ActivityDialog(
         },
         confirmButton = {
             TextButton({
-                val n = storedName(name.trim())
+                val n = storedName(name.trim(), initial.name)
                 val out = outdoor
                 when {
                     n.isEmpty() -> err = tr("이름을 적어 주세요", "Enter name")
@@ -202,7 +202,7 @@ internal fun ActivityDialog(
                     else -> onSave(
                         initial.copy(
                             name = n,
-                            group = storedName(group.trim()).takeIf { it.isNotEmpty() && it != n },
+                            group = storedName(group.trim(), initial.group).takeIf { it.isNotEmpty() && it != n },
                             outdoor = out,
                             minutes = minutes,
                             parts = parts.split(",").map { storedName(it.trim()) }.filter { it.isNotEmpty() }.distinct(),
