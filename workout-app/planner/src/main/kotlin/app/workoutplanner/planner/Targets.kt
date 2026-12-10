@@ -32,9 +32,24 @@ val Rules.groups: List<String> get() = activities.map { it.groupName }.distinct(
 /** 워치 기록 종류(Health Connect 운동 종류 이름) → 운동 id. 여러 운동이 같은 종류면 목록에서 앞에 있는 것. */
 fun Rules.activityForHealthType(type: String): String? = activities.firstOrNull { type in it.healthTypes }?.id
 
-/** 삼성헬스 기록 → 운동 id. 기록 제목이 운동 이름과 같으면 그 운동 (직접 추가한 운동), 아니면 종류로 */
+/**
+ * 삼성헬스 기록 → 운동 id. 기록 제목이 운동 이름과 같으면 그 운동 (직접 추가한 운동), 아니면 종류로.
+ * 종류로도 못 찾은 근력·기타 운동(삼성헬스 "기구 운동" 등. Health Connect 로 어떤 종류로 오는지 정해져 있지 않음)은
+ * 근력 운동을 받는 운동(헬스)으로. 걷기 등은 null.
+ */
 fun Rules.activityForRecord(type: String?, title: String?): String? =
-    title?.trim()?.takeIf { it.isNotEmpty() }?.let { t -> activities.firstOrNull { it.name.equals(t, ignoreCase = true) || shownName(it.name).equals(t, ignoreCase = true) }?.id } ?: type?.let(::activityForHealthType)
+    title?.trim()?.takeIf { it.isNotEmpty() }?.let { t -> activities.firstOrNull { it.name.equals(t, ignoreCase = true) || shownName(it.name).equals(t, ignoreCase = true) }?.id }
+        ?: type?.let(::activityForHealthType)
+        ?: strengthFallback(type, title)
+
+private val STRENGTH_LIKE = setOf("STRENGTH_TRAINING", "WEIGHTLIFTING", "CALISTHENICS", "HIGH_INTENSITY_INTERVAL_TRAINING", "OTHER_WORKOUT")
+private val STRENGTH_WORDS = listOf("기구", "웨이트", "근력", "헬스", "덤벨", "바벨", "weight", "strength", "machine", "gym", "dumbbell", "barbell")
+
+private fun Rules.strengthFallback(type: String?, title: String?): String? {
+    val t = title.orEmpty().lowercase()
+    if (type !in STRENGTH_LIKE && STRENGTH_WORDS.none { it in t }) return null
+    return activities.firstOrNull { "STRENGTH_TRAINING" in it.healthTypes || "WEIGHTLIFTING" in it.healthTypes }?.id
+}
 
 /** 이보다 짧게는 안 넣음. 사용자가 더 짧게 정한 운동(예: 20분)은 그 시간 */
 fun Rules.shortest(activity: String): Int = minOf(session.minMinutes, def(activity).minutes)

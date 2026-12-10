@@ -106,4 +106,24 @@ class RecordSyncTest {
         assertEquals("RUN", rules.activityForRecord("RUNNING", "저녁 달리기"))
         assertNull(rules.activityForRecord(null, null))
     }
+
+    @Test
+    fun `종류로 못 찾은 기구 운동·기타 운동 기록은 헬스로, 걷기는 무시`() {
+        assertEquals("GYM", rules.activityForRecord("OTHER_WORKOUT", null))
+        assertEquals("GYM", rules.activityForRecord("WEIGHTLIFTING", null))
+        assertEquals("GYM", rules.activityForRecord("TYPE_999", "기구 운동"))
+        assertEquals("GYM", rules.activityForRecord(null, "Weight machine"))
+        assertEquals("RUN", rules.activityForRecord("RUNNING", null))
+        assertEquals("custom_1", rules.activityForRecord("OTHER_WORKOUT", "줄넘기"))
+        assertNull(rules.activityForRecord("WALKING", null))
+        assertNull(rules.activityForRecord("TYPE_999", null))
+    }
+
+    @Test
+    fun `계획은 러닝인데 기구 운동을 했으면 헬스가 계획에 없던 운동으로 들어오고 러닝은 안 한 채로`() {
+        val gym = WorkoutRecord("g", rules.activityForRecord("OTHER_WORKOUT", null), at(1, 19), at(1, 20), "OTHER_WORKOUT")
+        val out = sync(plan, gym)
+        assertTrue(out.any { it.done && it.activity == "GYM" && it.start == at(1, 19) })
+        assertTrue(out.any { !it.done && it.activity == "RUN" })
+    }
 }
