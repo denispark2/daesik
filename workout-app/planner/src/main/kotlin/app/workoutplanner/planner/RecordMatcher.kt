@@ -7,7 +7,11 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 /** 삼성헬스 운동 기록 (Health Connect). activity = 운동 id, null 이면 걷기 등 목록 밖 → 무시. */
-data class WorkoutRecord(val id: String, val activity: String?, val start: LocalDateTime, val end: LocalDateTime, val type: String? = null)
+data class WorkoutRecord(
+    val id: String, val activity: String?, val start: LocalDateTime, val end: LocalDateTime, val type: String? = null,
+    /** 기록 이름(벤치프레스 등)으로 알아본 부위. null = 모름 → 계획 칸 부위 */
+    val part: String? = null,
+)
 
 /**
  * 삼성헬스 기록과 앱 기록 맞추기 (12/08 사용자 결정: 삼성헬스 연동이 이 앱의 중심).
@@ -21,13 +25,15 @@ object RecordMatcher {
     private const val MANUAL_GAP = 60L
     /** 자정을 넘긴 운동: 날짜가 달라도 이 안이면 그 칸으로 봄 */
     private const val NEAR = 180L
+    /** 고정 일정(강습)은 그 시각 앞뒤 이 안의 기록만 (같은 날 아침 자유수영이 저녁 강습으로 잡히지 않게) */
+    private const val FIXED_GAP = 120L
 
     /** 이 칸을 확인할 시각. */
     fun dueAt(s: PlannedSession, rules: Rules): LocalDateTime = s.end.plusMinutes(rules.recordCheck.delayMinutes.toLong())
 
     /** 이 칸을 실제 기록으로 '함'. 이미 한 칸이면 기록만 바꿈. */
-    fun done(s: PlannedSession, start: LocalDateTime, minutes: Int, rules: Rules, healthIds: List<String> = emptyList()) = s.copy(
-        start = start, minutes = minutes + rules.recordPaddingMinutes, done = true,
+    fun done(s: PlannedSession, start: LocalDateTime, minutes: Int, rules: Rules, healthIds: List<String> = emptyList(), part: String? = null) = s.copy(
+        start = start, minutes = minutes + rules.recordPaddingMinutes, done = true, part = part ?: s.part,
         record = SessionRecord(minutes, healthIds, if (s.done) undone(s) else s),
     )
 
@@ -38,7 +44,7 @@ object RecordMatcher {
     fun extra(activity: String, start: LocalDateTime, minutes: Int, rules: Rules, part: String? = null, healthIds: List<String> = emptyList()) =
         rules.session(activity, start, minutes + rules.recordPaddingMinutes, part = part, done = true).copy(record = SessionRecord(minutes, healthIds))
 
-    private class Block(val activity: String, val ids: List<String>, val start: LocalDateTime, val end: LocalDateTime, val minutes: Int)
+    private class Block(val activity: String, val ids: List<String>, val start: LocalDateTime, val end: LocalDateTime, val minutes: Int, val part: String? = null)
 
     /** 같은 묶음 기록이 겹치거나 30분 안에 이어지면 운동 한 번. 시간은 실제 운동한 만큼만 더함 */
     private fun blocks(records: List<WorkoutRecord>, rules: Rules): List<Block> =
@@ -47,10 +53,10 @@ object RecordMatcher {
             for (r in list.sortedBy { it.start }) {
                 val b = out.lastOrNull()
                 if (b == null || r.start > b.end.plusMinutes(MERGE_GAP)) {
-                    out += Block(r.activity!!, listOf(r.id), r.start, r.end, minutes(r.start, r.end).coerceAtLeast(1))
+                    out += Block(r.activity!!, listOf(r.id), r.start, r.end, minutes(r.start, r.end).coerceAtLeast(1), r.part)
                 } else {
                     val more = if (r.end > b.end) minutes(maxOf(b.end, r.start), r.end) else 0
-                    out[out.lastIndex] = Block(b.activity, b.ids + r.id, b.start, maxOf(b.end, r.end), b.minutes + more)
+                    out[out.lastIndex] = Block(b.activity, b.ids + r.id, b.start, maxOf(b.end, r.end), b.minutes + more, b.part ?: r.part)
                 }
             }
             out
@@ -71,12 +77,13 @@ object RecordMatcher {
         val usable = records.filter { it.start.toLocalDate() >= from }.map { it.copy(activity = it.activity ?: known[it.id]?.activity) }
         val linked = blocks(usable, rules).map { b ->
             val same = open.filter { rules.groupOf(it.activity) == rules.groupOf(b.activity) }
-            fun List<PlannedSession>.nearest() = minByOrNull { abs(minutes(it.start, b.start)) }
+            // 부위가 같은 칸 먼저, 그다음 가까운 시각
+            fun List<PlannedSession>.nearest() = minWithOrNull(compareBy({ if (b.part != null && it.part != b.part) 1 else 0 }, { abs(minutes(it.start, b.start)) }))
             val pick = same.filter { it.done && it.start < b.end.plusMinutes(MANUAL_GAP) && b.start.minusMinutes(MANUAL_GAP) < it.shownEnd }.nearest()
-                ?: same.filter { !it.done && (it.date == b.start.toLocalDate() || abs(minutes(it.start, b.start)) <= NEAR) }.nearest()
-            if (pick == null) extra(b.activity, b.start, b.minutes, rules, healthIds = b.ids)
+                ?: same.filter { !it.done && (if (it.fixed) abs(minutes(it.start, b.start)) <= FIXED_GAP else it.date == b.start.toLocalDate() || abs(minutes(it.start, b.start)) <= NEAR) }.nearest()
+            if (pick == null) extra(b.activity, b.start, b.minutes, rules, part = b.part, healthIds = b.ids)
                 .let { s -> if (rules.activities.any { it.id == s.activity }) s else s.copy(name = known[b.ids.first()]?.name ?: s.name) }
-            else { open.remove(pick); done(pick, b.start, b.minutes, rules, b.ids) }
+            else { open.remove(pick); done(pick, b.start, b.minutes, rules, b.ids, b.part) }
         }
         return (older + open + linked).sortedBy { it.start }
     }

@@ -41,6 +41,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.workoutplanner.data.Catalog
 import app.workoutplanner.data.HealthTypes
 import app.workoutplanner.planner.ActivityDef
+import app.workoutplanner.planner.AlternateRule
 import app.workoutplanner.planner.Constraint
 import app.workoutplanner.planner.CountRule
 import app.workoutplanner.planner.ExcludeRule
@@ -231,9 +232,11 @@ internal fun ConstraintListEditor(rules: Rules, show: (Constraint) -> Boolean = 
     if (shown.isEmpty()) Hint(tr("조건이 없어요", "No rules yet"))
     shown.forEachIndexed { n, (i, c) ->
         if (n > 0) HorizontalDivider(color = C.line)
-        Row(Modifier.fillMaxWidth().clickable { editing = i to c }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // 번갈아 하기는 주 운동 설정으로만 생김 → 수정 창 없이 삭제만
+        val alt = c is AlternateRule
+        Row(Modifier.fillMaxWidth().clickable { if (alt) onChange(rules.copy(constraints = rules.constraints.filterIndexed { j, _ -> j != i })) else editing = i to c }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(rules.describe(c), fontSize = 13.5.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
-            Text(tr("수정", "Edit"), fontSize = 12.sp, color = C.sub)
+            Text(if (alt) tr("삭제", "Delete") else tr("수정", "Edit"), fontSize = 12.sp, color = C.sub)
         }
     }
     Pill(tr("+ 조건 추가", "+ Add rule"), { editing = -1 to null }, ghost = true)

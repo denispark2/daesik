@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.workoutplanner.data.Catalog
 import app.workoutplanner.data.WorkoutModel
+import app.workoutplanner.planner.alternateRules
 import app.workoutplanner.planner.CountRule
 import app.workoutplanner.planner.DayLimits
 import app.workoutplanner.planner.DayWindows
@@ -175,7 +176,7 @@ private fun StepCounts(a: Answers) {
     }
     // 부위 (예: 헬스 하체): 최소 = 최대
     r.activities.forEach { act ->
-        act.parts.forEach { p ->
+        act.parts.filter { p -> r.alternateRules.none { it.activity == act.id && p in it.parts } }.forEach { p -> // 번갈아 하는 부위(가슴·팔·등)는 횟수 안 물음
             val t = Target(activity = act.id, part = p)
             val now = r.countRules.firstOrNull { it.target == t }
             Ask(tr("${r.label(t)} 주 몇 번 (최대도 같음)", "${r.label(t)} (exact times per week)"))

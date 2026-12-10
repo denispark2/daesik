@@ -27,6 +27,12 @@ object Reasons {
     fun isDiff(reason: String) = listOf("추가:", "빠짐:", "Added:", "Removed:").any { reason.startsWith(it) }
     fun added(s: PlannedSession) = tr("추가: ${at(s)} ${what(s)}", "Added: ${at(s)} ${what(s)}")
 
+    /** "헬스 가슴·팔 → 등 번갈아" */
+    fun alternateRule(r: Rules, c: AlternateRule): String {
+        val name = shownName(r.activities.firstOrNull { it.id == c.activity }?.name ?: c.activity)
+        return tr("$name ${c.parts.joinToString(" → ")} 번갈아", "$name: alternate ${c.parts.joinToString(" → ") { shownName(it) }}")
+    }
+
     /** "헬스 주 5회 이상", "헬스 하체 주 2회 (최대 2회)", "러닝 주 1~3회", "요가 주 최대 2회" */
     fun countRule(r: Rules, c: CountRule): String {
         val name = r.label(c.target)

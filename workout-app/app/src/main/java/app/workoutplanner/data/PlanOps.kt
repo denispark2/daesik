@@ -5,6 +5,7 @@ import app.workoutplanner.health.HealthRecords
 import app.workoutplanner.planner.DoneRecord
 import app.workoutplanner.planner.PlanJson
 import app.workoutplanner.planner.PlanRequest
+import app.workoutplanner.planner.alternate
 import app.workoutplanner.planner.PlannedSession
 import app.workoutplanner.planner.RecordMatcher
 import app.workoutplanner.planner.Rules
@@ -50,7 +51,8 @@ object PlanOps {
         snap: Snapshot,
     ): WeekPlan = withContext(Dispatchers.Default) {
         val weather = snap.weather?.hours.orEmpty()
-        planWeek(PlanRequest(r, week, weather = weather, done = done, replanFrom = replanFrom, previous = previous))
+        val recent = mergeHistory(snap.history, snap.plan).filter { it.done && it.date < week && it.date >= week.minusDays(21) }
+        planWeek(PlanRequest(r, week, weather = weather, done = done, replanFrom = replanFrom, previous = previous, recent = recent))
     }
 
     /** 계획 저장 + 한 운동 모으기 + 알림 다시 걸기 (지난번 건 알림 번호는 저장소에서 읽음). */
@@ -169,7 +171,8 @@ object PlanOps {
         val oldPast = mergeHistory(snap.history, snap.plan).filter { it.date < week }
         val past = RecordMatcher.sync(oldPast, records.filter { it.start.toLocalDate() < week }, from, rules).filter { it.done }
         val plan = snap.plan?.takeIf { it.weekStart == week }
-        val now = plan?.let { p -> RecordMatcher.sync(p.sessions, records.filter { it.start.toLocalDate() >= week }, week, rules) }.orEmpty()
+        // 기록 맞춘 뒤 남은 헬스 칸 부위를 실제로 한 부위 다음 차례로 (가슴·팔 → 등 …)
+        val now = plan?.let { p -> rules.alternate(RecordMatcher.sync(p.sessions, records.filter { it.start.toLocalDate() >= week }, week, rules), past) }.orEmpty()
 
         if (past != oldPast) store.writeHistory(past + snap.history.filter { it.date >= week })
         if (plan != null && now != plan.sessions) {

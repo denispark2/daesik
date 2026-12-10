@@ -25,6 +25,7 @@ import java.time.LocalTime
  * - minutes: 1회 계획 칸 길이 (준비 포함)
  * - healthTypes: 이 운동으로 볼 워치 기록 종류 (Health Connect 운동 종류 이름, 예: "RUNNING", "STRENGTH_TRAINING")
  * - parts: 나눠서 셀 부위 (예: 헬스 → "하체"). 규칙에서 Target.part 로 씀
+ * - partHints: 삼성헬스 기록의 운동 이름(제목·세부 종목)으로 부위 알아보기. 부위 → 이름들 (예: "하체" → ["레그프레스", "LEG_PRESS"])
  */
 @Serializable
 data class ActivityDef(
@@ -36,6 +37,7 @@ data class ActivityDef(
     val minutes: Int = 60,
     val healthTypes: List<String> = emptyList(),
     val parts: List<String> = emptyList(),
+    val partHints: Map<String, List<String>> = emptyMap(),
 ) {
     val groupName: String get() = group ?: name
 }
@@ -73,6 +75,16 @@ data class GapRule(val target: Target, val hours: Int) : Constraint() {
 @SerialName("exclude")
 data class ExcludeRule(val first: Target, val then: Target, val days: Int = 0) : Constraint() {
     override val targets get() = listOf(first, then)
+}
+
+/**
+ * 부위 번갈아 하기: 그 운동에서 parts 순서대로 돌아가며 (예: 가슴·팔 → 등 → 가슴·팔). 사이에 다른 운동·다른 부위(하체)가 껴도,
+ * 주가 바뀌어도 마지막으로 한 부위 다음부터 이어감 (12/10 사용자 결정).
+ */
+@Serializable
+@SerialName("alternate")
+data class AlternateRule(val activity: String, val parts: List<String>) : Constraint() {
+    override val targets get() = parts.map { Target(activity = activity, part = it) }
 }
 
 // ---------- 규칙 (사용자가 바꾸는 설정 데이터) ----------
@@ -155,6 +167,8 @@ data class FixedSession(
     val start: LocalTime,
     val minutes: Int,
     val label: String,
+    /** 이 날부터 (예: 수영장 휴장 끝난 뒤). null = 늘 */
+    val from: LocalDate? = null,
 )
 
 /** 매월 n번째 요일 휴관 (예: 둘째·넷째 월요일). */
@@ -252,6 +266,8 @@ data class PlanRequest(
     val replanFrom: LocalDateTime? = null,
     /** 다시 짤 때 바뀐 점 문장을 만들기 위한 이전 계획 */
     val previous: List<PlannedSession>? = null,
+    /** 이번 주 전에 한 운동 (부위 번갈아 하기를 이어가려고) */
+    val recent: List<PlannedSession> = emptyList(),
 )
 
 // ---------- 출력 ----------

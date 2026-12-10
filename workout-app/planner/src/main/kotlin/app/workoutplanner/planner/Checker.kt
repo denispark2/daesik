@@ -86,7 +86,7 @@ internal class Checker(
 
     private fun fixed(): RuleCheck {
         val name = tr("고정 일정 (강습 등)", "Fixed workouts (lessons, classes)")
-        val expected = r.fixed.mapNotNull { f -> days.firstOrNull { it.dayOfWeek == f.day }?.let { f to it.atTime(f.start) } }
+        val expected = r.fixed.mapNotNull { f -> days.firstOrNull { it.dayOfWeek == f.day && (f.from == null || it >= f.from) }?.let { f to it.atTime(f.start) } }
             .filter { (_, t) -> req.replanFrom == null || t >= req.replanFrom }
         if (expected.isEmpty()) return RuleCheck(name, CheckStatus.OK, tr("없음", "None"))
         val missing = expected.filter { (f, t) -> week.none { it.activity == f.activity && it.date == t.toLocalDate() } }

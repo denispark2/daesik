@@ -1,5 +1,6 @@
 package app.workoutplanner.data
 
+import app.workoutplanner.planner.AlternateRule
 import app.workoutplanner.planner.CountRule
 import app.workoutplanner.planner.DayWindows
 import app.workoutplanner.planner.ExcludeRule
@@ -37,21 +38,22 @@ object DefaultRules {
             ),
             DayWindows(listOf(SATURDAY, SUNDAY), listOf(TimeWindow(t(9), t(19)))),
         ),
-        activities = Catalog.presets.plus(Catalog.all).distinctBy { it.id }.filter { it.id in setOf("GYM", "RUN", "FREE_SWIM", "SWIM_LESSON") }
+        activities = Catalog.presets.plus(Catalog.all).distinctBy { it.id }.filter { it.id in setOf("GYM", "RUN", "FREE_SWIM", "SWIM_LESSON", "HIKE") }
             .map { if (it.group == "수영") it.copy(facility = "pool") else it },
         constraints = listOf(
-            CountRule(Target(group = "헬스"), 4),
-            CountRule(Target(group = "러닝"), 2),
+            CountRule(Target(group = "헬스"), 5),
+            CountRule(Target(group = "러닝"), 1),
             CountRule(Target(group = "수영"), 2),
-            CountRule(leg, 2, 2),
+            CountRule(leg, 1, 1),
+            AlternateRule("GYM", Catalog.UPPER),
             GapRule(leg, 24),
             ExcludeRule(leg, Target(activity = "RUN"), 1),
         ),
         priority = listOf(Target(activity = "RUN"), leg, Target(activity = "GYM")),
         fill = FillRules(extraOrder = listOf("RUN", "GYM", "FREE_SWIM")), // 야외 → 실내 (12/03)
         fixed = listOf(
-            FixedSession("SWIM_LESSON", TUESDAY, t(20), 60, "강습"),
-            FixedSession("SWIM_LESSON", THURSDAY, t(20), 60, "강습"),
+            FixedSession("SWIM_LESSON", WEDNESDAY, t(19), 60, "강습"),
+            FixedSession("SWIM_LESSON", FRIDAY, t(19), 60, "강습"),
         ),
         facilities = listOf(
             Facility(

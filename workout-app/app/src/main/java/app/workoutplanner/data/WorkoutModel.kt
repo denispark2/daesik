@@ -122,6 +122,17 @@ class WorkoutModel(private val context: Context) {
     /** sync = 삼성헬스 기록부터 맞춤 */
     private suspend fun load(sync: Boolean = true) = lock.withLock {
         PlanOps.dropStalePending(context)
+        // 12/10 주 운동 설정을 저장된 규칙에 한 번 반영 → 남은 계획을 다시 짜서 고르게 함
+        if (!store.upgraded("1210")) {
+            val saved = store.read().rules
+            if (saved != null) {
+                val up = Catalog.upgrade1210(saved)
+                store.writeRules(up)
+                rules = up
+                if (store.read().plan != null) PlanOps.replan(context, LocalDateTime.now(), tr("주 운동 설정 바뀜", "main workouts updated"), up, dropTodayFrom = null)
+            }
+            store.markUpgraded("1210")
+        }
         // 앱을 새로 켰으면 저장된 계획부터 (맞추기 전후를 비교해야 같은 축하가 두 번 안 뜸)
         if (plan == null) store.read().let { s ->
             if (s.rules != null && s.plan?.weekStart == thisWeek()) {
@@ -139,6 +150,12 @@ class WorkoutModel(private val context: Context) {
             else if (synced.added.isNotEmpty()) syncNote = tr("삼성헬스에서 ${names(synced.added)} 기록을 가져왔어요", "Synced from Samsung Health: ${names(synced.added)}")
             // 읽었지만 어느 운동인지 못 정해 안 센 기록 (이번 주) → 종류를 보여줘서 바로 고칠 수 있게
             val unknown = synced.records.filter { it.activity == null && it.type !in HealthRecords.IGNORED && it.start.toLocalDate() >= thisWeek() }
+            // 헬스 기록인데 부위를 못 알아봄 (삼성헬스가 운동 이름을 넘기지 않은 경우) → 계획 칸 부위로 둠
+            val noPart = synced.records.filter { r -> r.part == null && r.start.toLocalDate() >= thisWeek() && rules.activities.any { it.id == r.activity && it.partHints.isNotEmpty() } }
+            if (noPart.isNotEmpty()) syncNote = listOfNotNull(syncNote, tr(
+                "부위를 못 알아본 기록(계획 칸 부위로 둠): " + noPart.joinToString { "${it.start.format(UNKNOWN_AT)} (${it.type})" },
+                "Body part unknown (kept planned part): " + noPart.joinToString { "${it.start.format(UNKNOWN_AT)} (${it.type})" },
+            )).joinToString("\n")
             if (unknown.isNotEmpty()) syncNote = listOfNotNull(syncNote, tr(
                 "삼성헬스 기록 중 어떤 운동인지 몰라 안 센 것: " + unknown.joinToString { "${it.start.format(UNKNOWN_AT)} (${it.type})" },
                 "Not counted (unknown workout type): " + unknown.joinToString { "${it.start.format(UNKNOWN_AT)} (${it.type})" },
