@@ -74,6 +74,7 @@ object HealthRecords {
                 activity = rules.activityForRecord(nameOf(it.exerciseType), it.title),
                 start = LocalDateTime.ofInstant(it.startTime, zone),
                 end = LocalDateTime.ofInstant(it.endTime, zone),
+                type = nameOf(it.exerciseType) ?: "TYPE_${it.exerciseType}",
             )
         }
     }
@@ -83,6 +84,9 @@ object HealthRecords {
      * 삼성헬스 '헬스(15002)'가 Health Connect 에서 어떤 종류로 오는지는 3단계 실기기에서 확인 필요.
      */
     fun nameOf(type: Int): String? = TYPES[type]
+
+    /** 운동으로 안 세는 종류 (못 센 기록 알림에서도 뺌) */
+    val IGNORED = setOf("WALKING", "WHEELCHAIR")
 
     private val TYPES: Map<Int, String> = mapOf(
         ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING to "STRENGTH_TRAINING",
@@ -112,5 +116,7 @@ object HealthRecords {
         ExerciseSessionRecord.EXERCISE_TYPE_BASKETBALL to "BASKETBALL",
         ExerciseSessionRecord.EXERCISE_TYPE_GOLF to "GOLF",
         ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT to "OTHER_WORKOUT",
+        ExerciseSessionRecord.EXERCISE_TYPE_WALKING to "WALKING",
+        ExerciseSessionRecord.EXERCISE_TYPE_WHEELCHAIR to "WHEELCHAIR",
     )
 }

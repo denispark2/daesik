@@ -7,7 +7,7 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 /** 삼성헬스 운동 기록 (Health Connect). activity = 운동 id, null 이면 걷기 등 목록 밖 → 무시. */
-data class WorkoutRecord(val id: String, val activity: String?, val start: LocalDateTime, val end: LocalDateTime)
+data class WorkoutRecord(val id: String, val activity: String?, val start: LocalDateTime, val end: LocalDateTime, val type: String? = null)
 
 /**
  * 삼성헬스 기록과 앱 기록 맞추기 (12/08 사용자 결정: 삼성헬스 연동이 이 앱의 중심).

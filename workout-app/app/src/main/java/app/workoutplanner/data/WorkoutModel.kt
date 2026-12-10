@@ -137,6 +137,12 @@ class WorkoutModel(private val context: Context) {
             val names = { l: List<PlannedSession> -> l.map { shownName(it.name) }.distinct().joinToString(listSep) }
             if (synced.removed.isNotEmpty()) syncNote = tr("삼성헬스에서 지운 ${names(synced.removed)} 기록을 여기서도 취소했어요", "Removed (deleted in Samsung Health): ${names(synced.removed)}")
             else if (synced.added.isNotEmpty()) syncNote = tr("삼성헬스에서 ${names(synced.added)} 기록을 가져왔어요", "Synced from Samsung Health: ${names(synced.added)}")
+            // 읽었지만 어느 운동인지 못 정해 안 센 기록 (이번 주) → 종류를 보여줘서 바로 고칠 수 있게
+            val unknown = synced.records.filter { it.activity == null && it.type !in HealthRecords.IGNORED && it.start.toLocalDate() >= thisWeek() }
+            if (unknown.isNotEmpty()) syncNote = listOfNotNull(syncNote, tr(
+                "삼성헬스 기록 중 어떤 운동인지 몰라 안 센 것: " + unknown.joinToString { "${it.start.format(UNKNOWN_AT)} (${it.type})" },
+                "Not counted (unknown workout type): " + unknown.joinToString { "${it.start.format(UNKNOWN_AT)} (${it.type})" },
+            )).joinToString("\n")
         }
         val snap = store.read()
         replan = snap.replan
@@ -408,6 +414,7 @@ class WorkoutModel(private val context: Context) {
         r: Rules, week: LocalDate, done: List<DoneRecord>, replanFrom: LocalDateTime?, previous: List<PlannedSession>?,
     ): WeekPlan = PlanOps.compute(r, week, done, replanFrom, previous, store.read())
 
+    private val UNKNOWN_AT = java.time.format.DateTimeFormatter.ofPattern("M/d HH:mm")
     private fun thisWeek(): LocalDate = PlanOps.thisWeek()
 
     companion object {
