@@ -39,6 +39,8 @@ internal class Planner(private val req: PlanRequest) {
 
         // ③·④ 빈 시간 채우기 (채우는 순서 목록대로)
         placed = fillExtras(placed)
+        // 부위 번갈아 하기 (가슴·팔 → 등 …): 넣은 칸의 부위를 기록 다음 차례로
+        placed = r.alternate(done + placed, req.recent).filter { !it.done }
         recordUnmet(placed)
 
         weatherReasons(placed)
@@ -55,6 +57,7 @@ internal class Planner(private val req: PlanRequest) {
         val placed = mutableListOf<PlannedSession>()
         for (f in r.fixed) {
             val date = days.firstOrNull { it.dayOfWeek == f.day } ?: continue
+            if (f.from != null && date < f.from) continue
             val s = r.session(f.activity, date.atTime(f.start), f.minutes, fixed = true, note = f.label)
             if (req.replanFrom != null && s.start < req.replanFrom) continue
             if (done.any { it.date == date && it.activity == f.activity }) continue

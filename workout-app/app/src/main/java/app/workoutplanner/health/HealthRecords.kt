@@ -4,11 +4,13 @@ import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ExerciseSegment
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import app.workoutplanner.planner.Rules
 import app.workoutplanner.planner.activityForRecord
+import app.workoutplanner.planner.partForRecord
 import app.workoutplanner.planner.WorkoutRecord
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -69,9 +71,13 @@ object HealthRecords {
             page = res.pageToken
         } while (!page.isNullOrEmpty())
         return all.map {
+            val activity = rules.activityForRecord(nameOf(it.exerciseType), it.title)
+            // 부위: 기록 제목(벤치프레스 등)·세부 종목(BENCH_PRESS 등)으로
+            val names = listOfNotNull(it.title, it.notes) + it.segments.mapNotNull { g -> SEGMENTS[g.segmentType] }
             WorkoutRecord(
                 id = it.metadata.id,
-                activity = rules.activityForRecord(nameOf(it.exerciseType), it.title),
+                activity = activity,
+                part = rules.partForRecord(activity, names),
                 start = LocalDateTime.ofInstant(it.startTime, zone),
                 end = LocalDateTime.ofInstant(it.endTime, zone),
                 type = nameOf(it.exerciseType) ?: "TYPE_${it.exerciseType}",
@@ -84,6 +90,17 @@ object HealthRecords {
      * 삼성헬스 '헬스(15002)'가 Health Connect 에서 어떤 종류로 오는지는 3단계 실기기에서 확인 필요.
      */
     fun nameOf(type: Int): String? = TYPES[type]
+
+    /** 부위를 알아볼 세부 종목 (Health Connect 세그먼트) */
+    private val SEGMENTS: Map<Int, String> = mapOf(
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_BENCH_PRESS to "BENCH_PRESS",
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_DEADLIFT to "DEADLIFT",
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_LEG_PRESS to "LEG_PRESS",
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_BARBELL_SHOULDER_PRESS to "SHOULDER_PRESS",
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_LAT_PULL_DOWN to "LAT_PULL_DOWN",
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_SQUAT to "SQUAT",
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_LUNGE to "LUNGE",
+    )
 
     /** 운동으로 안 세는 종류 (못 센 기록 알림에서도 뺌) */
     val IGNORED = setOf("WALKING", "WHEELCHAIR")

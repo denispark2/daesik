@@ -29,7 +29,7 @@ fun monthDay(d: LocalDate): String = tr("${d.monthValue}월 ${d.dayOfMonth}일",
  */
 private val NAMES = listOf(
     "헬스" to "Strength training", "러닝" to "Running", "수영" to "Swimming", "자유수영" to "Swimming", "수영 강습" to "Swim lesson",
-    "요가" to "Yoga", "필라테스" to "Pilates", "자전거" to "Cycling", "등산" to "Hiking", "하체" to "Legs",
+    "요가" to "Yoga", "필라테스" to "Pilates", "자전거" to "Cycling", "등산" to "Hiking", "하체" to "Legs", "가슴·팔" to "Chest & arms", "등" to "Back",
     "강습" to "Lesson", "수영장 (예시)" to "Pool (example)", "일립티컬" to "Elliptical", "로잉머신" to "Rowing machine",
 )
 

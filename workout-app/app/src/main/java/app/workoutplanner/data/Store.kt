@@ -97,6 +97,7 @@ class Store(context: Context) {
         val CHANGES = stringPreferencesKey("changes")
         val STARTED = stringPreferencesKey("started")
         val HISTORY = stringPreferencesKey("history")
+        val UPGRADES = stringSetPreferencesKey("upgrades")
     }
 
     suspend fun read(): Snapshot {
@@ -156,5 +157,9 @@ class Store(context: Context) {
     }
 
     /** 규칙이 저장돼 있으면 첫 실행 질문을 끝낸 것 */
+    /** 저장된 규칙을 앱 업데이트에 맞춰 한 번만 바꿨는지 */
+    suspend fun upgraded(name: String): Boolean = name in ds.data.first()[K.UPGRADES].orEmpty()
+    suspend fun markUpgraded(name: String) = ds.edit { it[K.UPGRADES] = it[K.UPGRADES].orEmpty() + name }
+
     suspend fun hasRules(): Boolean = ds.data.first()[K.RULES] != null
 }

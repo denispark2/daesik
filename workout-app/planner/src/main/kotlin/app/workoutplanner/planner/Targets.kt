@@ -22,6 +22,7 @@ fun Rules.label(t: Target): String =
 val Rules.countRules: List<CountRule> get() = constraints.filterIsInstance<CountRule>()
 val Rules.gapRules: List<GapRule> get() = constraints.filterIsInstance<GapRule>()
 val Rules.excludeRules: List<ExcludeRule> get() = constraints.filterIsInstance<ExcludeRule>()
+val Rules.alternateRules: List<AlternateRule> get() = constraints.filterIsInstance<AlternateRule>()
 
 /** 주 최소 횟수가 있는 규칙 (진행 링·축하·최소 횟수 확인용). */
 val Rules.minimumRules: List<CountRule> get() = countRules.filter { it.min > 0 }
@@ -98,6 +99,42 @@ fun Rules.describe(c: Constraint): String = when (c) {
     is CountRule -> Reasons.countRule(this, c)
     is GapRule -> Reasons.gapRule(this, c)
     is ExcludeRule -> Reasons.excludeRule(this, c)
+    is AlternateRule -> Reasons.alternateRule(this, c)
+}
+
+private fun norm(t: String) = t.lowercase().filter { it.isLetterOrDigit() }
+
+/** 삼성헬스 기록의 운동 이름들(제목·세부 종목) → 부위. 운동의 partHints 로 찾음. 못 찾으면 null */
+fun Rules.partForRecord(activity: String?, names: List<String>): String? {
+    val a = activities.firstOrNull { it.id == activity } ?: return null
+    val got = names.map(::norm).filter { it.isNotEmpty() }
+    return a.partHints.entries.firstOrNull { (_, hints) -> hints.any { h -> norm(h).let { n -> n.isNotEmpty() && got.any { n in it } } } }?.key
+}
+
+/**
+ * 부위 번갈아 하기 규칙대로 안 한 칸의 부위를 정함. 한 칸(기록)은 그대로 두고 그 부위 다음부터.
+ * 다른 부위(예: 하체)로 정해진 칸은 건드리지 않음. recent = 이번 주 전 기록. 돌려줄 때는 sessions 순서 그대로.
+ */
+fun Rules.alternate(sessions: List<PlannedSession>, recent: List<PlannedSession> = emptyList()): List<PlannedSession> {
+    var out = sessions
+    for (ar in alternateRules) {
+        if (ar.parts.isEmpty()) continue
+        val firstNew = out.filter { !it.done }.minOfOrNull { it.start }
+        val past = (recent + out.filter { it.done }).filter { it.activity == ar.activity && it.part in ar.parts && (firstNew == null || it.start < firstNew) }
+        var last = past.maxByOrNull { it.start }?.part
+        val order = out.withIndex().sortedBy { it.value.start }
+        val fixed = out.toMutableList()
+        for ((i, s) in order) {
+            if (s.activity != ar.activity) continue
+            if (s.done) { if (s.part in ar.parts && (firstNew == null || s.start >= firstNew)) last = s.part; continue }
+            if (s.part != null && s.part !in ar.parts) continue
+            val next = last?.let { ar.parts[(ar.parts.indexOf(it) + 1) % ar.parts.size] } ?: s.part ?: ar.parts.first()
+            fixed[i] = s.copy(part = next)
+            last = next
+        }
+        out = fixed
+    }
+    return out
 }
 
 /** 주어진 운동 목록에서 규칙 대상 후보: 묶음, 운동(묶음과 이름이 다를 때), 운동+부위. */
