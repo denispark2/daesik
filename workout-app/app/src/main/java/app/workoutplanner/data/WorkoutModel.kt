@@ -122,16 +122,18 @@ class WorkoutModel(private val context: Context) {
     /** sync = 삼성헬스 기록부터 맞춤 */
     private suspend fun load(sync: Boolean = true) = lock.withLock {
         PlanOps.dropStalePending(context)
-        // 12/10 주 운동 설정을 저장된 규칙에 한 번 반영 → 남은 계획을 다시 짜서 고르게 함
-        if (!store.upgraded("1210")) {
+        // 12/10 주 운동 설정 + 12/11 헬스 통합을 저장된 규칙에 한 번 반영 → 남은 계획을 다시 짜서 고르게 함
+        if (!store.upgraded("1211")) {
             val saved = store.read().rules
             if (saved != null) {
-                val up = Catalog.upgrade1210(saved)
+                val up = Catalog.unifyGym(if (store.upgraded("1210")) saved else Catalog.upgrade1210(saved))
                 store.writeRules(up)
                 rules = up
-                if (store.read().plan != null) PlanOps.replan(context, LocalDateTime.now(), tr("주 운동 설정 바뀜", "main workouts updated"), up, dropTodayFrom = null)
+                PlanOps.dropParts(context, "GYM", up)
+                if (store.read().plan != null) PlanOps.replan(context, LocalDateTime.now(), tr("헬스 부위 나누기 없앰", "body-part split removed"), up, dropTodayFrom = null)
             }
             store.markUpgraded("1210")
+            store.markUpgraded("1211")
         }
         // 앱을 새로 켰으면 저장된 계획부터 (맞추기 전후를 비교해야 같은 축하가 두 번 안 뜸)
         if (plan == null) store.read().let { s ->

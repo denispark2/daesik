@@ -1,14 +1,10 @@
 package app.workoutplanner.data
 
-import app.workoutplanner.planner.AlternateRule
 import app.workoutplanner.planner.CountRule
 import app.workoutplanner.planner.DayWindows
-import app.workoutplanner.planner.ExcludeRule
 import app.workoutplanner.planner.Facility
 import app.workoutplanner.planner.FillRules
 import app.workoutplanner.planner.FixedSession
-import app.workoutplanner.planner.GapRule
-import app.workoutplanner.planner.Migration
 import app.workoutplanner.planner.NthWeekday
 import app.workoutplanner.planner.Rules
 import app.workoutplanner.planner.Target
@@ -28,7 +24,6 @@ import java.time.LocalTime
  */
 object DefaultRules {
     private fun t(h: Int, m: Int = 0) = LocalTime.of(h, m)
-    private val leg = Target(activity = "GYM", part = Migration.LEG)
 
     val rules = Rules(
         availability = listOf(
@@ -44,12 +39,8 @@ object DefaultRules {
             CountRule(Target(group = "헬스"), 5),
             CountRule(Target(group = "러닝"), 1),
             CountRule(Target(group = "수영"), 2),
-            CountRule(leg, 1, 1),
-            AlternateRule("GYM", Catalog.UPPER),
-            GapRule(leg, 24),
-            ExcludeRule(leg, Target(activity = "RUN"), 1),
         ),
-        priority = listOf(Target(activity = "RUN"), leg, Target(activity = "GYM")),
+        priority = listOf(Target(activity = "RUN"), Target(activity = "GYM")),
         fill = FillRules(extraOrder = listOf("RUN", "GYM", "FREE_SWIM")), // 야외 → 실내 (12/03)
         fixed = listOf(
             FixedSession("SWIM_LESSON", WEDNESDAY, t(19), 60, "강습"),

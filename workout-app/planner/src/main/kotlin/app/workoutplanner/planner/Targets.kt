@@ -82,6 +82,22 @@ fun Rules.removeActivity(id: String): Rules {
     )
 }
 
+/**
+ * 그 운동을 부위로 안 나눔 (12/11 사용자 결정: 헬스 통합). 부위 목록·부위를 가리키는 규칙(횟수·간격·같이 못 함·번갈아)·우선순위를 뺌.
+ */
+fun Rules.withoutParts(id: String): Rules {
+    fun ofPart(t: Target) = t.part != null && (t.activity == id || (t.activity == null && t.group == groupOf(id)))
+    return copy(
+        activities = activities.map { if (it.id == id) it.copy(parts = emptyList(), partHints = emptyMap()) else it },
+        constraints = constraints.filterNot { c -> c.targets.any(::ofPart) },
+        priority = priority.filterNot(::ofPart),
+    )
+}
+
+/** 저장된 칸에서도 그 운동의 부위를 지움 (취소하면 되돌아갈 원래 칸까지) */
+fun PlannedSession.withoutPart(id: String): PlannedSession =
+    if (activity != id) this else copy(part = null, record = record?.copy(slot = record.slot?.withoutPart(id)))
+
 /** 묶음(또는 운동+부위)의 주 최소 횟수 바꾸기. 0 이고 상한도 없으면 규칙을 뺌. */
 fun Rules.withMinimum(t: Target, n: Int): Rules {
     val existing = countRules.firstOrNull { it.target == t }
