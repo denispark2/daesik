@@ -15,6 +15,7 @@ import app.workoutplanner.planner.mergeHistory
 import app.workoutplanner.planner.planWeek
 import app.workoutplanner.planner.sessionChanges
 import app.workoutplanner.planner.withSessions
+import app.workoutplanner.planner.withoutPart
 import app.workoutplanner.reminder.Reminders
 import androidx.core.app.NotificationManagerCompat
 import app.workoutplanner.planner.tr
@@ -102,6 +103,19 @@ object PlanOps {
         return rp
     }
 
+    /** 저장된 계획·지난 기록에서 그 운동의 부위를 지움. 고르는 중이던 다시 짠 계획은 버림 (부르는 쪽이 새로 짬) */
+    suspend fun dropParts(ctx: Context, activity: String, rules: Rules) {
+        val store = Store(ctx)
+        val snap = store.read()
+        store.writePending(null)
+        store.writeHistory(snap.history.map { it.withoutPart(activity) })
+        store.writeChanges(snap.changes.map { if (it.activity == activity) it.copy(part = null) else it })
+        val plan = snap.plan ?: return
+        val clean = withSessions(rules, plan, plan.sessions.map { it.withoutPart(activity) })
+        store.writePlan(clean)
+        if (clean.weekStart == thisWeek()) commit(ctx, clean, rules)
+    }
+
     /** 고르는 중인 다시 짠 계획이 지난주 것이면 버림. */
     suspend fun dropStalePending(ctx: Context) {
         val store = Store(ctx)
@@ -171,7 +185,7 @@ object PlanOps {
         val oldPast = mergeHistory(snap.history, snap.plan).filter { it.date < week }
         val past = RecordMatcher.sync(oldPast, records.filter { it.start.toLocalDate() < week }, from, rules).filter { it.done }
         val plan = snap.plan?.takeIf { it.weekStart == week }
-        // 기록 맞춘 뒤 남은 헬스 칸 부위를 실제로 한 부위 다음 차례로 (가슴·팔 → 등 …)
+        // 번갈아 하기 규칙이 있으면, 기록 맞춘 뒤 남은 칸 부위를 실제로 한 부위 다음 차례로
         val now = plan?.let { p -> rules.alternate(RecordMatcher.sync(p.sessions, records.filter { it.start.toLocalDate() >= week }, week, rules), past) }.orEmpty()
 
         if (past != oldPast) store.writeHistory(past + snap.history.filter { it.date >= week })
