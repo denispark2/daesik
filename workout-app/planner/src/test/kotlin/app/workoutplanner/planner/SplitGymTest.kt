@@ -138,4 +138,30 @@ class SplitGymTest {
     }
 
     private fun LocalDateTime.d() = toLocalDate()
+
+    // ---------- 12/11: 기록은 부위 구분 안 함 ----------
+
+    private val noHints = rules.copy(activities = rules.activities.map { it.copy(partHints = emptyMap()) })
+
+    @Test
+    fun `부위를 구분 안 하면 계획이 가슴·팔, 등, 하체 어느 것이든 헬스 기록으로 한 것이 됨`() {
+        val slots = listOf(chest, back, leg).mapIndexed { i, p -> noHints.session("GYM", week.plusDays(i.toLong()).atTime(18, 0), 60, part = p) }
+        val records = slots.mapIndexed { i, s ->
+            val names = listOf("기구 운동", "데드리프트")
+            WorkoutRecord("r$i", noHints.activityForRecord("OTHER_WORKOUT", "기구 운동"), s.start.plusHours(1), s.start.plusHours(2), part = noHints.partForRecord("GYM", names))
+        }
+        val out = RecordMatcher.sync(slots, records, week, noHints)
+        assertEquals(listOf(chest, back, leg), out.map { it.part })
+        assertTrue(out.all { it.done }, out.toString())
+    }
+
+    @Test
+    fun `하체 칸을 헬스 기록으로 채우면 하체 1회를 한 것이고 번갈아 순서는 그대로`() {
+        val slots = listOf(chest, leg, back).mapIndexed { i, p -> noHints.session("GYM", week.plusDays(i.toLong()).atTime(18, 0), 60, part = p) }
+        val records = slots.take(2).mapIndexed { i, s -> WorkoutRecord("r$i", "GYM", s.start, s.end) }
+        val out = noHints.alternate(RecordMatcher.sync(slots, records, week, noHints))
+        assertEquals(listOf(chest, leg, back), out.map { it.part })
+        assertEquals(listOf(true, true, false), out.map { it.done })
+    }
 }
+
