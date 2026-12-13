@@ -46,14 +46,16 @@ object Catalog {
     )
 
     /**
-     * 헬스: 계획은 가슴·팔 → 등 번갈아, 하체 주 1회 (12/10). 기록은 부위로 구분 안 함 (12/11 사용자 결정):
+     * 헬스: 새로 고르면 부위 규칙 없이 주 횟수만 (12/13 사용자 결정: 테스터에게 자동 규칙 안 붙임).
+     * 가슴·팔 → 등 번갈아, 하체 주 1회는 예전에 저장된 규칙을 고칠 때만 (gymParts, 12/10).
+     * 기록은 부위로 구분 안 함 (12/11 사용자 결정):
      * 헬스 기록이면 그날 헬스 칸이 어느 부위든 그 칸을 한 것으로 셈. 그래서 partHints(기록 이름 → 부위)를 안 둠.
      */
     const val CHEST = "가슴·팔"
     const val BACK = "등"
     val UPPER: List<String> get() = listOf(CHEST, BACK)
     val GYM: ActivityDef get() = ActivityDef(
-        "GYM", "헬스", minutes = 60, healthTypes = listOf("STRENGTH_TRAINING", "WEIGHTLIFTING"), parts = UPPER + Migration.LEG,
+        "GYM", "헬스", minutes = 60, healthTypes = listOf("STRENGTH_TRAINING", "WEIGHTLIFTING"),
     )
 
     /** 계획에 안 넣고 기록만 세는 운동 (12/10: 등산은 따로 계획 없음, 기록 읽고 반영) */
@@ -70,7 +72,7 @@ object Catalog {
         generateSequence(1) { it + 1 }.map { "custom_$it" }.first { it !in taken }
 
     /** 첫 실행 기본 주 횟수 (예시 값, 질문 화면에서 바꿈) */
-    private val DEFAULT_MIN = mapOf("헬스" to 5, "러닝" to 1, "수영" to 2)
+    private val DEFAULT_MIN = mapOf("러닝" to 1, "수영" to 2) // 헬스는 다른 운동처럼 2회 (12/13)
 
     /**
      * 첫 실행 질문에서 운동을 고를 때: 운동 + 기본 규칙(묶음 주 횟수, 부위 주 2회·사이 24시간,
@@ -143,7 +145,7 @@ object Catalog {
     fun gymParts(r0: Rules): Rules {
         val leg = Target(activity = "GYM", part = Migration.LEG)
         val gym = r0.activities.firstOrNull { it.id == "GYM" }
-        var r = r0.upsertActivity(gym?.copy(parts = (UPPER + Migration.LEG + gym.parts).distinct(), partHints = emptyMap()) ?: GYM)
+        var r = r0.upsertActivity(gym?.copy(parts = (UPPER + Migration.LEG + gym.parts).distinct(), partHints = emptyMap()) ?: GYM.copy(parts = UPPER + Migration.LEG))
         val missing = listOfNotNull(
             CountRule(leg, 1, 1).takeIf { r.countRules.none { it.target == leg } },
             AlternateRule("GYM", UPPER).takeIf { r.alternateRules.none { it.activity == "GYM" } },
