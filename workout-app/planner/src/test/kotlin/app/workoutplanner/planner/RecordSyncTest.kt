@@ -128,15 +128,31 @@ class RecordSyncTest {
     }
 
     @Test
-    fun `계획 대신 그날 다른 운동을 하면 그 운동이 대신한 것으로 찾음`() {
-        val out = sync(plan, rec("s", "custom_1", at(0, 7), 20))
-        val slot = out.single { it.activity == "GYM" }
-        assertTrue(!slot.done)
-        assertEquals("custom_1", RecordMatcher.replacedBy(slot, out, rules)?.activity)
-        // 다른 날 칸은 아님
-        assertNull(RecordMatcher.replacedBy(out.single { it.activity == "RUN" }, out, rules))
-        // 계획 칸을 그대로 한 기록은 대신한 운동이 아님
-        val same = sync(plan, rec("g", "GYM", at(0, 7), 50))
-        assertNull(RecordMatcher.replacedBy(same.single { it.activity == "RUN" }, same, rules))
+    fun `계획 대신 그날 다른 운동을 하면 시간이 지난 계획 칸을 대신 함 (그날 횟수 인정)`() {
+        val r = rec("s", "custom_1", at(0, 7), 20)
+        val out = RecordMatcher.sync(plan, listOf(r), week, rules, now = at(0, 20))
+        assertTrue(out.none { it.activity == "GYM" })
+        val s = out.single { it.done }
+        assertEquals("custom_1", s.activity)
+        assertEquals("줄넘기", s.name)
+        assertEquals(leg, s.insteadOf)
+        assertEquals(null, s.part)
+        // 다른 날 칸(화 러닝)은 그대로
+        assertTrue(run in out)
+        // 다시 맞춰도 같음, 기록을 지우면 계획 칸으로 돌아옴
+        assertEquals(out, RecordMatcher.sync(out, listOf(r), week, rules, now = at(0, 21)))
+        assertEquals(plan, RecordMatcher.sync(out, emptyList(), week, rules, now = at(0, 21)))
+    }
+
+    @Test
+    fun `계획 시간이 아직 안 지났거나 같은 운동 기록이 있으면 대신하지 않음`() {
+        val r = rec("s", "custom_1", at(0, 7), 20)
+        val early = RecordMatcher.sync(plan, listOf(r), week, rules, now = at(0, 12))
+        assertTrue(leg in early && early.single { it.done }.insteadOf == null)
+        assertTrue(sync(plan, r).single { it.done }.insteadOf == null)
+        // 같은 날 헬스 기록도 있으면 헬스가 계획 칸, 줄넘기는 계획에 없던 운동
+        val both = RecordMatcher.sync(plan, listOf(r, rec("g", "GYM", at(0, 20), 50)), week, rules, now = at(0, 22))
+        assertEquals(listOf("custom_1", "GYM"), both.filter { it.done }.map { it.activity })
+        assertTrue(both.all { it.insteadOf == null })
     }
 }

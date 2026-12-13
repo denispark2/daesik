@@ -57,7 +57,7 @@ import java.time.temporal.ChronoUnit
 
 /**
  * 플랜: 주 날짜 줄 → 고른 날 자세히, 또는 주간 전체 (12/08 피그마 디자인). 다시 짠 계획 고르기도 여기서.
- * ‹ › = 지난주에 한 운동 보기. 다음 주 계획은 그 주가 돼야 짜므로 이번 주가 끝.
+ * ‹ › = 지난주에 한 운동 보기, 다음 주 미리보기 (12/13). 다음 주는 저장하지 않고 보여주기만 함.
  */
 @Composable
 internal fun PlanScreen(model: WorkoutModel, toSettings: () -> Unit) {
@@ -70,7 +70,13 @@ internal fun PlanScreen(model: WorkoutModel, toSettings: () -> Unit) {
     var whole by rememberSaveable { mutableStateOf(false) }
     var moving by remember { mutableStateOf<PlannedSession?>(null) }
     val week = plan.weekStart.minusWeeks(weeksAgo.toLong())
-    val sessions = if (weeksAgo == 0) plan.sessions else model.history.filter { it.date >= week && it.date < week.plusDays(7) }
+    // weeksAgo = -1 → 다음 주 미리보기 (그때만 계산)
+    val preview by produceState<WeekPlan?>(null, weeksAgo, plan, model.rules) { if (weeksAgo < 0) value = model.nextWeekPreview() }
+    val sessions = when {
+        weeksAgo == 0 -> plan.sessions
+        weeksAgo < 0 -> preview?.sessions.orEmpty()
+        else -> model.history.filter { it.date >= week && it.date < week.plusDays(7) }
+    }
     val day = week.plusDays(picked.toLong())
 
     Title(tr("플랜", "Plan"), tr("내 생활에 맞춘 일주일", "Your week, your way")) { LinkText(tr("조건 수정", "Edit settings"), 12, onClick = toSettings) }
@@ -79,12 +85,21 @@ internal fun PlanScreen(model: WorkoutModel, toSettings: () -> Unit) {
         else model.replanNote?.let { Card { Text(it, fontSize = 13.sp, color = C.ink) } }
 
         Row(Modifier.height(26.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("${day.year}년 ${day.monthValue}월", "${monthName(day)} ${day.year}") + if (weeksAgo > 0) " · " + (if (weeksAgo == 1) tr("지난주", "Last week") else tr("${weeksAgo}주 전", "$weeksAgo weeks ago")) else "",
+            Text(tr("${day.year}년 ${day.monthValue}월", "${monthName(day)} ${day.year}") + when {
+                weeksAgo < 0 -> " · " + tr("다음 주", "Next week")
+                weeksAgo > 0 -> " · " + (if (weeksAgo == 1) tr("지난주", "Last week") else tr("${weeksAgo}주 전", "$weeksAgo weeks ago"))
+                else -> ""
+            },
                 fontSize = 18.sp, fontWeight = FontWeight.Bold, color = C.ink, modifier = Modifier.weight(1f))
             val older = model.history.firstOrNull()?.let { it.date < week } ?: false
             GlyphButton(R.drawable.ic_prev_18, tr("지난주 보기", "Previous week"), if (older) C.sub else C.edge, older, shift = 21) { weeksAgo++ }
-            GlyphButton(R.drawable.ic_chevron_18, tr("다음 주 보기", "Next week"), if (weeksAgo > 0) C.sub else C.edge, weeksAgo > 0, shift = 13) { weeksAgo-- }
+            GlyphButton(R.drawable.ic_chevron_18, tr("다음 주 보기", "Next week"), if (weeksAgo >= 0) C.sub else C.edge, weeksAgo >= 0, shift = 13) { weeksAgo-- }
         }
+        if (weeksAgo < 0) Text(
+            if (preview == null) tr("다음 주 계획 짜는 중…", "Planning next week…")
+            else tr("미리보기예요. 이번 주 기록과 날씨에 따라 다음 주가 되면 다시 짜요.", "Preview only. It's replanned next week with your latest workouts and weather."),
+            fontSize = 12.sp, color = C.warn, modifier = Modifier.fillMaxWidth().clip(PANEL_SHAPE).background(C.warnSoft).padding(12.dp),
+        )
         DayStrip(week, sessions, now.toLocalDate(), if (whole) -1 else picked) { picked = it; whole = false }
         Heading(if (whole) tr("주간 전체", "Full week") else tr("${day.dayOfMonth}일 ${dayLabel(day)}요일", "${dayLabel(day)}, ${monthDay(day)}"), action = if (whole) tr("하루씩", "By day") else tr("주간 전체", "Full week")) { whole = !whole }
         if (whole) {
@@ -92,7 +107,7 @@ internal fun PlanScreen(model: WorkoutModel, toSettings: () -> Unit) {
         } else {
             val list = sessions.filter { it.date == day }
             if (list.isEmpty()) Card { Text(if (weeksAgo > 0) tr("한 운동이 없어요", "No workouts logged") else tr("쉬는 날이에요", "Rest day"), fontSize = 14.sp, color = C.sub) }
-            list.forEach { s -> SessionCard(model, s, now) { moving = s } }
+            list.forEach { s -> SessionCard(model, s, now, preview = weeksAgo < 0) { moving = s } }
             // 그날 이야기가 나오는 이유만 그날 밑에 (비 예보 등). 추가·빠짐은 칸마다 붙는 이유로 대신함
             if (weeksAgo == 0) plan.reasons.filter { Reasons.day(day) in it && !Reasons.isDiff(it) }.forEach { Text(it, fontSize = 12.sp, color = C.sub) }
         }
@@ -128,7 +143,7 @@ private fun DayStrip(week: LocalDate, sessions: List<PlannedSession>, today: Loc
 
 /** 운동 하나: 시간, 이름, 실외·실내, 자동으로 옮긴 이유, 할 수 있는 일(시간 변경·기록 확인) */
 @Composable
-internal fun SessionCard(model: WorkoutModel, s: PlannedSession, now: LocalDateTime, onMove: () -> Unit) {
+internal fun SessionCard(model: WorkoutModel, s: PlannedSession, now: LocalDateTime, preview: Boolean = false, onMove: () -> Unit) {
     val before = model.rules.reminderMinutesBefore
     val outdoor = model.rules.def(s.activity).outdoor
     Card {
@@ -142,9 +157,11 @@ internal fun SessionCard(model: WorkoutModel, s: PlannedSession, now: LocalDateT
                     Text(nameOf(s), fontSize = 21.sp, fontWeight = FontWeight.Bold, color = C.ink, modifier = Modifier.weight(1f))
                     Chip(placeOf(model, s), if (outdoor) C.run else C.sub, if (outdoor) C.runSoft else C.soft)
                 }
-                Text(tr("${s.shownMinutes}분", "${s.shownMinutes} min") + if (s.done) tr(" · 완료", " · Done") else if (before > 0 && s.start > now) tr(" · 시작 ${before}분 전 알림", " · Reminder $before min before") else "", fontSize = 12.sp, color = C.sub)
+                Text(tr("${s.shownMinutes}분", "${s.shownMinutes} min") + if (s.done) tr(" · 완료", " · Done") else if (before > 0 && s.start > now && !preview) tr(" · 시작 ${before}분 전 알림", " · Reminder $before min before") else "", fontSize = 12.sp, color = C.sub)
+                InsteadOf(s)
             }
         }
+        if (preview) return@Card
         if (!s.done) ChangeBox(model, s, Modifier.padding(top = 12.dp))
         Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
             when {

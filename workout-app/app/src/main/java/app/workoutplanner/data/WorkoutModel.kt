@@ -167,7 +167,9 @@ class WorkoutModel(private val context: Context) {
                 "Not counted (unknown workout type): " + unknown.joinToString { "${it.start.format(UNKNOWN_AT)} (${it.type})" },
             )).joinToString("\n")
         }
-        if (synced != null) replaceMissed()
+        synced?.replanned?.let {
+            syncNote = listOfNotNull(syncNote, tr("$it — 다른 운동도 운동이에요! 그날 할 운동을 한 걸로 치고 남은 계획을 다시 짰어요", "$it. Still a workout! Counted it for that day and updated the rest of your plan")).joinToString("\n")
+        }
         val snap = store.read()
         checked = snap.checked
         replan = snap.replan
@@ -197,38 +199,20 @@ class WorkoutModel(private val context: Context) {
         }
         needsOnboarding = askingAgain
         // 방금 가져온 기록으로 목표를 채웠으면 축하
-        if (synced?.added?.any { it.date == LocalDate.now() } == true) cheer(before)
+        if (synced?.added?.any { it.date == LocalDate.now() } == true || synced?.replanned != null) cheer(before)
     }
 
-    /**
-     * 시간이 지난 계획 칸 대신 그날 다른 운동을 했으면 (삼성헬스) 그 칸은 '안 함'으로 두고,
-     * 남은 계획을 다시 짜서 [이걸로 바꾸기]/[지금 계획 유지]로 물어봄 (12/11 결정: 물어보고 바꿈). 칸마다 한 번만.
-     */
-    private suspend fun replaceMissed() {
-        val snap = store.read()
-        val p = snap.plan?.takeIf { it.weekStart == thisWeek() } ?: return
-        val r = snap.rules ?: return
-        val now = LocalDateTime.now()
-        val missed = p.sessions.filter { !it.done && it.end <= now && PlanOps.key(it) !in snap.checked && PlanOps.key(it) != snap.started?.key }
-            .mapNotNull { s -> RecordMatcher.replacedBy(s, p.sessions, r)?.let { s to it } }
-        if (missed.isEmpty()) return
-        missed.forEach { store.addChecked(PlanOps.key(it.first)) }
-        val cause = missed.joinToString(listSep) { (s, o) ->
-            tr("${Reasons.at(s)} ${Reasons.what(s)} 대신 ${shownName(o.name)}", "${shownName(o.name)} instead of ${Reasons.what(s)}, ${Reasons.at(s)}")
-        }
-        busy(tr("계획 다시 짜는 중…", "Replanning…")) { PlanOps.replan(context, now, cause, r, dropTodayFrom = null) }
-        replanNote = null
-    }
+    /** 이번 주 목표를 채웠는지, 오늘 계획한 운동을 다 했는지 (다른 운동으로 대신한 것 포함) */
+    private fun goals() = weekMet() to todayMet()
 
-    /** 이번 주 목표를 채웠는지, 오늘 한 운동 수 */
-    private fun goals() = weekMet() to plan?.sessions.orEmpty().count { it.done && it.date == LocalDate.now() }
+    /** 오늘 칸이 있고 모두 '함' (12/13: 계획과 다른 운동으로 대신해도 그날 횟수를 채우면 달성) */
+    fun todayMet(): Boolean = plan?.sessions.orEmpty().filter { it.date == LocalDate.now() }.let { it.isNotEmpty() && it.all { s -> s.done } }
 
-    /** 방금 새로 채운 것만 축하 (기록 수정, 직접 입력이 삼성헬스 기록으로 바뀐 것은 아님) */
-    private fun cheer(before: Pair<Boolean, Int>) {
-        val today = plan?.sessions.orEmpty().filter { it.date == LocalDate.now() }
+    /** 방금 새로 채운 것만 축하 (이미 채운 뒤 기록을 고친 것은 아님) */
+    private fun cheer(before: Pair<Boolean, Boolean>) {
         celebrate = when {
             !before.first && weekMet() -> Celebrate.WEEK
-            today.size > before.second && today.all { it.done } -> Celebrate.DAY
+            !before.second && todayMet() -> Celebrate.DAY
             else -> null
         }
     }
@@ -331,6 +315,25 @@ class WorkoutModel(private val context: Context) {
     fun progress(c: CountRule): Pair<Int, Int> {
         val have = plan?.sessions?.count { it.done && rules.matches(c.target, it) } ?: 0
         return have to c.min
+    }
+
+    private var previewKey: Any? = null
+    private var previewPlan: WeekPlan? = null
+
+    /**
+     * 다음 주 미리보기 (12/13 사용자 요청). 이번 주 남은 계획은 할 것으로 보고 다음 주를 짬 (하체 간격·번갈아 이어가려고).
+     * 저장하지 않음. 실제 다음 주 계획은 그 주에 앱을 열면 그때 기록·날씨로 새로 짬.
+     */
+    suspend fun nextWeekPreview(): WeekPlan? {
+        val p = plan ?: return null
+        val key = listOf(rules, p, weatherHours)
+        if (key == previewKey) return previewPlan
+        val now = LocalDateTime.now()
+        val carry = p.sessions.filter { it.done || it.end > now }.map { if (it.done) it else it.copy(done = true) }
+        val next = compute(rules, p.weekStart.plusWeeks(1), PlanOps.doneOf(carry, rules), replanFrom = null, previous = null)
+        previewKey = key
+        previewPlan = next
+        return next
     }
 
     private fun weekMet() = rules.minimumRules.all { m -> progress(m).let { (h, n) -> h >= n } }

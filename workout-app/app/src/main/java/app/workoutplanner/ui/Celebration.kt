@@ -74,10 +74,10 @@ fun Celebration(kind: Celebrate, onClose: () -> Unit) {
         ) {
             Text(if (kind == Celebrate.WEEK) "🏆" else "🏅", fontSize = 58.sp,
                 modifier = Modifier.graphicsLayer { rotationY = spin.value; cameraDistance = 12f * density })
-            Text(if (kind == Celebrate.WEEK) tr("주간 목표 달성!", "Weekly goal reached!") else tr("오늘 운동 끝!", "Done for today!"), fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            Text(if (kind == Celebrate.WEEK) tr("주간 목표 달성!", "Weekly goal reached!") else tr("오늘 계획 달성!", "Today's plan done!"), fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
             Text(
-                if (kind == Celebrate.WEEK) tr("이번 주 최소 횟수를 모두 채웠어요. 남은 날은 보너스!", "You hit all your weekly goals. Anything more is a bonus!") else tr("오늘 할 운동을 모두 마쳤어요.", "All of today's workouts are complete."),
+                if (kind == Celebrate.WEEK) tr("이번 주 목표를 모두 채웠어요. 정말 잘했어요! 남은 날은 보너스예요", "You hit all your weekly goals. Anything more is a bonus!") else tr("오늘 할 운동을 다 채웠어요. 정말 잘했어요!", "You did everything planned for today. Great job!"),
                 fontSize = 13.sp, color = C.sub, textAlign = TextAlign.Center,
             )
             Pill(tr("좋아요", "Nice"), onClose)

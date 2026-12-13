@@ -70,7 +70,8 @@ object HealthRecords {
             all += res.records
             page = res.pageToken
         } while (!page.isNullOrEmpty())
-        return all.map {
+        // 걷기·일립티컬은 아예 안 읽음 (전에 연동한 기록도 이번 맞추기에서 빠져 취소됨)
+        return all.filter { nameOf(it.exerciseType) !in IGNORED }.map {
             val activity = rules.activityForRecord(nameOf(it.exerciseType), it.title)
             // 부위: 기록 제목(벤치프레스 등)·세부 종목(BENCH_PRESS 등)으로
             val names = listOfNotNull(it.title, it.notes) + it.segments.mapNotNull { g -> SEGMENTS[g.segmentType] }
@@ -102,8 +103,11 @@ object HealthRecords {
         ExerciseSegment.EXERCISE_SEGMENT_TYPE_LUNGE to "LUNGE",
     )
 
-    /** 운동으로 안 세는 종류 (못 센 기록 알림에서도 뺌) */
-    val IGNORED = setOf("WALKING", "WHEELCHAIR")
+    /**
+     * 운동으로 안 세는 종류: 읽을 때 무조건 뺌.
+     * 일립티컬 = 걷기가 일립티컬로 잘못 기록된 것 (12/13 사용자 확인). 운동 목록에 일립티컬을 넣어도 안 셈
+     */
+    val IGNORED = setOf("WALKING", "WHEELCHAIR", "ELLIPTICAL")
 
     private val TYPES: Map<Int, String> = mapOf(
         ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING to "STRENGTH_TRAINING",

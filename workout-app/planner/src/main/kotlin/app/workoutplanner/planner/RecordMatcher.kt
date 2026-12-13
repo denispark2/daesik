@@ -68,34 +68,37 @@ object RecordMatcher {
      * from 날짜부터의 칸을 삼성헬스 기록(from 이후 전부)과 맞춤.
      * 기록마다 ① 같은 시간대에 직접 입력한 것 ② 같은 날 같은 묶음의 계획 칸(가까운 시각 먼저) ③ 없으면 계획에 없던 운동으로 추가.
      */
-    fun sync(sessions: List<PlannedSession>, records: List<WorkoutRecord>, from: LocalDate, rules: Rules): List<PlannedSession> {
+    fun sync(sessions: List<PlannedSession>, records: List<WorkoutRecord>, from: LocalDate, rules: Rules, now: LocalDateTime? = null): List<PlannedSession> {
         val (range, older) = sessions.partition { it.date >= from }
         // 운동 목록에서 뺀 운동이라도 이미 연동한 기록은 그대로 둠 (기록 번호로 알아봄)
         val known = range.filter { it.fromHealth }.flatMap { s -> s.record!!.healthIds.map { it to s } }.toMap()
         val open = range.mapNotNull { if (it.fromHealth) undone(it) else it }
             .sortedByDescending { it.done }.distinctBy { it.start to it.activity }.toMutableList()
         val usable = records.filter { it.start.toLocalDate() >= from }.map { it.copy(activity = it.activity ?: known[it.id]?.activity) }
-        val linked = blocks(usable, rules).map { b ->
+        fun name(b: Block) = if (rules.activities.any { it.id == b.activity }) rules.def(b.activity).name else known[b.ids.first()]?.name ?: b.activity
+        val bs = blocks(usable, rules)
+        val linked = arrayOfNulls<PlannedSession>(bs.size)
+        // ① 같은 묶음 칸
+        bs.forEachIndexed { i, b ->
             val same = open.filter { rules.groupOf(it.activity) == rules.groupOf(b.activity) }
             // 부위가 같은 칸 먼저, 그다음 가까운 시각
             fun List<PlannedSession>.nearest() = minWithOrNull(compareBy({ if (b.part != null && it.part != b.part) 1 else 0 }, { abs(minutes(it.start, b.start)) }))
             val pick = same.filter { it.done && it.start < b.end.plusMinutes(MANUAL_GAP) && b.start.minusMinutes(MANUAL_GAP) < it.shownEnd }.nearest()
                 ?: same.filter { !it.done && (if (it.fixed) abs(minutes(it.start, b.start)) <= FIXED_GAP else it.date == b.start.toLocalDate() || abs(minutes(it.start, b.start)) <= NEAR) }.nearest()
-            if (pick == null) extra(b.activity, b.start, b.minutes, rules, part = b.part, healthIds = b.ids)
-                .let { s -> if (rules.activities.any { it.id == s.activity }) s else s.copy(name = known[b.ids.first()]?.name ?: s.name) }
-            else { open.remove(pick); done(pick, b.start, b.minutes, rules, b.ids, b.part) }
+            if (pick != null) { open.remove(pick); linked[i] = done(pick, b.start, b.minutes, rules, b.ids, b.part) }
         }
-        return (older + open + linked).sortedBy { it.start }
+        // ② 계획과 다른 운동 (12/13 사용자 결정): 그날 시간이 지나도록 안 한 다른 운동 칸이 있으면 이 운동으로 '대신 함'
+        //    → 그날 계획한 횟수를 채운 것으로 인정. 남은 계획은 PlanOps.sync 가 바로 다시 짬
+        bs.forEachIndexed { i, b ->
+            if (linked[i] != null) return@forEachIndexed
+            val pick = if (now == null) null else open.filter { !it.done && it.date == b.start.toLocalDate() && it.end <= now }.minByOrNull { abs(minutes(it.start, b.start)) }
+            linked[i] = if (pick != null) {
+                open.remove(pick)
+                done(pick, b.start, b.minutes, rules, b.ids).copy(activity = b.activity, name = name(b), part = b.part, fixed = false, note = null)
+            } else extra(b.activity, b.start, b.minutes, rules, part = b.part, healthIds = b.ids).copy(name = name(b))
+        }
+        return (older + open + linked.filterNotNull()).sortedBy { it.start }
     }
-
-    /**
-     * 계획 칸 대신 한 운동: 그날 삼성헬스에서 온, 계획에 없던 다른 묶음 운동 (12/13 토요일 계획 대신 수영).
-     * 이런 칸은 '안 함'으로 두고 남은 계획을 다시 짜서 물어봄.
-     */
-    fun replacedBy(s: PlannedSession, sessions: List<PlannedSession>, rules: Rules): PlannedSession? =
-        if (s.done) null else sessions.filter {
-            it.fromHealth && it.record?.slot == null && it.date == s.date && rules.groupOf(it.activity) != rules.groupOf(s.activity)
-        }.minByOrNull { abs(minutes(it.start, s.start)) }
 
     /** 맞춰 본 뒤에도 안 한 칸에 대해 물을 문장. 그 시간에 다른 운동 기록이 있으면 같이 알려줌 */
     fun question(s: PlannedSession, sessions: List<PlannedSession>, rules: Rules): String {

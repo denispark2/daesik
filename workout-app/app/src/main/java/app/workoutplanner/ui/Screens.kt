@@ -49,6 +49,7 @@ import app.workoutplanner.data.PlanOps
 import app.workoutplanner.data.RecordAsk
 import app.workoutplanner.data.WorkoutModel
 import app.workoutplanner.planner.PlannedSession
+import app.workoutplanner.planner.WeekReports
 import app.workoutplanner.planner.monthDay
 import app.workoutplanner.planner.tr
 
@@ -157,8 +158,20 @@ private fun RecordDialog(model: WorkoutModel, ask: RecordAsk) = AlertDialog(
 private fun RecordScreen(model: WorkoutModel, toToday: () -> Unit) {
     val now = rememberNow()
     var month by rememberSaveable { mutableStateOf(false) }
-    val thisWeek = model.plan?.sessions.orEmpty().filter { it.done || it.end <= now }
-    val list = if (!month) thisWeek else (model.history + thisWeek.filter { !it.done })
+    // 주간: back = 몇 주 전. 이번 주는 계획 칸 포함(못 한 것·남은 것도 피드백에 씀), 지난 주는 한 운동만 남아 있음
+    var back by rememberSaveable { mutableIntStateOf(0) }
+    val monday = model.plan?.weekStart ?: PlanOps.thisWeek()
+    val week = monday.minusWeeks(back.toLong())
+    fun inWeek(d: java.time.LocalDate, w: java.time.LocalDate) = d >= w && d < w.plusDays(7)
+    val weekAll = if (back == 0) model.plan?.sessions.orEmpty() else model.history.filter { inWeek(it.date, week) }
+    val report = remember(weekAll, model.history, model.rules, now.toLocalDate(), now.hour) {
+        WeekReports.build(
+            model.rules, week, weekAll, model.history.filter { inWeek(it.date, week.minusDays(7)) }, now,
+            hasLastWeek = model.history.any { it.date < week },
+        )
+    }
+    val thisWeek = weekAll.filter { it.done || it.end <= now }
+    val list = if (!month) thisWeek else (model.history + model.plan?.sessions.orEmpty().filter { !it.done && it.end <= now })
         .filter { it.date.year == now.year && it.date.monthValue == now.monthValue }
     val done = list.filter { it.done }
 
@@ -174,15 +187,25 @@ private fun RecordScreen(model: WorkoutModel, toToday: () -> Unit) {
                 )
             }
         }
-        Row(Modifier.padding(top = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        if (month) Row(Modifier.padding(top = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Total(tr("완료한 운동", "Workouts"), done.size, tr("회", ""), Modifier.weight(1f))
             Total(tr("총 운동 시간", "Total time"), done.sumOf { it.shownMinutes }, tr("분", "min"), Modifier.weight(1f))
+        }
+        else {
+            WeekNav(week, back, older = model.history.any { it.date < week }, onBack = { back++ }, onForward = { back-- })
+            ReportCard(report) { model.celebrate = app.workoutplanner.data.Celebrate.WEEK }
+            FeedbackList(report)
+            DailyBars(report, now.toLocalDate())
+            GoalList(report)
+            ActivityList(report)
+            if (list.isNotEmpty()) Section(tr("운동 기록", "Workouts"))
         }
         model.syncNote?.let { Text(it, fontSize = 12.sp, color = C.ok, modifier = Modifier.fillMaxWidth().clip(PANEL_SHAPE).background(C.okSoft).padding(12.dp)) }
         if (list.isEmpty()) EmptyRecords(
             when {
                 model.history.isEmpty() -> tr("첫 운동을 기다리고 있어요", "No workouts yet")
                 month -> tr("이번 달 첫 운동을 기다려요", "No workouts this month")
+                back > 0 -> tr("이 주에 한 운동이 없어요", "No workouts that week")
                 else -> tr("이번 주 첫 운동을 기다려요", "No workouts this week")
             },
             toToday,
@@ -230,6 +253,7 @@ private fun RecordRow(model: WorkoutModel, s: PlannedSession) = Column(Modifier.
                 tr("${s.date.monthValue}/${s.date.dayOfMonth} ${dayLabel(s.date)}", "${dayLabel(s.date)}, ${monthDay(s.date)}") + " ${span(s)}" + if (s.done) tr(" · ${s.shownMinutes}분", " · ${s.shownMinutes} min") else "",
                 fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(start = 16.dp, top = 2.dp),
             )
+            InsteadOf(s, Modifier.padding(start = 16.dp, top = 4.dp))
         }
         if (s.done) Chip(tr("완료", "Done"), C.ok, C.okSoft)
         else if (PlanOps.key(s) in model.checked) Chip(tr("안 함", "Skipped"), C.sub, C.soft)
@@ -244,7 +268,7 @@ private fun Source(model: WorkoutModel) = Column(verticalArrangement = Arrangeme
     HealthLink(model)
     if (model.syncedAt != null) Pill(tr("지금 맞추기", "Sync now"), { model.syncNow() }, ghost = true, modifier = Modifier)
     Text(
-        tr("앱을 열 때와 운동이 끝나고 ${model.rules.recordCheck.delayMinutes}분 뒤에 맞춰요. 삼성헬스에서 고치거나 지운 기록도 그대로 따라가요.\n걷기는 운동 횟수에 포함하지 않아요.", "Syncs when you open the app and ${model.rules.recordCheck.delayMinutes} min after each workout, including edits and deletions.\nWalking isn't counted."),
+        tr("앱을 열 때와 운동이 끝나고 ${model.rules.recordCheck.delayMinutes}분 뒤에 맞춰요. 삼성헬스에서 고치거나 지운 기록도 그대로 따라가요.\n걷기와 일립티컬(걷기가 잘못 기록된 것)은 운동 횟수에 포함하지 않아요.", "Syncs when you open the app and ${model.rules.recordCheck.delayMinutes} min after each workout, including edits and deletions.\nWalking and elliptical (mislogged walks) aren't counted."),
         fontSize = 12.sp, color = C.sub,
     )
 }

@@ -17,6 +17,9 @@ import app.workoutplanner.planner.sessionChanges
 import app.workoutplanner.planner.withSessions
 import app.workoutplanner.reminder.Reminders
 import androidx.core.app.NotificationManagerCompat
+import app.workoutplanner.planner.Reasons
+import app.workoutplanner.planner.listSep
+import app.workoutplanner.planner.shownName
 import app.workoutplanner.planner.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -153,8 +156,8 @@ object PlanOps {
     /** 지난 기록도 이만큼은 다시 봄 (Health Connect 는 권한을 준 날의 30일 전부터 읽을 수 있음) */
     private const val LOOK_BACK_DAYS = 28L
 
-    /** records = 읽은 기록, added·removed = 이번에 새로 들어온 것·삼성헬스에서 지워져 취소한 것 */
-    class Synced(val records: List<WorkoutRecord>, val added: List<PlannedSession>, val removed: List<PlannedSession>)
+    /** records = 읽은 기록, added·removed = 이번에 새로 들어온 것·삼성헬스에서 지워져 취소한 것, replanned = 다른 운동으로 대신해 다시 짠 이유 */
+    class Synced(val records: List<WorkoutRecord>, val added: List<PlannedSession>, val removed: List<PlannedSession>, val replanned: String? = null)
 
     /**
      * 삼성헬스 기록을 읽어 이번 주 계획과 지난 기록에 맞춤 (추가·시간 수정·삭제 모두). 못 읽으면 아무것도 안 바꾸고 null.
@@ -169,10 +172,11 @@ object PlanOps {
         val records = runCatching { HealthRecords.read(ctx, from.atStartOfDay(), LocalDateTime.now().plusDays(1), rules) }.getOrNull() ?: return null
 
         val oldPast = mergeHistory(snap.history, snap.plan).filter { it.date < week }
-        val past = RecordMatcher.sync(oldPast, records.filter { it.start.toLocalDate() < week }, from, rules).filter { it.done }
+        val at = LocalDateTime.now()
+        val past = RecordMatcher.sync(oldPast, records.filter { it.start.toLocalDate() < week }, from, rules, at).filter { it.done }
         val plan = snap.plan?.takeIf { it.weekStart == week }
         // 기록 맞춘 뒤 남은 헬스 칸 부위를 실제로 한 부위 다음 차례로 (가슴·팔 → 등 …)
-        val now = plan?.let { p -> rules.alternate(RecordMatcher.sync(p.sessions, records.filter { it.start.toLocalDate() >= week }, week, rules), past) }.orEmpty()
+        val now = plan?.let { p -> rules.alternate(RecordMatcher.sync(p.sessions, records.filter { it.start.toLocalDate() >= week }, week, rules, at), past) }.orEmpty()
 
         if (past != oldPast) store.writeHistory(past + snap.history.filter { it.date >= week })
         if (plan != null && now != plan.sessions) {
@@ -183,10 +187,23 @@ object PlanOps {
         val after = (past + now).filter { it.fromHealth }
         fun ids(l: List<PlannedSession>) = l.flatMap { it.record!!.healthIds }.toSet()
         val (had, have) = ids(before) to ids(after)
+
+        // 계획과 다른 운동으로 이번 주 칸을 새로 대신했으면 남은 계획을 바로 다시 짜서 바꿈 (12/13 사용자 결정: 묻지 않고 바로)
+        val subbedBefore = ids(plan?.sessions.orEmpty().filter { it.insteadOf != null })
+        val subbed = now.filter { s -> s.insteadOf != null && s.record!!.healthIds.none { it in subbedBefore } }
+        var replanned: String? = null
+        if (plan != null && subbed.isNotEmpty()) {
+            val cause = subbed.joinToString(listSep) { s ->
+                val o = s.insteadOf!!
+                tr("${Reasons.at(o)} ${Reasons.what(o)} 대신 ${shownName(s.name)}", "${shownName(s.name)} instead of ${Reasons.what(o)}, ${Reasons.at(o)}")
+            }
+            if (replan(ctx, at, cause, rules, dropTodayFrom = null) != null && accept(ctx) == Accept.APPLIED) replanned = cause
+        }
         return Synced(
             records,
             added = after.filter { s -> s.record!!.healthIds.none { it in had } },
             removed = before.filter { s -> s.record!!.healthIds.none { it in have } },
+            replanned = replanned,
         )
     }
 

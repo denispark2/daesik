@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.workoutplanner.R
 import app.workoutplanner.data.ManualEntry
+import app.workoutplanner.data.Celebrate
 import app.workoutplanner.data.PlanOps
 import app.workoutplanner.health.HealthRecords
 import app.workoutplanner.data.WorkoutModel
@@ -91,7 +92,22 @@ internal fun TodayScreen(model: WorkoutModel, toPlan: () -> Unit) {
         Column {
             if (main == null) {
                 val next = plan.sessions.firstOrNull { !it.done && it.start > now }
-                DeepCard {
+                val met = list.isNotEmpty() && list.all { it.done }
+                // 오늘 계획 달성 (다른 운동으로 대신한 것 포함): 튀는 메달 + 칭찬. 메달을 누르면 축하 화면 다시
+                if (met) DeepCard {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Bouncing("🏅", 46, Modifier.clickable(onClickLabel = tr("축하 다시 보기", "Celebrate again")) { model.celebrate = Celebrate.DAY })
+                        Text(tr("오늘 계획 달성", "Today's plan done"), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = C.deep,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(C.lime).padding(horizontal = 10.dp, vertical = 5.dp))
+                    }
+                    Text(tr("잘했어요!\n오늘 할 운동을 다 했어요", "Well done!\nAll of today's workouts are done"), fontSize = 28.sp, fontWeight = FontWeight.Bold, color = C.card, letterSpacing = (-0.6).sp)
+                    Text(
+                        tr("${list.size}개 · ${list.sumOf { it.shownMinutes }}분", "${list.size} · ${list.sumOf { it.shownMinutes }} min") +
+                            (next?.let { tr(" · 다음은 ${dayLabel(it.date)}요일 ${it.start.format(HM)} ${nameOf(it)}", " · Next: ${nameOf(it)}, ${dayLabel(it.date)} ${it.start.format(HM)}") } ?: ""),
+                        fontSize = 13.sp, color = C.deepSub,
+                    )
+                }
+                else DeepCard {
                     Text(if (list.isEmpty()) tr("오늘은\n쉬는 날", "Rest day\ntoday") else if (list.none { it.done }) tr("오늘 남은\n운동이 없어요", "Nothing left\nfor today") else tr("오늘 운동을\n다 했어요", "All done\nfor today"), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = C.card, letterSpacing = (-0.6).sp)
                     Text(
                         next?.let { tr("다음은 ${dayLabel(it.date)}요일 ${it.start.format(HM)} ${nameOf(it)}", "Next: ${nameOf(it)}, ${dayLabel(it.date)} ${it.start.format(HM)}") } ?: tr("이번 주 남은 운동이 없어요", "No workouts left this week"),
@@ -214,6 +230,18 @@ private fun Rhythm(model: WorkoutModel) {
             // 목표보다 더 한 것은 합계에 안 넣음 (헬스 5번으로 러닝 몫을 채운 것처럼 보이지 않게)
             val have = goals.sumOf { g -> model.progress(g).let { (h, n) -> minOf(h, n) } }
             if (goals.isNotEmpty()) Text("$have / ${goals.sumOf { it.min }}" + tr("회", ""), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.sub)
+        }
+        // 주간 목표를 다 채움: 라임색 띠 + 튀는 트로피 (누르면 축하 화면 다시)
+        val all = model.rules.minimumRules
+        if (all.isNotEmpty() && all.all { model.progress(it).let { (h, n) -> h >= n } }) Row(
+            Modifier.fillMaxWidth().clip(PANEL_SHAPE).background(C.lime).clickable(role = Role.Button) { model.celebrate = Celebrate.WEEK }.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Bouncing("🏆", 28)
+            Column {
+                Text(tr("주간 목표 달성!", "Weekly goals reached!"), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = C.deep)
+                Text(tr("이번 주 정말 잘했어요. 남은 운동은 보너스예요", "Great week! Anything more is a bonus"), fontSize = 12.sp, color = C.deep)
+            }
         }
         if (goals.isEmpty()) Text(tr("정한 주 횟수가 없어요", "No weekly goals set"), fontSize = 13.sp, color = C.sub)
         goals.chunked(3).forEach { row ->

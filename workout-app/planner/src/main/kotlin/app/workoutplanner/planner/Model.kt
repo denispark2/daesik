@@ -292,6 +292,8 @@ data class PlannedSession(
     val shownMinutes: Int get() = record?.minutes ?: minutes
     val shownEnd: LocalDateTime get() = start.plusMinutes(shownMinutes.toLong())
     val fromHealth: Boolean get() = !record?.healthIds.isNullOrEmpty()
+    /** 계획과 다른 운동으로 대신 한 칸이면 원래 계획 칸 (12/13) */
+    val insteadOf: PlannedSession? get() = record?.slot?.takeIf { done && it.activity != activity }
     val date: LocalDate get() = start.toLocalDate()
 }
 
