@@ -88,6 +88,15 @@ object RecordMatcher {
         return (older + open + linked).sortedBy { it.start }
     }
 
+    /**
+     * 계획 칸 대신 한 운동: 그날 삼성헬스에서 온, 계획에 없던 다른 묶음 운동 (12/13 토요일 계획 대신 수영).
+     * 이런 칸은 '안 함'으로 두고 남은 계획을 다시 짜서 물어봄.
+     */
+    fun replacedBy(s: PlannedSession, sessions: List<PlannedSession>, rules: Rules): PlannedSession? =
+        if (s.done) null else sessions.filter {
+            it.fromHealth && it.record?.slot == null && it.date == s.date && rules.groupOf(it.activity) != rules.groupOf(s.activity)
+        }.minByOrNull { abs(minutes(it.start, s.start)) }
+
     /** 맞춰 본 뒤에도 안 한 칸에 대해 물을 문장. 그 시간에 다른 운동 기록이 있으면 같이 알려줌 */
     fun question(s: PlannedSession, sessions: List<PlannedSession>, rules: Rules): String {
         val tol = rules.recordCheck.toleranceMinutes.toLong()

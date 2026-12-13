@@ -231,7 +231,9 @@ private fun RecordRow(model: WorkoutModel, s: PlannedSession) = Column(Modifier.
                 fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(start = 16.dp, top = 2.dp),
             )
         }
-        if (s.done) Chip(tr("완료", "Done"), C.ok, C.okSoft) else LinkText(tr("기록 확인", "Check workout")) { model.checkRecord(s) }
+        if (s.done) Chip(tr("완료", "Done"), C.ok, C.okSoft)
+        else if (PlanOps.key(s) in model.checked) Chip(tr("안 함", "Skipped"), C.sub, C.soft)
+        else LinkText(tr("기록 확인", "Check workout")) { model.checkRecord(s) }
     }
     if (s.done) DoneActions(model, s, Modifier.padding(start = 16.dp))
 }

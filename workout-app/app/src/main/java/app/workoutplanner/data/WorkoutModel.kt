@@ -89,6 +89,8 @@ class WorkoutModel(private val context: Context) {
         private set
     /** 「운동 시작」을 누른 칸 */
     var started: Started? by mutableStateOf(null)
+    /** '안 함'으로 정한 칸 (다시 짜기·넘기기, 다른 운동으로 대신함) */
+    var checked: Set<String> by mutableStateOf(emptySet())
         private set
     /** 삼성헬스 연결 상태 (null = 확인 중) */
     var health: HealthRecords.Link? by mutableStateOf(null)
@@ -165,7 +167,9 @@ class WorkoutModel(private val context: Context) {
                 "Not counted (unknown workout type): " + unknown.joinToString { "${it.start.format(UNKNOWN_AT)} (${it.type})" },
             )).joinToString("\n")
         }
+        if (synced != null) replaceMissed()
         val snap = store.read()
+        checked = snap.checked
         replan = snap.replan
         pending = snap.pending != null
         location = snap.location
@@ -194,6 +198,26 @@ class WorkoutModel(private val context: Context) {
         needsOnboarding = askingAgain
         // 방금 가져온 기록으로 목표를 채웠으면 축하
         if (synced?.added?.any { it.date == LocalDate.now() } == true) cheer(before)
+    }
+
+    /**
+     * 시간이 지난 계획 칸 대신 그날 다른 운동을 했으면 (삼성헬스) 그 칸은 '안 함'으로 두고,
+     * 남은 계획을 다시 짜서 [이걸로 바꾸기]/[지금 계획 유지]로 물어봄 (12/11 결정: 물어보고 바꿈). 칸마다 한 번만.
+     */
+    private suspend fun replaceMissed() {
+        val snap = store.read()
+        val p = snap.plan?.takeIf { it.weekStart == thisWeek() } ?: return
+        val r = snap.rules ?: return
+        val now = LocalDateTime.now()
+        val missed = p.sessions.filter { !it.done && it.end <= now && PlanOps.key(it) !in snap.checked && PlanOps.key(it) != snap.started?.key }
+            .mapNotNull { s -> RecordMatcher.replacedBy(s, p.sessions, r)?.let { s to it } }
+        if (missed.isEmpty()) return
+        missed.forEach { store.addChecked(PlanOps.key(it.first)) }
+        val cause = missed.joinToString(listSep) { (s, o) ->
+            tr("${Reasons.at(s)} ${Reasons.what(s)} 대신 ${shownName(o.name)}", "${shownName(o.name)} instead of ${Reasons.what(s)}, ${Reasons.at(s)}")
+        }
+        busy(tr("계획 다시 짜는 중…", "Replanning…")) { PlanOps.replan(context, now, cause, r, dropTodayFrom = null) }
+        replanNote = null
     }
 
     /** 이번 주 목표를 채웠는지, 오늘 한 운동 수 */
@@ -426,6 +450,7 @@ class WorkoutModel(private val context: Context) {
         replan = rp
         pending = true
         replanNote = null
+        checked = store.read().checked
     }
 
     /** 계획 저장 + 알림 다시 걸기. */

@@ -126,4 +126,17 @@ class RecordSyncTest {
         assertTrue(out.any { it.done && it.activity == "GYM" && it.start == at(1, 19) })
         assertTrue(out.any { !it.done && it.activity == "RUN" })
     }
+
+    @Test
+    fun `계획 대신 그날 다른 운동을 하면 그 운동이 대신한 것으로 찾음`() {
+        val out = sync(plan, rec("s", "custom_1", at(0, 7), 20))
+        val slot = out.single { it.activity == "GYM" }
+        assertTrue(!slot.done)
+        assertEquals("custom_1", RecordMatcher.replacedBy(slot, out, rules)?.activity)
+        // 다른 날 칸은 아님
+        assertNull(RecordMatcher.replacedBy(out.single { it.activity == "RUN" }, out, rules))
+        // 계획 칸을 그대로 한 기록은 대신한 운동이 아님
+        val same = sync(plan, rec("g", "GYM", at(0, 7), 50))
+        assertNull(RecordMatcher.replacedBy(same.single { it.activity == "RUN" }, same, rules))
+    }
 }

@@ -1,5 +1,6 @@
 package app.workoutplanner.ui
 
+import app.workoutplanner.data.PlanOps
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -148,6 +149,7 @@ internal fun SessionCard(model: WorkoutModel, s: PlannedSession, now: LocalDateT
         Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
             when {
                 s.done -> DoneActions(model, s)
+                s.end <= now && PlanOps.key(s) in model.checked -> Text(tr("안 함", "Skipped"), fontSize = 13.sp, color = C.sub, modifier = Modifier.padding(top = 8.dp))
                 s.end <= now -> LinkText(tr("기록 확인", "Check workout"), weight = FontWeight.Bold) { model.checkRecord(s) }
                 s.fixed -> Text(tr("고정 일정", "Fixed workout"), fontSize = 13.sp, color = C.sub, modifier = Modifier.padding(top = 8.dp))
                 else -> LinkText(tr("시간 변경", "Change time"), weight = FontWeight.Bold, onClick = onMove)
@@ -218,6 +220,7 @@ private fun WeekList(model: WorkoutModel, week: LocalDate, sessions: List<Planne
                         val c = model.changes.firstOrNull { it.isFor(s) }
                         when {
                             s.done -> Chip(tr("완료", "Done"), C.ok, C.okSoft)
+                            s.end <= now && PlanOps.key(s) in model.checked -> Chip(tr("안 함", "Skipped"), C.sub, C.soft)
                             s.end <= now -> Chip(tr("기록 없음", "Not logged"), C.miss, C.soft)
                             c != null -> Chip(if (c.from != null) tr("자동 변경", "Moved") else tr("새로 넣음", "Added"), C.warn, C.warnSoft)
                         }

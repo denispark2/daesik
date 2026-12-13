@@ -74,7 +74,7 @@ internal fun TodayScreen(model: WorkoutModel, toPlan: () -> Unit) {
     val now = rememberNow()
     val today = now.toLocalDate()
     val list = plan.sessions.filter { it.date == today }
-    val left = list.filter { !it.done }
+    val left = list.filter { !it.done && PlanOps.key(it) !in model.checked }
     val running = left.firstOrNull { PlanOps.key(it) == model.started?.key }
     // 하던 것 → 아직 안 끝난 것 → 시간은 지났는데 기록이 없는 것
     val main = running ?: left.firstOrNull { it.end > now } ?: left.lastOrNull()
@@ -92,7 +92,7 @@ internal fun TodayScreen(model: WorkoutModel, toPlan: () -> Unit) {
             if (main == null) {
                 val next = plan.sessions.firstOrNull { !it.done && it.start > now }
                 DeepCard {
-                    Text(if (list.isEmpty()) tr("오늘은\n쉬는 날", "Rest day\ntoday") else tr("오늘 운동을\n다 했어요", "All done\nfor today"), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = C.card, letterSpacing = (-0.6).sp)
+                    Text(if (list.isEmpty()) tr("오늘은\n쉬는 날", "Rest day\ntoday") else if (list.none { it.done }) tr("오늘 남은\n운동이 없어요", "Nothing left\nfor today") else tr("오늘 운동을\n다 했어요", "All done\nfor today"), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = C.card, letterSpacing = (-0.6).sp)
                     Text(
                         next?.let { tr("다음은 ${dayLabel(it.date)}요일 ${it.start.format(HM)} ${nameOf(it)}", "Next: ${nameOf(it)}, ${dayLabel(it.date)} ${it.start.format(HM)}") } ?: tr("이번 주 남은 운동이 없어요", "No workouts left this week"),
                         fontSize = 13.sp, color = C.deepSub,
