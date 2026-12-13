@@ -181,6 +181,24 @@ data class DateRange(val from: LocalDate, val to: LocalDate, val label: String) 
     operator fun contains(date: LocalDate) = !date.isBefore(from) && !date.isAfter(to)
 }
 
+/**
+ * 운동 못 하는 날 (12/13: 헬스장 둘째·넷째 일요일 휴무, 일정이 생긴 날).
+ * target = null 이면 모든 운동. from 이 있으면 그 날짜(~to), 없으면 매주 day (nth 를 고르면 매월 n째 주만).
+ */
+@Serializable
+data class OffDay(
+    val target: Target? = null,
+    val day: DayOfWeek? = null,
+    /** 몇째 주 (1~5). 비우면 매주 */
+    val nth: List<Int> = emptyList(),
+    val from: LocalDate? = null,
+    val to: LocalDate? = null,
+) {
+    fun on(date: LocalDate): Boolean =
+        if (from != null) !date.isBefore(from) && !date.isAfter(to ?: from)
+        else day == date.dayOfWeek && (nth.isEmpty() || (date.dayOfMonth - 1) / 7 + 1 in nth)
+}
+
 @Serializable
 data class Facility(
     val id: String,
@@ -221,6 +239,8 @@ data class Rules(
     val weather: WeatherRules = WeatherRules(),
     val fixed: List<FixedSession> = emptyList(),
     val facilities: List<Facility> = emptyList(),
+    /** 운동 못 하는 날 */
+    val offDays: List<OffDay> = emptyList(),
     /** 기록 보정: 실제 운동 시간 = 기록 + N분 (스트레칭·준비) */
     val recordPaddingMinutes: Int = 15,
     val fill: FillRules = FillRules(),

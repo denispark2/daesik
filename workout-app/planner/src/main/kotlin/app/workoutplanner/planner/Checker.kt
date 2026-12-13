@@ -28,6 +28,7 @@ internal class Checker(
         add(availability())
         add(duration())
         add(facilities())
+        if (r.offDays.isNotEmpty()) add(offDays())
     }
 
     private fun check(rule: String, bad: List<String>, okDetail: String) =
@@ -151,5 +152,11 @@ internal class Checker(
         val bad = planned.filter { s -> logic.facility(s.activity)?.let { !logic.facilityAllows(it, s.start, s.end) } ?: false }
             .map { "${Reasons.at(it)} ${Reasons.what(it)}" }
         return check(tr("시설 운영시간·휴장·휴식시간", "Facility hours, closures and breaks"), bad, tr("지킴", "Met"))
+    }
+
+    /** 못 하는 날엔 계획 안 넣음 (실제로 한 기록은 그대로 인정) */
+    private fun offDays(): RuleCheck {
+        val bad = planned.filter { logic.offDay(it.activity, it.date) != null }.map { "${Reasons.at(it)} ${Reasons.what(it)}" }
+        return check(tr("못 하는 날", "Unavailable days"), bad, tr("지킴", "Met"))
     }
 }

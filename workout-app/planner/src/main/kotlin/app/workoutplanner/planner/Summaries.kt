@@ -26,6 +26,9 @@ object Summaries {
         .map { (k, list) -> "${days(list.map { it.day })} ${k.third} ${shownName(k.second)}" }
         .joinToString(" · ").ifEmpty { tr("등록된 일정이 없어요", "Nothing added yet") }
 
+    /** "헬스 · 매월 둘째·넷째 일요일" 한 줄씩 */
+    fun offDays(r: Rules): List<String> = r.offDays.map { "${r.offWhat(it)} · ${offWhen(it)}" }
+
     /** 실외 운동 조건, 고른 것만: "비·눈 절대 안 함 · 기온 5 – 28℃" */
     fun outdoor(w: WeatherRules): String = listOfNotNull(
         tr("비·눈 ${w.precipitation.label}", "Rain/snow: ${w.precipitation.label}").takeIf { w.precipitation != Severity.IGNORE },

@@ -13,16 +13,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,19 +28,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.workoutplanner.R
-import app.workoutplanner.data.Celebrate
 import app.workoutplanner.data.WorkoutModel
-import app.workoutplanner.planner.PlanJson
 import app.workoutplanner.planner.Rules
 import app.workoutplanner.planner.Summaries
 import app.workoutplanner.planner.Target
@@ -58,7 +49,6 @@ import app.workoutplanner.planner.monthDay
 import app.workoutplanner.planner.shownName
 import app.workoutplanner.planner.tr
 import app.workoutplanner.planner.withMinimum
-import java.io.File
 import java.time.DayOfWeek
 import java.time.LocalDateTime
 
@@ -68,10 +58,8 @@ import java.time.LocalDateTime
  */
 @Composable
 internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
-    val ctx = LocalContext.current
     var draft by remember(model.rules) { mutableStateOf(model.rules) }
     var open by rememberSaveable { mutableStateOf("") }
-    var jsonOpen by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
     var more by rememberSaveable { mutableStateOf(false) }
     val changed = draft != model.rules
@@ -106,6 +94,11 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
         }) { TimeEditor(draft) { draft = it } }
         Setting(tr("고정 일정", "Fixed workouts"), open, toggle, icon = if (draft.fixed.isEmpty()) R.drawable.ic_plus else R.drawable.ic_chevron_18, summary = { Small(Summaries.fixed(draft)) }) {
             FixedListEditor(draft) { draft = it }
+        }
+        Setting(tr("못 하는 날", "Unavailable days"), open, toggle, icon = if (draft.offDays.isEmpty()) R.drawable.ic_plus else R.drawable.ic_chevron_18, summary = {
+            Small(Summaries.offDays(draft).joinToString("\n").ifEmpty { tr("헬스장 휴무, 출장처럼 운동을 못 하는 날", "Days you can't work out, like gym closures or trips") })
+        }) {
+            OffDayListEditor(draft) { draft = it }
         }
         Setting(tr("회복·배치 조건", "Recovery and limits"), open, toggle, action = tr("자세히", "Details"), summary = {
             Summaries.rests(draft).forEach { Text(it, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.ink, modifier = Modifier.padding(top = 8.dp)) }
@@ -152,27 +145,13 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
                 Stepper(tr("빈 시간 채우기", "Max with extras"), draft.fill.extraUpToPerDay, tr("개까지", " per day")) { draft = draft.copy(fill = draft.fill.copy(extraUpToPerDay = it)) }
                 DurationRow(tr("기록 보정", "Buffer added to logged time"), draft.recordPaddingMinutes, 0..120) { draft = draft.copy(recordPaddingMinutes = it) }
             }
-            if (draft.exceptions.isNotEmpty() || draft.facilities.isNotEmpty()) {
-                Section(tr("예외 일정·시설 (JSON 편집에서 바꿈)", "Blocked times and facilities (edit in JSON)"))
-                Card {
-                    draft.exceptions.forEach { Line(tr("예외: ${it.label}", "Blocked: ${it.label}"), "${it.start.toString().replace('T', ' ')} ~ ${it.end.toString().replace('T', ' ')}", C.ink) }
-                    draft.facilities.forEach { f -> Line(shownName(f.name), "${f.open.start}~${f.open.end}" + f.closures.joinToString("") { " · ${it.label}" }, C.ink) }
-                }
-            }
+            // 12/13 사용자 결정: JSON 편집·rules.json 가져오기·달성 화면 미리보기·예외 일정 표시(JSON 전용)는 화면에서 뺌 (숨김 버튼도 안 만듦)
             Column {
                 Pill(tr("처음 질문 다시 하기", "Redo setup"), { model.restartOnboarding() }, ghost = true)
-                Pill(tr("조건 JSON 편집", "Edit settings JSON"), { jsonOpen = true }, ghost = true)
-                Pill(tr("rules.json 가져오기", "Import rules.json"), {
-                    val f = File(ctx.getExternalFilesDir(null), "rules.json")
-                    msg = if (!f.exists()) tr("파일 없음: ${f.absolutePath}", "File not found: ${f.absolutePath}") else runCatching { draft = PlanJson.rules(f.readText()); tr("가져옴 — 저장을 눌러야 적용돼요", "Imported. Tap Save to apply") }
-                        .getOrElse { tr("읽기 실패: ${it.message}", "Couldn't read file: ${it.message}") }
-                }, ghost = true)
-                Pill(tr("주간 목표 달성 화면 미리보기", "Preview weekly goal screen"), { model.celebrate = Celebrate.WEEK }, ghost = true)
             }
         }
     }
 
-    if (jsonOpen) JsonDialog(draft, onClose = { jsonOpen = false }) { draft = it; jsonOpen = false }
 }
 
 private val GOALS get() = tr("운동 목표", "Workout goals")
@@ -287,23 +266,3 @@ private fun Round(t: String, onClick: () -> Unit) =
         Text(t, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = C.ink)
     }
 
-@Composable
-private fun JsonDialog(rules: Rules, onClose: () -> Unit, onApply: (Rules) -> Unit) {
-    var text by remember { mutableStateOf(PlanJson.toJson(rules)) }
-    var err by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { DialogTitle(tr("조건 JSON", "Settings JSON")) },
-        text = {
-            Column {
-                OutlinedTextField(text, { text = it }, textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 420.dp))
-                err?.let { Text(it, color = C.miss, fontSize = 12.sp) }
-            }
-        },
-        confirmButton = {
-            TextButton({ runCatching { PlanJson.rules(text) }.onSuccess(onApply).onFailure { err = tr("형식 오류: ${it.message?.take(120)}", "Invalid format: ${it.message?.take(120)}") } }) { Text(tr("적용", "Apply")) }
-        },
-        dismissButton = { TextButton(onClose) { Text(tr("닫기", "Close")) } },
-    )
-}

@@ -24,6 +24,11 @@ internal class RuleLogic(val rules: Rules, weatherList: List<WeatherHour>) {
     fun blackoutAt(start: LocalDateTime, end: LocalDateTime): Blackout? =
         rules.exceptions.firstOrNull { it.start < end && start < it.end }
 
+    /** 그날 이 운동을 못 하면 이유 ("헬스 못 하는 날 (매월 둘째·넷째 일요일)"), 아니면 null */
+    fun offDay(a: String, date: LocalDate): String? =
+        rules.offDays.firstOrNull { o -> o.on(date) && (o.target == null || rules.matches(o.target, a, null)) }
+            ?.let { tr("${rules.offWhat(it)} 못 하는 날 (${offWhen(it)})", "${rules.offWhat(it)} unavailable (${offWhen(it)})") }
+
     /** 그날 시설이 종일 닫혀 있으면 이유, 아니면 null */
     fun facilityClosure(f: Facility, date: LocalDate): String? {
         f.closures.firstOrNull { date in it }?.let { return "${shownName(f.name)} ${it.label}" }
@@ -139,6 +144,22 @@ private val DAY_NAMES = arrayOf("월", "화", "수", "목", "금", "토", "일")
 private val DAY_NAMES_EN = arrayOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 /** "월" / "Mon" */
 fun dayName(d: DayOfWeek): String = tr(DAY_NAMES[d.value - 1], DAY_NAMES_EN[d.value - 1])
+/** 못 하는 날의 운동: "헬스" / "모든 운동" */
+fun Rules.offWhat(o: OffDay): String = o.target?.let { label(it) } ?: tr("모든 운동", "All workouts")
+
+/** 못 하는 날의 날짜: "매월 둘째·넷째 일요일", "매주 화요일", "12월 20일 ~ 12월 22일" */
+fun offWhen(o: OffDay): String {
+    val from = o.from
+    if (from != null) {
+        val to = o.to
+        return if (to == null || to == from) monthDay(from) else "${monthDay(from)} ~ ${monthDay(to)}"
+    }
+    val d = o.day ?: return ""
+    if (o.nth.isEmpty()) return tr("매주 ${dayName(d)}요일", "every ${dayName(d)}")
+    val nths = o.nth.sorted()
+    return tr("매월 ${nths.joinToString("·") { ordinal(it) + "째" }} ${dayName(d)}요일", "${nths.joinToString(", ") { ordinal(it) }} ${dayName(d)} of the month")
+}
+
 private fun ordinal(n: Int) = if (!isKorean) when (n) { 1 -> "1st"; 2 -> "2nd"; 3 -> "3rd"; else -> "${n}th" } else when (n) {
     1 -> "첫"; 2 -> "둘"; 3 -> "셋"; 4 -> "넷"; 5 -> "다섯"; else -> "$n"
 }

@@ -47,6 +47,11 @@ import app.workoutplanner.planner.CountRule
 import app.workoutplanner.planner.ExcludeRule
 import app.workoutplanner.planner.FixedSession
 import app.workoutplanner.planner.GapRule
+import app.workoutplanner.planner.OffDay
+import app.workoutplanner.planner.groups
+import app.workoutplanner.planner.isKorean
+import app.workoutplanner.planner.offWhat
+import app.workoutplanner.planner.offWhen
 import app.workoutplanner.planner.Rules
 import app.workoutplanner.planner.Target
 import app.workoutplanner.planner.dayName
@@ -63,6 +68,7 @@ import app.workoutplanner.planner.fixedTooClose
 import app.workoutplanner.planner.tr
 import app.workoutplanner.planner.upsertActivity
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.LocalTime
 
 /*
@@ -449,6 +455,65 @@ internal fun FixedDialog(rules: Rules, onSave: (List<FixedSession>) -> Unit, onC
         dismissButton = { TextButton(onClose) { Text(tr("닫기", "Close")) } },
     )
 }
+
+/** 못 하는 날 목록: 한 줄씩 + ✕, 아래 추가 버튼 (12/13) */
+@Composable
+internal fun OffDayListEditor(rules: Rules, onChange: (Rules) -> Unit) {
+    var adding by remember { mutableStateOf(false) }
+    if (rules.offDays.isEmpty()) Hint(tr("못 하는 날이 없어요 (예: 헬스장 휴무, 출장)", "No unavailable days yet (e.g. gym closed, trips)"))
+    rules.offDays.forEachIndexed { i, o ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${rules.offWhat(o)} · ${offWhen(o)}", fontSize = 13.5.sp, modifier = Modifier.weight(1f))
+            Small("✕") { onChange(rules.copy(offDays = rules.offDays.filterIndexed { j, _ -> j != i })) }
+        }
+    }
+    Pill(tr("+ 못 하는 날 추가", "+ Add unavailable day"), { adding = true }, ghost = true)
+    if (adding) OffDayDialog(rules, onSave = { onChange(rules.copy(offDays = rules.offDays + it)); adding = false }, onClose = { adding = false })
+}
+
+/** 못 하는 날 추가: 무엇(모든 운동·운동 하나) + 언제(반복: 요일·몇째 주 / 날짜: 시작~끝). */
+@Composable
+internal fun OffDayDialog(rules: Rules, onSave: (OffDay) -> Unit, onClose: () -> Unit) {
+    val today = remember { LocalDate.now() }
+    val whats: List<String?> = listOf<String?>(null) + rules.groups
+    var what by remember { mutableStateOf(whats.firstOrNull { it == "헬스" } ?: whats.getOrNull(1)) }
+    var byDate by remember { mutableStateOf(false) }
+    var day by remember { mutableStateOf(today.dayOfWeek) }
+    var nth by remember { mutableStateOf(setOf<Int>()) }
+    val dates = remember { (0L..180L).map { today.plusDays(it) } }
+    var from by remember { mutableStateOf(today) }
+    var to by remember { mutableStateOf(today) }
+    val off = if (byDate) OffDay(what?.let { Target(group = it) }, from = from, to = maxOf(from, to))
+    else OffDay(what?.let { Target(group = it) }, day, nth.sorted())
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { DialogTitle(tr("못 하는 날 추가", "Add unavailable day")) },
+        text = { Column { Column(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+            Ask(tr("무엇을", "What"))
+            Chips(whats, what, { it?.let(::shownName) ?: tr("모든 운동", "All workouts") }) { what = it }
+            Ask(tr("언제", "When"))
+            Chips(listOf(false, true), byDate, { if (it) tr("날짜로", "Dates") else tr("매주·매월 반복", "Repeats") }) { byDate = it }
+            if (!byDate) {
+                Ask(tr("요일", "Day"))
+                Chips(DayOfWeek.entries.toList(), day, { dayName(it) }) { day = it }
+                Ask(tr("몇째 주 (안 고르면 매주)", "Which week of the month (none = every week)"))
+                MultiChips((1..5).toList(), nth, { NTH[it - 1] }) { nth = it }
+            } else {
+                Row(Modifier.padding(top = 8.dp)) {
+                    Wheel(tr("시작", "From"), dates, from, { tr("${it.monthValue}/${it.dayOfMonth} ${dayName(it.dayOfWeek)}", "${dayName(it.dayOfWeek)} ${it.monthValue}/${it.dayOfMonth}") }, Modifier.weight(1f)) { from = it; if (to < it) to = it }
+                    key(from) { Wheel(tr("끝", "To"), dates.filter { it >= from }, maxOf(from, to), { tr("${it.monthValue}/${it.dayOfMonth} ${dayName(it.dayOfWeek)}", "${dayName(it.dayOfWeek)} ${it.monthValue}/${it.dayOfMonth}") }, Modifier.weight(1f)) { to = it } }
+                }
+            }
+            Hint(tr("이날엔 계획에 안 넣어요. 실제로 한 운동은 그대로 기록돼요", "Nothing is planned on these days. Workouts you actually do still count"))
+        }
+            Text("${rules.offWhat(off)} · ${offWhen(off)}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = C.ok, modifier = Modifier.padding(top = 12.dp))
+        } },
+        confirmButton = { TextButton({ onSave(off) }) { Text(tr("추가", "Add")) } },
+        dismissButton = { TextButton(onClose) { Text(tr("닫기", "Close")) } },
+    )
+}
+
+private val NTH get() = if (isKorean) listOf("첫째", "둘째", "셋째", "넷째", "다섯째") else listOf("1st", "2nd", "3rd", "4th", "5th")
 
 // ---------- 작은 부품 ----------
 

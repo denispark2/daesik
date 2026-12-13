@@ -155,6 +155,24 @@ class PlannerTest {
     }
 
     @Test
+    fun `못 하는 날 - 매월 n째 요일과 날짜`() {
+        val gymOff = OffDay(Target(group = "헬스"), SUNDAY, listOf(2, 4))
+        assertTrue(gymOff.on(LocalDate.of(2026, 12, 13)) && gymOff.on(LocalDate.of(2026, 12, 27)))
+        assertTrue(!gymOff.on(LocalDate.of(2026, 12, 20)) && !gymOff.on(LocalDate.of(2026, 12, 6)))
+        assertEquals("헬스 · 매월 둘째·넷째 일요일", Summaries.offDays(rules.copy(offDays = listOf(gymOff))).single())
+
+        // 3/7 = 첫째 일요일: 헬스만 못 함. 3/6 토요일: 모든 운동 못 함
+        val r = rules.copy(offDays = listOf(
+            OffDay(Target(group = "헬스"), SUNDAY, listOf(1)),
+            OffDay(from = week.plusDays(5), to = week.plusDays(5)),
+        ))
+        val p = plan(r = r)
+        assertTrue(p.sessions.none { it.date == week.plusDays(5) })
+        assertTrue(p.sessions.none { it.date == week.plusDays(6) && rules.groupOf(it.activity) == "헬스" })
+        assertTrue(p.checks.none { it.rule == "못 하는 날" && it.status == CheckStatus.VIOLATED })
+    }
+
+    @Test
     fun `예외 일정엔 운동 안 넣음`() {
         val r = rules.copy(exceptions = listOf(Blackout(week.plusDays(5).atTime(0, 0), week.plusDays(6).atTime(23, 59), "출장")))
         val p = plan(r = r)

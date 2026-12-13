@@ -63,7 +63,7 @@ internal class Planner(private val req: PlanRequest) {
             val s = r.session(f.activity, date.atTime(f.start), f.minutes, fixed = true, note = f.label)
             if (req.replanFrom != null && s.start < req.replanFrom) continue
             if (done.any { it.date == date && it.activity == f.activity }) continue
-            val closure = logic.facility(f.activity)?.let { logic.facilityClosure(it, date) }
+            val closure = logic.offDay(f.activity, date) ?: logic.facility(f.activity)?.let { logic.facilityClosure(it, date) }
             val blackout = logic.blackoutAt(s.start, s.end)
             val why = when {
                 closure != null -> "$closure"
@@ -247,6 +247,8 @@ internal class Planner(private val req: PlanRequest) {
 
     private fun diagnose(t: Target): String {
         val act = representative(t) ?: return tr("운동 목록에 없음", "not in your workout list")
+        val offs = days.mapNotNull { logic.offDay(act, it) }
+        if (offs.size == days.size) return offs.distinct().joinToString(", ")
         val fac = logic.facility(act)
         if (fac != null) {
             val closures = days.mapNotNull { logic.facilityClosure(fac, it) }
@@ -287,6 +289,7 @@ internal class Planner(private val req: PlanRequest) {
         val ar = logic.activityRule(a)
         val fac = logic.facility(a)
         return days.flatMap { date ->
+            if (logic.offDay(a, date) != null) return@flatMap emptyList()
             if (fac != null && logic.facilityClosure(fac, date) != null) return@flatMap emptyList()
             logic.windowsFor(date).flatMapIndexed { wi, w ->
                 var segs: List<Span> = listOf(date.atTime(w.start) to date.atTime(w.end))
