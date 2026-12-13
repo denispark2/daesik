@@ -59,6 +59,7 @@ import app.workoutplanner.planner.removeActivity
 import app.workoutplanner.planner.shownName
 import app.workoutplanner.planner.storedName
 import app.workoutplanner.planner.targetChoices
+import app.workoutplanner.planner.fixedTooClose
 import app.workoutplanner.planner.tr
 import app.workoutplanner.planner.upsertActivity
 import java.time.DayOfWeek
@@ -407,11 +408,12 @@ internal fun FixedDialog(rules: Rules, onSave: (List<FixedSession>) -> Unit, onC
     var days by remember { mutableStateOf(setOf<DayOfWeek>()) }
     var start by remember { mutableStateOf(LocalTime.of(20, 0)) }
     var minutes by remember { mutableStateOf(act?.minutes ?: 60) }
+    var err by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onClose,
         title = { DialogTitle(tr("고정 일정 추가", "Add fixed workout")) },
-        text = {
-            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+        text = { Column {
+            Column(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
                 if (act == null) {
                     Hint(tr("먼저 운동을 추가해 주세요", "Add workouts first"))
                     return@Column
@@ -426,11 +428,22 @@ internal fun FixedDialog(rules: Rules, onSave: (List<FixedSession>) -> Unit, onC
                 key(act) { DurationWheels(minutes, SESSION_MINUTES) { minutes = it } }
                 Hint(tr("고정 일정은 운동 가능 시간 밖이어도, 다른 조건보다 먼저 넣어요 (휴관·예외 일정이면 빼요)", "Fixed workouts are scheduled first, even outside your available times. They're skipped during closures and blocked times"))
             }
-        },
+            err?.let { Text(it, color = C.miss, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
+        } },
         confirmButton = {
             TextButton({
                 val a = act ?: return@TextButton onClose()
-                onSave(days.sorted().map { FixedSession(a.id, it, start, minutes, a.name) })
+                val add = days.sorted().map { FixedSession(a.id, it, start, minutes, a.name) }
+                // 같은 요일 다른 고정 일정과도 '운동 사이' 간격을 지켜야 추가 (12/13 사용자 결정)
+                val clash = add.firstNotNullOfOrNull { f -> fixedTooClose(rules, f)?.let { f to it } }
+                if (clash != null) {
+                    val (f, o) = clash
+                    val gap = rules.day.minGapMinutes
+                    val g = if (gap % 60 == 0) tr("${gap / 60}시간", "${gap / 60} h") else tr("${gap}분", "$gap min")
+                    err = tr("${dayName(f.day)} ${o.start} ${withWa(shownName(o.label))} 운동 사이 간격($g 이상)을 지켜야 해요", "Keep at least $g from ${dayName(f.day)} ${o.start} ${shownName(o.label)}")
+                    return@TextButton
+                }
+                onSave(add)
             }, enabled = act == null || minutes in SESSION_MINUTES) { Text(tr("추가", "Add")) }
         },
         dismissButton = { TextButton(onClose) { Text(tr("닫기", "Close")) } },

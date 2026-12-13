@@ -88,3 +88,23 @@ fun sessionChanges(
 }
 
 private val HM = DateTimeFormatter.ofPattern("HH:mm")
+
+/**
+ * 직접 넣는 시간(직접 입력·고정 일정)이 같은 날 다른 운동과 '운동 사이' 간격을 안 지키면 그 운동 (12/13 사용자 결정: 직접 넣어도 무조건 간격).
+ * 끝 시각은 실제 기록 시간(shownEnd) 기준.
+ */
+fun tooCloseTo(r: Rules, start: LocalDateTime, minutes: Int, others: List<PlannedSession>): PlannedSession? {
+    val end = start.plusMinutes(minutes.toLong())
+    val gap = r.day.minGapMinutes.toLong()
+    return others.filter { it.date == start.toLocalDate() }.sortedBy { it.start }.firstOrNull { o ->
+        if (o.start <= start) start.isBefore(o.shownEnd.plusMinutes(gap)) else o.start.isBefore(end.plusMinutes(gap))
+    }
+}
+
+/** 고정 일정끼리: 같은 요일에 간격 안 지키는 기존 일정 */
+fun fixedTooClose(r: Rules, add: FixedSession, others: List<FixedSession> = r.fixed): FixedSession? {
+    val d = LocalDate.of(2000, 1, 3).with(java.time.temporal.TemporalAdjusters.nextOrSame(add.day))
+    val list = others.filter { it.day == add.day }
+    val hit = tooCloseTo(r, d.atTime(add.start), add.minutes, list.map { r.session(it.activity, d.atTime(it.start), it.minutes) }) ?: return null
+    return list.first { d.atTime(it.start) == hit.start }
+}

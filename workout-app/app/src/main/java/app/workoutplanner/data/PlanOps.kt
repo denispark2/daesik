@@ -51,11 +51,11 @@ object PlanOps {
 
     suspend fun compute(
         r: Rules, week: LocalDate, done: List<DoneRecord>, replanFrom: LocalDateTime?, previous: List<PlannedSession>?,
-        snap: Snapshot,
+        snap: Snapshot, keep: List<PlannedSession> = emptyList(),
     ): WeekPlan = withContext(Dispatchers.Default) {
         val weather = snap.weather?.hours.orEmpty()
         val recent = mergeHistory(snap.history, snap.plan).filter { it.done && it.date < week && it.date >= week.minusDays(21) }
-        planWeek(PlanRequest(r, week, weather = weather, done = done, replanFrom = replanFrom, previous = previous, recent = recent))
+        planWeek(PlanRequest(r, week, weather = weather, done = done, replanFrom = replanFrom, previous = previous, recent = recent, keep = keep))
     }
 
     /** 계획 저장 + 한 운동 모으기 + 알림 다시 걸기 (지난번 건 알림 번호는 저장소에서 읽음). */
@@ -85,8 +85,10 @@ object PlanOps {
         val r = rules ?: snap.rules ?: return null
         val previous = old.sessions.filter { !it.done }
         val beforeFrom = dropTodayFrom?.atStartOfDay() ?: from
-        val result = compute(r, thisWeek(), doneOf(old.sessions, r), replanFrom = from, previous = previous, snap = snap)
-        val missed = previous.filter { it.start < beforeFrom }
+        // 시작했지만 안 끝난 칸 (지금 하는 중일 수 있음): 그대로 두고 새 계획이 횟수·간격에 셈 (12/13: 17:00 등 칸 옆에 17:30 헬스가 또 들어감)
+        val keep = if (dropTodayFrom != null) emptyList() else previous.filter { it.start < from && it.end > from }
+        val result = compute(r, thisWeek(), doneOf(old.sessions, r), replanFrom = from, previous = previous, snap = snap, keep = keep)
+        val missed = previous.filter { it.start < beforeFrom && it !in keep }
         val sessions = (missed + result.sessions).sortedBy { it.start }
         val before = previous.filter { it.start >= beforeFrom }
         val after = sessions.filter { !it.done && it.start >= beforeFrom }

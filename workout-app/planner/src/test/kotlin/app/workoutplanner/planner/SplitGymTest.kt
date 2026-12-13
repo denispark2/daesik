@@ -163,5 +163,19 @@ class SplitGymTest {
         assertEquals(listOf(chest, leg, back), out.map { it.part })
         assertEquals(listOf(true, true, false), out.map { it.done })
     }
-}
 
+    @Test
+    fun `지금 하는 중인 칸은 남기고 횟수·간격에 셈 - 바로 뒤에 헬스를 또 넣지 않음`() {
+        val sun = week.plusDays(6)
+        val done = (0L..3L).map { DoneRecord("GYM", week.plusDays(it).atTime(18, 0), 60, if (it == 0L) leg else null) } +
+            DoneRecord("RUN", week.plusDays(4).atTime(18, 0), 60)
+        val now = sun.atTime(18, 10)
+        val ongoing = rules.session("GYM", sun.atTime(18, 0), 60, part = back)
+        val old = planWeek(PlanRequest(rules, week, done = done, replanFrom = now))
+        assertTrue(old.sessions.any { !it.done && it.activity == "GYM" && it.date == sun && it.start > ongoing.start }, "고치기 전처럼 18:30 헬스가 들어가는지: ${old.sessions}")
+        val p = planWeek(PlanRequest(rules, week, done = done, replanFrom = now, keep = listOf(ongoing)))
+        val todo = p.sessions.filter { !it.done }
+        assertEquals(listOf(ongoing), todo, "헬스 5회 = 기록 4 + 하는 중 1 → 더 넣을 것 없음")
+        assertTrue(p.checks.none { it.status == CheckStatus.VIOLATED }, p.checks.toString())
+    }
+}

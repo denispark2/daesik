@@ -32,7 +32,7 @@ internal class Planner(private val req: PlanRequest) {
 
     fun plan(): WeekPlan {
         // ① 고정 일정 (강습 등)
-        var placed = placeFixed()
+        var placed = req.keep + placeFixed().filter { f -> req.keep.none { it.date == f.date && it.activity == f.activity && it.fixed } }
 
         // ② 최소 횟수 (우선순위 목록 순서대로)
         placed = placeMinimums(placed)
@@ -40,7 +40,9 @@ internal class Planner(private val req: PlanRequest) {
         // ③·④ 빈 시간 채우기 (채우는 순서 목록대로)
         placed = fillExtras(placed)
         // 부위 번갈아 하기 (가슴·팔 → 등 …): 넣은 칸의 부위를 기록 다음 차례로
-        placed = r.alternate(done + placed, req.recent).filter { !it.done }
+        // 지금 하는 중인 칸(keep)은 부위를 안 바꾸고, 그 다음 칸부터 이어서 번갈아
+        val rest = placed.drop(req.keep.size)
+        placed = req.keep + r.alternate(done + req.keep.map { it.copy(done = true) } + rest, req.recent).filter { !it.done }
         recordUnmet(placed)
 
         weatherReasons(placed)
@@ -377,7 +379,7 @@ internal class Planner(private val req: PlanRequest) {
         fun key(s: PlannedSession) = Triple(s.activity, s.start, s.part)
         val from = req.replanFrom
         val prev = previous.filter { !it.done && (from == null || it.start >= from) && inWeek(it.date) }
-        val now = placed.filter { !it.done }
+        val now = placed.filter { !it.done && req.keep.none { k -> key(k) == key(it) } }
         val nowKeys = now.map(::key).toSet()
         val prevKeys = prev.map(::key).toSet()
         prev.filter { key(it) !in nowKeys }.forEach { reasons += Reasons.removed(it) }

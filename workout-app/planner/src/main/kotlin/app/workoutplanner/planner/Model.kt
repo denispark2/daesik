@@ -268,6 +268,8 @@ data class PlanRequest(
     val previous: List<PlannedSession>? = null,
     /** 이번 주 전에 한 운동 (부위 번갈아 하기를 이어가려고) */
     val recent: List<PlannedSession> = emptyList(),
+    /** 다시 짤 때: replanFrom 전에 시작했지만 아직 안 끝난 칸 (지금 하는 중일 수 있음). 그대로 두고 횟수·간격에 셈 (12/13) */
+    val keep: List<PlannedSession> = emptyList(),
 )
 
 // ---------- 출력 ----------

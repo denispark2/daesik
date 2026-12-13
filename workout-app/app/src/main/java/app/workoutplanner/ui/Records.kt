@@ -124,6 +124,7 @@ internal fun ManualDialog(model: WorkoutModel, entry: ManualEntry) {
                     a == null -> err = if (acts.isEmpty()) tr("먼저 '내 설정'에서 운동을 추가해 주세요", "Add workouts in Settings first") else tr("어떤 운동인지 골라 주세요", "Select workout")
                     minutes !in 1..MAX_MINUTES -> err = tr("운동한 시간을 맞춰 주세요", "Set duration")
                     start.plusMinutes(minutes.toLong()) > LocalDateTime.now().plusMinutes(1) -> err = tr("아직 안 끝난 시각이에요. 시작 시각이나 시간을 확인해 주세요", "End time is in the future. Check start time or duration")
+                    // 실제로 한 운동이라 다른 운동과 간격이 짧아도 그대로 저장 (12/13 사용자 결정: 간격은 계획 짤 때만)
                     else -> model.saveManual(s, a, part, start, minutes)
                 }
             }) { Text(tr("저장", "Save")) }
@@ -163,4 +164,11 @@ internal fun DoneActions(model: WorkoutModel, s: PlannedSession, modifier: Modif
         confirmButton = { TextButton({ sure = false; model.undo(s) }) { Text(tr("완료 취소", "Delete"), color = C.miss) } },
         dismissButton = { TextButton({ sure = false }) { Text(tr("닫기", "Close")) } },
     )
+}
+
+/** 받침에 맞춰 '과/와' ("강습과", "헬스와") */
+internal fun withWa(word: String): String {
+    val c = word.lastOrNull() ?: return word
+    val batchim = c in '가'..'힣' && (c - '가') % 28 != 0
+    return word + if (batchim) "과" else "와"
 }

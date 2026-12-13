@@ -120,4 +120,22 @@ class PlanEditTest {
         // 다음 주 계획을 넣어도 지난주 기록은 남음
         assertEquals(once, mergeHistory(once, plan.copy(weekStart = week.plusDays(7), sessions = listOf(gym.copy(start = gym.start.plusDays(7))))))
     }
+
+    @Test
+    fun `직접 넣는 시간도 운동 사이 간격 확인 - 앞 운동 끝나고 2시간`() {
+        val r = Rules(availability = emptyList(), activities = listOf(ActivityDef("GYM", "헬스")))
+        val d = java.time.LocalDate.of(2027, 3, 7)
+        val gym = r.session("GYM", d.atTime(17, 0), 60, done = true)
+        kotlin.test.assertEquals(gym, tooCloseTo(r, d.atTime(17, 30), 60, listOf(gym)))
+        kotlin.test.assertEquals(gym, tooCloseTo(r, d.atTime(19, 59), 60, listOf(gym)))
+        kotlin.test.assertEquals(null, tooCloseTo(r, d.atTime(20, 0), 60, listOf(gym)))
+        kotlin.test.assertEquals(null, tooCloseTo(r, d.atTime(14, 0), 60, listOf(gym)))
+        kotlin.test.assertEquals(gym, tooCloseTo(r, d.atTime(14, 1), 60, listOf(gym)))
+        kotlin.test.assertEquals(null, tooCloseTo(r, d.plusDays(1).atTime(17, 30), 60, listOf(gym)))
+        val wed = FixedSession("GYM", java.time.DayOfWeek.WEDNESDAY, java.time.LocalTime.of(19, 0), 60, "강습")
+        val rr = r.copy(fixed = listOf(wed))
+        kotlin.test.assertEquals(wed, fixedTooClose(rr, wed.copy(start = java.time.LocalTime.of(20, 30))))
+        kotlin.test.assertEquals(null, fixedTooClose(rr, wed.copy(start = java.time.LocalTime.of(22, 0))))
+        kotlin.test.assertEquals(null, fixedTooClose(rr, wed.copy(day = java.time.DayOfWeek.THURSDAY)))
+    }
 }

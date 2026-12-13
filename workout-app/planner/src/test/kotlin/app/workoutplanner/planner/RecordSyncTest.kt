@@ -155,4 +155,17 @@ class RecordSyncTest {
         assertEquals(listOf("custom_1", "GYM"), both.filter { it.done }.map { it.activity })
         assertTrue(both.all { it.insteadOf == null })
     }
+
+    @Test
+    fun `실제 기록은 운동 사이 간격이 짧아도 모두 한 것으로 세고 '못 지킴'이 아님`() {
+        // 헬스 17:00~18:00, 러닝 18:20 (20분 뒤), 헬스 19:00 (같은 묶음이라도 30분 넘게 떨어지면 따로)
+        val s = sync(plan, rec("a", "GYM", at(0, 17), 60), rec("b", "RUN", at(0, 18, 20), 30), rec("c", "GYM", at(0, 19), 40))
+        assertEquals(3, s.count { it.done }, s.toString())
+        val p = planWeek(PlanRequest(rules, week, done = s.filter { it.done }.map { DoneRecord(it.activity, it.start, it.shownMinutes, it.part, it.record) }, replanFrom = at(1, 0)))
+        assertEquals(3, p.sessions.count { it.done })
+        val gap = p.checks.first { it.rule.startsWith("운동 사이") }
+        assertTrue(gap.status != CheckStatus.VIOLATED, gap.toString())
+        val max = p.checks.first { it.rule.startsWith("하루 최대") }
+        assertTrue(max.status != CheckStatus.VIOLATED, "하루 3개 기록도 그대로: $max")
+    }
 }

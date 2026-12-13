@@ -101,7 +101,8 @@ internal class Checker(
     }
 
     private fun dayMax(): RuleCheck {
-        val bad = days.filter { d -> week.count { it.date == d } > r.day.maxSessions }.map { Reasons.day(it) }
+        // 실제로 한 기록만 있는 날은 몇 개든 '못 지킴'이 아님 (12/13 사용자 결정: 조건은 계획 짤 때만)
+        val bad = days.filter { d -> week.count { it.date == d } > r.day.maxSessions && week.any { it.date == d && !it.done } }.map { Reasons.day(it) }
         return check(tr("하루 최대 ${r.day.maxSessions}개", "Up to ${plural(r.day.maxSessions, "workout")} per day"), bad, tr("지킴", "Met"))
     }
 
@@ -109,8 +110,9 @@ internal class Checker(
         val bad = mutableListOf<String>()
         for (d in days) {
             val list = week.filter { it.date == d }.sortedBy { it.start }
+            // 실제로 한 기록끼리는 간격이 짧아도 '못 지킴'이 아님 — 간격은 계획 짤 때만 (12/13 사용자 결정)
             list.zipWithNext().forEach { (a, b) ->
-                if (b.start.isBefore(a.end.plusMinutes(r.day.minGapMinutes.toLong()))) bad += "${Reasons.at(a)}→${Reasons.at(b)}"
+                if (!(a.done && b.done) && b.start.isBefore(a.end.plusMinutes(r.day.minGapMinutes.toLong()))) bad += "${Reasons.at(a)}→${Reasons.at(b)}"
             }
         }
         val h = r.day.minGapMinutes / 60.0
@@ -121,7 +123,8 @@ internal class Checker(
     private fun weekdayDoubles(): RuleCheck {
         val doubles = days.filter { d -> RuleLogic.isWeekday(d) && week.count { it.date == d } >= 2 }
         val name = tr("평일 하루 2개는 주 ${r.day.weekdayDoubleMaxPerWeek}회까지", "Two-workout weekdays: up to ${r.day.weekdayDoubleMaxPerWeek} per week")
-        return if (doubles.size > r.day.weekdayDoubleMaxPerWeek)
+        // 기록만으로 넘은 건 '못 지킴'이 아님. 계획 칸이 있는 날이 끼어 넘을 때만
+        return if (doubles.size > r.day.weekdayDoubleMaxPerWeek && doubles.any { d -> week.any { it.date == d && !it.done } })
             RuleCheck(name, CheckStatus.VIOLATED, doubles.joinToString(listSep) { Reasons.day(it) })
         else RuleCheck(name, CheckStatus.OK, tr("${doubles.size}회", "${doubles.size}×"))
     }
@@ -132,7 +135,7 @@ internal class Checker(
             val inWindow = s.fixed || logic.windowsFor(s.date).any {
                 !s.start.isBefore(s.date.atTime(it.start)) && !s.end.isAfter(s.date.atTime(it.end))
             }
-            val tooEarly = req.replanFrom != null && s.start < req.replanFrom
+            val tooEarly = req.replanFrom != null && s.start < req.replanFrom && s !in req.keep
             inBlackout || !inWindow || tooEarly
         }.map { "${Reasons.at(it)} ${Reasons.what(it)}" }
         return check(tr("운동 가능 시간대·예외 일정", "Available and blocked times"), bad, tr("지킴", "Met"))
