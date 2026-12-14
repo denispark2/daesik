@@ -6,12 +6,15 @@ import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSegment
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import app.workoutplanner.planner.Rules
+import app.workoutplanner.planner.SleepNight
 import app.workoutplanner.planner.activityForRecord
 import app.workoutplanner.planner.partForRecord
 import app.workoutplanner.planner.WorkoutRecord
+import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -22,6 +25,8 @@ import java.time.ZoneId
 object HealthRecords {
     private val READ = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
     private const val BACKGROUND = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
+    /** 잠 기록 (12/14: 잠이 평소보다 적은 날 쉬기 권유). 연결 상태(Link)에는 안 넣음 → 운동 기록만 허용해도 '연결됨' */
+    val SLEEP = HealthPermission.getReadPermission(SleepSessionRecord::class)
 
     /** 요청할 권한. 폰이 지원하면 앱을 안 열어도 읽기(운동 끝난 뒤 자동 확인)까지 */
     fun permissions(ctx: Context): Set<String> {
@@ -29,8 +34,43 @@ object HealthRecords {
             HealthConnectClient.getOrCreate(ctx).features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) ==
                 HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
         }.getOrDefault(false)
-        return if (background) setOf(READ, BACKGROUND) else setOf(READ)
+        return if (background) setOf(READ, BACKGROUND, SLEEP) else setOf(READ, SLEEP)
     }
+
+    /** 잠 기록을 읽을 수 있는지 */
+    suspend fun sleepAllowed(ctx: Context): Boolean = available(ctx) &&
+        runCatching { SLEEP in HealthConnectClient.getOrCreate(ctx).permissionController.getGrantedPermissions() }.getOrDefault(false)
+
+    /**
+     * 기간 안의 잠 기록. 깬 시간(깸·침대 밖)은 뺌. 권한이 없거나 읽다가 실패하면 null (= 권유 안 함).
+     * 삼성헬스 수면 점수는 Health Connect 로 안 넘어와서 잔 시간만 봄.
+     */
+    suspend fun readSleep(ctx: Context, from: LocalDateTime, to: LocalDateTime): List<SleepNight>? {
+        if (!sleepAllowed(ctx)) return null
+        val zone = ZoneId.systemDefault()
+        return runCatching {
+            val client = HealthConnectClient.getOrCreate(ctx)
+            val all = mutableListOf<SleepSessionRecord>()
+            var page: String? = null
+            do {
+                val res = client.readRecords(
+                    ReadRecordsRequest(
+                        SleepSessionRecord::class,
+                        timeRangeFilter = TimeRangeFilter.between(from.atZone(zone).toInstant(), to.atZone(zone).toInstant()),
+                        pageToken = page,
+                    ),
+                )
+                all += res.records
+                page = res.pageToken
+            } while (!page.isNullOrEmpty())
+            all.map { r ->
+                val awake = r.stages.filter { it.stage in AWAKE }.sumOf { Duration.between(it.startTime, it.endTime).toMinutes() }
+                SleepNight(LocalDateTime.ofInstant(r.endTime, zone), (Duration.between(r.startTime, r.endTime).toMinutes() - awake).toInt())
+            }
+        }.getOrNull()
+    }
+
+    private val AWAKE = setOf(SleepSessionRecord.STAGE_TYPE_AWAKE, SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED, SleepSessionRecord.STAGE_TYPE_OUT_OF_BED)
 
     fun available(ctx: Context) = HealthConnectClient.getSdkStatus(ctx) == HealthConnectClient.SDK_AVAILABLE
 
@@ -42,7 +82,7 @@ object HealthRecords {
         val have = runCatching { HealthConnectClient.getOrCreate(ctx).permissionController.getGrantedPermissions() }.getOrDefault(emptySet())
         return when {
             READ !in have -> Link.OFF
-            have.containsAll(permissions(ctx)) -> Link.ON
+            have.containsAll(permissions(ctx) - SLEEP) -> Link.ON
             else -> Link.PARTIAL
         }
     }

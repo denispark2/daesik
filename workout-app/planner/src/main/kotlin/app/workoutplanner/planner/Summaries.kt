@@ -19,7 +19,10 @@ object Summaries {
 
     /** [("평일", "18:00 – 21:00"), ("주말", "09:00 – 19:00")] */
     fun times(r: Rules): List<Pair<String, String>> = r.availability.filter { it.windows.isNotEmpty() }
-        .map { a -> days(a.days) to a.windows.sortedBy { it.start }.joinToString(", ") { "${it.start} – ${it.end}" } }
+        .map { a ->
+            val usual = r.preferredTimes.firstOrNull { p -> p.days.any { it in a.days } }?.let { tr(" · 주로 ${it.time}", " · usually ${it.time}") }.orEmpty()
+            days(a.days) to a.windows.sortedBy { it.start }.joinToString(", ") { "${it.start} – ${it.end}" } + usual
+        }
 
     /** "화·목 20:00 수영 강습" */
     fun fixed(r: Rules): String = r.fixed.groupBy { Triple(it.activity, it.label, it.start) }

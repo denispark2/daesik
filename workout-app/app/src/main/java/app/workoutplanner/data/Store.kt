@@ -48,6 +48,8 @@ data class PendingReplan(
     val dropTodayFrom: String? = null,
     val base: WeekPlan,
     val proposed: WeekPlan,
+    /** 그날 고정 일정은 남기고 쉼 (PlanOps.replan keepFixed) */
+    val keepFixed: Boolean = false,
 )
 
 /** 받아 둔 날씨 (Open-Meteo 시간별 날씨·미세먼지). fetchedAt = "yyyy-MM-ddTHH:mm". */
@@ -98,6 +100,8 @@ class Store(context: Context) {
         val STARTED = stringPreferencesKey("started")
         val HISTORY = stringPreferencesKey("history")
         val UPGRADES = stringSetPreferencesKey("upgrades")
+        /** 오늘 화면 권유 중 이미 답한 것 (잠: "sleep:날짜", 운동 시각: TimeAdvice.key) */
+        val ADVICE = stringSetPreferencesKey("advice_seen")
     }
 
     suspend fun read(): Snapshot {
@@ -160,6 +164,9 @@ class Store(context: Context) {
     /** 저장된 규칙을 앱 업데이트에 맞춰 한 번만 바꿨는지 */
     suspend fun upgraded(name: String): Boolean = name in ds.data.first()[K.UPGRADES].orEmpty()
     suspend fun markUpgraded(name: String) = ds.edit { it[K.UPGRADES] = it[K.UPGRADES].orEmpty() + name }
+
+    suspend fun adviceSeen(): Set<String> = ds.data.first()[K.ADVICE].orEmpty()
+    suspend fun addAdviceSeen(key: String) = ds.edit { it[K.ADVICE] = it[K.ADVICE].orEmpty() + key }
 
     suspend fun hasRules(): Boolean = ds.data.first()[K.RULES] != null
 }

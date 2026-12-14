@@ -111,6 +111,13 @@ data class TempRange(val min: Int, val max: Int)
 @Serializable
 data class DayWindows(val days: List<DayOfWeek>, val windows: List<TimeWindow>)
 
+/**
+ * 이 요일들은 이 시각에 가까운 칸부터 씀 (12/14: 실제로 운동한 시각에 맞추기, Condition.timeAdvice).
+ * 없으면 시간대 순서 → 이른 칸부터.
+ */
+@Serializable
+data class PreferredTime(val days: List<DayOfWeek>, val time: LocalTime)
+
 /** 예외 일정 (이 사이엔 운동 불가). */
 @Serializable
 data class Blackout(val start: LocalDateTime, val end: LocalDateTime, val label: String)
@@ -224,6 +231,8 @@ data class FillRules(
 @Serializable
 data class Rules(
     val availability: List<DayWindows>,
+    /** 실제 운동 시각에 맞춘 먼저 쓸 시각 (고정 일정은 상관없음) */
+    val preferredTimes: List<PreferredTime> = emptyList(),
     val exceptions: List<Blackout> = emptyList(),
     val session: SessionLimits = SessionLimits(),
     val day: DayLimits = DayLimits(),

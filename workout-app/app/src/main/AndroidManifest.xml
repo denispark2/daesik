@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- 삼성헬스 → Health Connect 운동 기록 읽기 (계획 끝 + N분 뒤 자동 확인) -->
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <!-- 어젯밤 잠이 평소보다 적으면 오늘 쉬기 권유 (12/14) -->
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
     <!-- 앱을 안 열어도 자동 확인 (지원하는 폰만) -->
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
     <!-- 날씨: Open-Meteo 예보 받기, 폰 위치 한 번 (대략 위치) -->

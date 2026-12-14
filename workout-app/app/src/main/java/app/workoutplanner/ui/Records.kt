@@ -70,6 +70,11 @@ internal fun HealthLink(model: WorkoutModel) {
             }
             else -> Unit
         }
+        // 잠 기록 (12/14): 운동 기록은 연결됐는데 잠은 아직 → 잠이 부족한 날 쉬기 권유를 하려면 필요
+        if ((link == Link.ON || link == Link.PARTIAL) && model.sleepAllowed == false) {
+            Text(tr("잠 기록도 허용하면 어젯밤 잠이 평소보다 적은 날 오늘 쉴지 물어봐요.", "Allow sleep data and we'll suggest resting on days after short sleep."), fontSize = 12.sp, color = C.sub)
+            Pill(tr("잠 기록 허용하기", "Allow sleep data"), { ask.launch(HealthRecords.permissions(ctx)) }, ghost = true, modifier = Modifier)
+        }
         Text(tr("삼성헬스 앱의 설정 → 헬스 커넥트에서 '운동'도 켜져 있어야 기록이 넘어와요.", "Make sure Exercise is turned on in Samsung Health → Settings → Health Connect."), fontSize = 12.sp, color = C.sub)
     }
 }

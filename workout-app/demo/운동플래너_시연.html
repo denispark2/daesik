@@ -63,6 +63,8 @@
   .days7 button { flex: 1; border: 0; background: #fff; border-radius: 10px; padding: 8px 0; font-size: 12px; cursor: pointer; color: #66736B; }
   .days7 button.on { background: #235D48; color: #fff; font-weight: 700; }
   .ok { background: #E9EFE5; color: #235D48; border-radius: 14px; padding: 12px 14px; font-size: 13px; font-weight: 600; margin-top: 6px; }
+  .advice { background: #E9EFE5; border-radius: 18px; padding: 16px 18px; margin-bottom: 18px; }
+  .advice .tag { font-size: 11px; font-weight: 600; color: #235D48; }
   .replan { background: #F4EDDC; border-radius: 18px; padding: 16px 18px; margin-bottom: 18px; }
   .replan b { color: #896022; }
   /* 기록 */
@@ -118,6 +120,8 @@
   <b style="font-size:12px">장면 바로 보기</b>
   <button id="demoRain">🌧 18시 비 예보 → 계획 자동 변경 알림</button>
   <button id="demoRecord">⌚ 삼성헬스 기록 들어옴 → 완료 표시</button>
+  <button id="demoSleep">😴 어젯밤 5시간 잠 → 오늘 쉬기 권유</button>
+  <button id="demoTime">🕖 실제로 저녁에 운동 → 시간 맞추기 권유</button>
   <button id="demoReset">↺ 처음 상태로</button>
 </div>
 
@@ -221,6 +225,8 @@ function todayHTML() {
     <div class="titlerow"><h1>오늘</h1><button class="link" style="font-size:20px" title="운동 전 알림 설정">🔔</button></div>
     <p class="sub">${d.getMonth() + 1}월 ${d.getDate()}일 ${DN[d.getDay()]}요일 · ${list.length}개 · ${list.reduce((a, s) => a + s.m, 0)}분</p>
     ${S.replan ? `<div class="replan"><b>다시 짠 계획이 있어요</b><div class="small" style="margin-top:4px">${S.replan.why}</div><button class="link" id="seeReplan">플랜에서 보기 →</button></div>` : ''}
+    ${!S.replan && S.sleep ? `<div class="advice"><div class="tag">컨디션</div><b>어젯밤 5시간 10분 잤어요</b><div class="small" style="margin-top:4px">평소(최근 2주 평균 7시간)보다 1시간 50분 적어요. 오늘 운동은 쉬고 남은 계획을 다시 짤까요? 수영 강습 같은 고정 일정은 그대로 둬요.</div><button class="btn primary" id="sleepRest">오늘은 쉬기</button><button class="btn ghost" id="sleepKeep">그대로 하기</button></div>` : ''}
+    ${!S.replan && S.timeTip ? `<div class="advice"><div class="tag">운동 시간</div><b>평일엔 주로 19:00쯤 운동했어요</b><div class="small" style="margin-top:4px">최근 4주 6번 중 5번이 이 시간 앞뒤였어요. 계획은 주로 07:30에 잡혔어요. 앞으로 이 시간에 가까운 칸부터 넣을까요? (고정 일정은 그대로)</div><button class="btn primary" id="timeYes">이 시간으로 짜기</button><button class="btn ghost" id="timeNo">괜찮아요</button></div>` : ''}
     ${hero}
     <div class="h2">오늘 한 운동</div>
     <div class="card">${list.filter(s => s.done).map(s => `<div class="item"><span class="dot" style="background:${C[s.a]}"></span><span class="n">${nm(s)}</span><span class="small">${s.s} · ${s.m}분 ✓</span></div>`).join('') || '<div class="small">기록이 아직 없어요</div>'}</div>
@@ -343,6 +349,10 @@ function bind() {
   on('cancelStart', () => { S.started = false; render(); });
   on('finish', () => { const s = S.sessions.find(x => x.d === TODAY && !x.done); s.done = true; S.started = false; render(); toast('기록 확인: 삼성헬스 기록과 맞춰요'); });
   on('move', e => openMove(Number(e.currentTarget.dataset.id)));
+  on('sleepRest', () => { S.sleep = false; S.sessions = S.sessions.filter(x => !(x.d === TODAY && !x.done && !x.fixed)); render(); toast('오늘은 쉬어요. 고정 일정은 그대로 두고 남은 계획을 다시 짰어요'); });
+  on('sleepKeep', () => { S.sleep = false; render(); toast('오늘은 계획대로 해요'); });
+  on('timeYes', () => { S.timeTip = false; render(); toast('평일은 19:00에 가까운 칸부터 넣어요. 다시 짠 계획을 플랜에서 골라요'); });
+  on('timeNo', () => { S.timeTip = false; render(); toast('같은 권유는 다시 안 해요'); });
   on('rest', () => { S.sessions = S.sessions.filter(x => !(x.d === TODAY && !x.done)); render(); toast('오늘은 쉬어요. 남은 계획을 다시 짰어요'); });
   on('toPlan', () => { S.tab = 'plan'; render(); });
   on('seeReplan', () => { S.tab = 'plan'; render(); });
@@ -379,6 +389,8 @@ $('demoRecord').onclick = () => {
   run.done = true; S.started = false; S.tab = 'today'; render();
   noti(`<b>운동을 기록했어요</b><br>삼성헬스 ${NAME[run.a]} 기록으로 오늘 ${nm(run)}을 완료했어요`);
 };
+$('demoSleep').onclick = () => { S.tab = 'today'; S.sleep = true; render(); };
+$('demoTime').onclick = () => { S.tab = 'today'; S.timeTip = true; render(); };
 $('demoReset').onclick = () => { initState(); $('noti').classList.remove('show'); closeSheet(); render(); toast('처음 상태로 돌렸어요'); };
 
 render();

@@ -73,11 +73,12 @@ object PlanOps {
      * from 이후만 다시 짬. 지난 칸 중 못 한 것은 그대로 남김 (이번 주 화면에서 '못 함'으로 보이게).
      * dropTodayFrom 이 있으면 그날 칸은 뺌 ('오늘은 못 해요').
      * 다시 짠 계획은 바로 쓰지 않고 '고르는 중'으로 저장 → [이걸로 바꾸기](accept) / [지금 계획 유지](keep).
+     * keepFixed: dropTodayFrom 이어도 그날 아직 안 끝난 고정 일정(수영 강습 등)은 남김 (12/14 잠 부족 쉬기 권유)
      * onlyIfChanged: 남은 칸이 하나도 안 바뀌면 저장 안 하고 null (날씨 확인용).
      */
     suspend fun replan(
         ctx: Context, from: LocalDateTime, cause: String, rules: Rules?, dropTodayFrom: LocalDate?,
-        onlyIfChanged: Boolean = false,
+        onlyIfChanged: Boolean = false, keepFixed: Boolean = false,
     ): Replan? {
         val store = Store(ctx)
         val snap = store.read()
@@ -86,7 +87,9 @@ object PlanOps {
         val previous = old.sessions.filter { !it.done }
         val beforeFrom = dropTodayFrom?.atStartOfDay() ?: from
         // 시작했지만 안 끝난 칸 (지금 하는 중일 수 있음): 그대로 두고 새 계획이 횟수·간격에 셈 (12/13: 17:00 등 칸 옆에 17:30 헬스가 또 들어감)
-        val keep = if (dropTodayFrom != null) emptyList() else previous.filter { it.start < from && it.end > from }
+        val keep = if (dropTodayFrom != null) {
+            if (keepFixed) previous.filter { it.fixed && it.date == dropTodayFrom && it.end > LocalDateTime.now() } else emptyList()
+        } else previous.filter { it.start < from && it.end > from }
         val result = compute(r, thisWeek(), doneOf(old.sessions, r), replanFrom = from, previous = previous, snap = snap, keep = keep)
         val missed = previous.filter { it.start < beforeFrom && it !in keep }
         val sessions = (missed + result.sessions).sortedBy { it.start }
@@ -94,7 +97,7 @@ object PlanOps {
         val after = sessions.filter { !it.done && it.start >= beforeFrom }
         if (onlyIfChanged && before.map { it.start to it.activity } == after.map { it.start to it.activity }) return null
         val proposed = result.copy(sessions = sessions)
-        store.writePending(PendingReplan(from.toString(), dropTodayFrom?.toString(), base = old, proposed = proposed))
+        store.writePending(PendingReplan(from.toString(), dropTodayFrom?.toString(), base = old, proposed = proposed, keepFixed = keepFixed))
         val rp = Replan(
             at = LocalDateTime.now().format(AT),
             cause = cause,
@@ -133,7 +136,7 @@ object PlanOps {
         val current = snap.plan
         if (current != null && PlanJson.toJson(current) != PlanJson.toJson(p.base)) {
             val from = maxOf(LocalDateTime.parse(p.from), LocalDateTime.now())
-            replan(ctx, from, rp?.cause ?: tr("다시 짜기", "replan"), r, p.dropTodayFrom?.let(LocalDate::parse))
+            replan(ctx, from, rp?.cause ?: tr("다시 짜기", "replan"), r, p.dropTodayFrom?.let(LocalDate::parse), keepFixed = p.keepFixed)
             return Accept.REPLANNED_AGAIN
         }
         commit(ctx, p.proposed, r)

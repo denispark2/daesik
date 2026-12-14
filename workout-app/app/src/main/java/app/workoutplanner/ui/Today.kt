@@ -33,8 +33,11 @@ import app.workoutplanner.data.Celebrate
 import app.workoutplanner.data.PlanOps
 import app.workoutplanner.health.HealthRecords
 import app.workoutplanner.data.WorkoutModel
+import app.workoutplanner.planner.Condition
 import app.workoutplanner.planner.CountRule
 import app.workoutplanner.planner.PlannedSession
+import app.workoutplanner.planner.SleepAdvice
+import app.workoutplanner.planner.TimeAdvice
 import app.workoutplanner.planner.Summaries
 import app.workoutplanner.planner.dayName
 import app.workoutplanner.planner.def
@@ -89,6 +92,14 @@ internal fun TodayScreen(model: WorkoutModel, toPlan: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (model.health == HealthRecords.Link.OFF) Card { HealthLink(model) }
         if (model.pending) PendingBanner(model.replan?.cause.orEmpty().replaceFirstChar { it.uppercase() }, toPlan)
+        else {
+            // 삼성헬스 기록으로 하는 조언 (12/14). 고정 일정(수영 강습 등)만 남은 날은 쉬기 권유 안 함
+            val todo = left.filter { it.end > now }
+            model.sleepAdvice?.let { a ->
+                if (todo.any { !it.fixed }) SleepCard(a, keepsFixed = todo.any { it.fixed }, onRest = { model.restForSleep(); toPlan() }, onKeep = { model.keepAfterSleep() })
+            }
+            model.timeAdvice?.let { a -> TimeCard(a, onAccept = { model.acceptTime(a); toPlan() }, onDismiss = { model.dismissTime(a) }) }
+        }
         Column {
             if (main == null) {
                 val next = plan.sessions.firstOrNull { !it.done && it.start > now }
@@ -205,6 +216,47 @@ private fun LimeButton(text: String, icon: Int, onClick: () -> Unit) = Row(
 ) {
     Glyph(icon, C.deep)
     Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = C.deep)
+}
+
+/** 어젯밤 잠이 평소보다 적음 → 오늘 쉬기 권유. 권유만 하고 바꾸는 건 [오늘은 쉬기]를 눌러야 */
+@Composable
+private fun SleepCard(a: SleepAdvice, keepsFixed: Boolean, onRest: () -> Unit, onKeep: () -> Unit) = AdviceCard(
+    tag = tr("컨디션", "Condition"),
+    title = tr("어젯밤 ${Condition.hm(a.lastMinutes)} 잤어요", "You slept ${Condition.hm(a.lastMinutes)} last night"),
+    body = tr(
+        "평소(최근 2주 평균 ${Condition.hm(a.usualMinutes)})보다 ${Condition.hm(a.shortBy)} 적어요. 오늘 운동은 쉬고 남은 계획을 다시 짤까요?",
+        "That's ${Condition.hm(a.shortBy)} less than usual (2-week average ${Condition.hm(a.usualMinutes)}). Rest today and replan the rest of the week?",
+    ) + (if (keepsFixed) tr(" 수영 강습 같은 고정 일정은 그대로 둬요.", " Fixed sessions like lessons stay as they are.") else ""),
+    yes = tr("오늘은 쉬기", "Rest today"), no = tr("그대로 하기", "Keep my plan"), onYes = onRest, onNo = onKeep,
+)
+
+/** 실제로 운동한 시각이 계획과 자주 다름 → 그 시각에 먼저 넣자고 권유 */
+@Composable
+private fun TimeCard(a: TimeAdvice, onAccept: () -> Unit, onDismiss: () -> Unit) {
+    val days = Summaries.days(a.days)
+    AdviceCard(
+        tag = tr("운동 시간", "Workout time"),
+        title = tr("${days}엔 주로 ${a.usual.format(HM)}쯤 운동했어요", "On ${days.lowercase()} you usually start around ${a.usual.format(HM)}"),
+        body = tr(
+            "최근 4주 ${a.total}번 중 ${a.near}번이 이 시간 앞뒤였어요. 계획은 주로 ${a.planned.format(HM)}에 잡혔어요. 앞으로 이 시간에 가까운 칸부터 넣을까요? (고정 일정은 그대로)",
+            "${a.near} of your last ${a.total} workouts started around then, but the plan usually picked ${a.planned.format(HM)}. Plan around this time from now on? (Fixed sessions stay as they are)",
+        ),
+        yes = tr("이 시간으로 짜기", "Use this time"), no = tr("괜찮아요", "No thanks"), onYes = onAccept, onNo = onDismiss,
+    )
+}
+
+@Composable
+private fun AdviceCard(tag: String, title: String, body: String, yes: String, no: String, onYes: () -> Unit, onNo: () -> Unit) = Column(
+    Modifier.fillMaxWidth().clip(PANEL_SHAPE).background(C.okSoft).padding(16.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+) {
+    Text(tag, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = C.ok)
+    Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = C.ink)
+    Text(body, fontSize = 13.sp, color = C.sub)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Pill(yes, onYes)
+        Pill(no, onNo, ghost = true)
+    }
 }
 
 /** 다시 짠 계획이 기다리는 중 → 플랜 탭에서 고름 */

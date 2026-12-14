@@ -199,10 +199,20 @@ internal class Planner(private val req: PlanRequest) {
         return total + extras.sortedDescending().take(left).sum()
     }
 
+    /** 먼저 쓸 시각이 있으면 시간대 순서는 안 보고 그 시각에 가까운 칸부터 (12/14). 없으면 시간대 순서 → 이른 칸 */
+    private fun windowRank(s: Slot): Int = if (logic.preferredFor(s.session.date) != null) 0 else s.windowIndex
+
+    private fun timeRank(s: Slot): Int {
+        val t = s.session.start.toLocalTime().toSecondOfDay() / 60
+        val p = logic.preferredFor(s.session.date)?.let { it.toSecondOfDay() / 60 } ?: return t
+        // 같은 거리면 이른 칸
+        return abs(t - p) * 2 + if (t > p) 1 else 0
+    }
+
     private fun preference(item: Item, placed: List<PlannedSession>): Comparator<Slot> {
         val all = done + placed
         fun load(s: Slot) = all.count { it.date == s.session.date }
-        val byDefault = compareBy<Slot>({ load(it) }, { it.session.date }, { it.windowIndex }, { it.session.start })
+        val byDefault = compareBy<Slot>({ load(it) }, { it.session.date }, { windowRank(it) }, { timeRank(it) })
         // 피할 조건이 적은 칸 → 덜 나쁜 칸 먼저
         fun hits(s: Slot) = logic.hits(s.session.activity, s.session.start, s.session.end)
         val avoidFirst = compareBy<Slot>({ hits(it).avoidCount }, { hits(it).badness })
@@ -213,8 +223,8 @@ internal class Planner(private val req: PlanRequest) {
                 { load(it) },
                 { it.session.date },
                 { -(logic.minTemp(it.session.start, it.session.end) ?: Double.NEGATIVE_INFINITY) },
-                { it.windowIndex },
-                { it.session.start },
+                { windowRank(it) },
+                { timeRank(it) },
             )
             spread.isNotEmpty() -> {
                 val sameDays = all.filter { s -> spread.any { r.matches(it.target, s) } }.map { it.date }
@@ -223,8 +233,8 @@ internal class Planner(private val req: PlanRequest) {
                     // 간격 규칙이 있는 운동 날은 서로 멀리
                     { s -> -(sameDays.minOfOrNull { abs(ChronoUnit.DAYS.between(it, s.session.date)) } ?: 0L) },
                     { it.session.date },
-                    { it.windowIndex },
-                    { it.session.start },
+                    { windowRank(it) },
+                    { timeRank(it) },
                 )
             }
             else -> byDefault

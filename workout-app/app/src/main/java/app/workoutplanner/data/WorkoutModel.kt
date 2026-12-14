@@ -4,7 +4,10 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.workoutplanner.planner.Condition
 import app.workoutplanner.planner.CountRule
+import app.workoutplanner.planner.SleepAdvice
+import app.workoutplanner.planner.TimeAdvice
 import app.workoutplanner.planner.matches
 import app.workoutplanner.planner.minimumRules
 import app.workoutplanner.planner.Reasons
@@ -106,6 +109,15 @@ class WorkoutModel(private val context: Context) {
     private var pastDone: List<PlannedSession> by mutableStateOf(emptyList())
     /** 지금까지 한 운동 (이번 주 포함, 시간순) */
     val history: List<PlannedSession> get() = mergeHistory(pastDone, plan)
+    /** 어젯밤 잠이 평소보다 적음 → 오늘 쉬기 권유 (답했으면 null) */
+    var sleepAdvice: SleepAdvice? by mutableStateOf(null)
+        private set
+    /** 실제 운동 시각이 계획과 자주 다름 → 그 시간에 먼저 넣자는 권유 (답했으면 null) */
+    var timeAdvice: TimeAdvice? by mutableStateOf(null)
+        private set
+    /** 잠 기록 권한 (null = 확인 중) */
+    var sleepAllowed: Boolean? by mutableStateOf(null)
+        private set
     var recordAsk: RecordAsk? by mutableStateOf(null)
     var manual: ManualEntry? by mutableStateOf(null)
     private var weatherHours: List<WeatherHour> = emptyList()
@@ -149,6 +161,7 @@ class WorkoutModel(private val context: Context) {
         val before = goals()
         val synced = if (sync) withContext(Dispatchers.IO) { PlanOps.sync(context) } else null
         if (sync) health = HealthRecords.link(context)
+        if (sync) readSleep()
         if (synced != null) {
             syncedAt = LocalTime.now()
             val names = { l: List<PlannedSession> -> l.map { shownName(it.name) }.distinct().joinToString(listSep) }
@@ -180,6 +193,9 @@ class WorkoutModel(private val context: Context) {
         changes = snap.changes
         started = snap.started
         pastDone = mergeHistory(snap.history, snap.plan)
+        val seen = store.adviceSeen()
+        if ("sleep:${LocalDate.now()}" in seen) sleepAdvice = null
+        timeAdvice = snap.rules?.let { Condition.timeAdvice(it, pastDone, LocalDate.now(), seen) }
         if (weatherNote == null) weatherNote = snap.weather?.note
         if (snap.rules == null) {
             needsOnboarding = true
@@ -215,6 +231,52 @@ class WorkoutModel(private val context: Context) {
             !before.second && todayMet() -> Celebrate.DAY
             else -> null
         }
+    }
+
+    /** 최근 2주 잠 기록 → 오늘 쉬기 권유. 오늘 이미 답했으면 안 띄움 */
+    private suspend fun readSleep() {
+        sleepAllowed = HealthRecords.sleepAllowed(context)
+        val today = LocalDate.now()
+        val sleeps = withContext(Dispatchers.IO) {
+            HealthRecords.readSleep(context, today.minusDays(Condition.SLEEP_DAYS + 1L).atStartOfDay(), LocalDateTime.now())
+        }
+        sleepAdvice = sleeps?.let { Condition.sleepAdvice(it, today) }?.takeIf { "sleep:$today" !in store.adviceSeen() }
+    }
+
+    /** 잠 부족 [오늘은 쉬기]: 오늘 남은 운동은 빼고 내일부터 다시 짬. 고정 일정(수영 강습 등)은 그대로 둠 */
+    fun restForSleep() = scope.launch {
+        if (working != null) return@launch
+        store.addAdviceSeen("sleep:${LocalDate.now()}")
+        sleepAdvice = null
+        lock.withLock {
+            if (plan == null) return@withLock
+            val rp = busy(tr("계획 다시 짜는 중…", "Replanning…")) {
+                PlanOps.replan(context, LocalDate.now().plusDays(1).atStartOfDay(), tr("잠이 부족해 오늘 쉼", "resting after short sleep"), rules, dropTodayFrom = LocalDate.now(), keepFixed = true)
+            } ?: return@withLock
+            replan = rp
+            pending = true
+            replanNote = null
+            checked = store.read().checked
+        }
+    }
+
+    /** 잠 부족 [그대로 하기]: 오늘은 다시 안 물음 */
+    fun keepAfterSleep() = scope.launch {
+        store.addAdviceSeen("sleep:${LocalDate.now()}")
+        sleepAdvice = null
+    }
+
+    /** 운동 시각 [이 시간으로 짜기]: 규칙에 먼저 쓸 시각을 넣고 지금 이후를 다시 짬 (고르는 중으로) */
+    fun acceptTime(a: TimeAdvice) {
+        scope.launch { store.addAdviceSeen(a.key) }
+        timeAdvice = null
+        saveRules(Condition.applyTime(rules, a), tr("실제 운동 시각에 맞춤", "matched to when you actually work out"))
+    }
+
+    /** 운동 시각 [괜찮아요]: 같은 권유는 다시 안 함 */
+    fun dismissTime(a: TimeAdvice) = scope.launch {
+        store.addAdviceSeen(a.key)
+        timeAdvice = null
     }
 
     /** 「지금 맞추기」, 권한을 준 뒤 */
@@ -436,12 +498,12 @@ class WorkoutModel(private val context: Context) {
     }
 
     /** 규칙 저장 → 지금 이후만 다시 짬. */
-    fun saveRules(r: Rules) = scope.launch {
+    fun saveRules(r: Rules, cause: String = tr("조건 바뀜", "settings changed")) = scope.launch {
         lock.withLock {
             rules = r
             store.writeRules(r)
         }
-        replanFrom(LocalDateTime.now(), tr("조건 바뀜", "settings changed"), r, dropTodayFrom = null)
+        replanFrom(LocalDateTime.now(), cause, r, dropTodayFrom = null)
     }
 
     /** 다시 짜서 '고르는 중'으로 저장 (지금 계획은 그대로). */

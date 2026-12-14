@@ -21,6 +21,10 @@ internal class RuleLogic(val rules: Rules, weatherList: List<WeatherHour>) {
     fun windowsFor(date: LocalDate): List<TimeWindow> =
         rules.availability.firstOrNull { date.dayOfWeek in it.days }?.windows.orEmpty()
 
+    /** 이 날 먼저 쓸 시각 (실제 운동 시각에 맞춤). 없으면 null */
+    fun preferredFor(date: LocalDate): java.time.LocalTime? =
+        rules.preferredTimes.firstOrNull { date.dayOfWeek in it.days }?.time
+
     fun blackoutAt(start: LocalDateTime, end: LocalDateTime): Blackout? =
         rules.exceptions.firstOrNull { it.start < end && start < it.end }
 
