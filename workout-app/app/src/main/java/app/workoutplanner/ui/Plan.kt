@@ -6,6 +6,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.unit.em
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,7 +47,6 @@ import app.workoutplanner.planner.PlannedSession
 import app.workoutplanner.planner.Reasons
 import app.workoutplanner.planner.SessionChange
 import app.workoutplanner.planner.WeekPlan
-import app.workoutplanner.planner.def
 import app.workoutplanner.planner.isKorean
 import app.workoutplanner.planner.monthDay
 import app.workoutplanner.planner.monthName
@@ -79,8 +81,8 @@ internal fun PlanScreen(model: WorkoutModel, toSettings: () -> Unit) {
     }
     val day = week.plusDays(picked.toLong())
 
-    Title(tr("플랜", "Plan"), tr("내 생활에 맞춘 일주일", "Your week, your way")) { LinkText(tr("조건 수정", "Edit settings"), 12, onClick = toSettings) }
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Title(tr("플랜", "Plan"), tr("내 생활에 맞춘 일주일", "Your week, your way"), size = 28) { LinkText(tr("조건 수정", "Edit settings"), 12, onClick = toSettings) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (model.pending) ProposedPlan(model, now)
         else model.replanNote?.let { Card { Text(it, fontSize = 13.sp, color = C.ink) } }
 
@@ -106,7 +108,7 @@ internal fun PlanScreen(model: WorkoutModel, toSettings: () -> Unit) {
             WeekList(model, week, sessions, now) { picked = it; whole = false }
         } else {
             val list = sessions.filter { it.date == day }
-            if (list.isEmpty()) Card { Text(if (weeksAgo > 0) tr("한 운동이 없어요", "No workouts logged") else tr("쉬는 날이에요", "Rest day"), fontSize = 14.sp, color = C.sub) }
+            if (list.isEmpty()) HighlightCard(shape = RoundedCornerShape(16.dp), padding = PaddingValues(horizontal = 14.dp, vertical = 13.dp)) { Text(if (weeksAgo > 0) tr("한 운동이 없어요", "No workouts logged") else tr("쉬는 날이에요", "Rest day"), fontSize = 13.sp, color = C.onHighlight) }
             list.forEach { s -> SessionCard(model, s, now, preview = weeksAgo < 0) { moving = s } }
             // 그날 이야기가 나오는 이유만 그날 밑에 (비 예보 등). 추가·빠짐은 칸마다 붙는 이유로 대신함
             if (weeksAgo == 0) plan.reasons.filter { Reasons.day(day) in it && !Reasons.isDiff(it) }.forEach { Text(it, fontSize = 12.sp, color = C.sub) }
@@ -122,17 +124,18 @@ internal fun PlanScreen(model: WorkoutModel, toSettings: () -> Unit) {
 /** 요일·날짜·운동 점. 고른 날 = 초록, 오늘 = 초록 테두리 */
 @Composable
 private fun DayStrip(week: LocalDate, sessions: List<PlannedSession>, today: LocalDate, picked: Int, onPick: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+    val shape = RoundedCornerShape(10.dp)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         (0..6).forEach { i ->
             val d = week.plusDays(i.toLong())
             val on = i == picked
             Column(
-                Modifier.weight(1f).clip(PANEL_SHAPE).background(if (on) C.ok else Color.Transparent)
-                    .border(1.dp, if (d == today) C.ok else Color.Transparent, PANEL_SHAPE).selectable(on, role = Role.Tab) { onPick(i) }.padding(vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp),
+                Modifier.weight(1f).heightIn(min = 64.dp).clip(shape).background(if (on) C.ok else Color.Transparent)
+                    .border(1.dp, if (d == today) C.ok else Color.Transparent, shape).selectable(on, role = Role.Tab) { onPick(i) }.padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(dayLabel(d), fontSize = 11.sp, fontWeight = FontWeight.Medium, color = if (on) Color.White else C.sub)
-                Text("${d.dayOfMonth}", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else C.ink)
+                Text(dayLabel(d), fontSize = 11.sp, color = if (on) Color.White else C.sub)
+                Text("${d.dayOfMonth}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else C.ink, lineHeight = 1.15.em)
                 Row(Modifier.height(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     sessions.filter { it.date == d }.forEach { Dot(if (on) C.lime else color(it), 4) }
                 }
@@ -145,30 +148,30 @@ private fun DayStrip(week: LocalDate, sessions: List<PlannedSession>, today: Loc
 @Composable
 internal fun SessionCard(model: WorkoutModel, s: PlannedSession, now: LocalDateTime, preview: Boolean = false, onMove: () -> Unit) {
     val before = model.rules.reminderMinutesBefore
-    val outdoor = model.rules.def(s.activity).outdoor
-    Card {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.width(73.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(s.start.format(HM), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = C.ink)
-                Text(s.shownEnd.format(HM), fontSize = 12.sp, color = C.sub)
+    // 시안 「legacy-slot」: 연두 그러데이션 카드, 왼쪽 시작·끝 시각, 그림 + 이름, 실내·실외 칩
+    HighlightCard(shape = RoundedCornerShape(16.dp), padding = PaddingValues(horizontal = 14.dp, vertical = 13.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(Modifier.width(59.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(s.start.format(HM), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = C.ink)
+                Text(s.shownEnd.format(HM), fontSize = 12.sp, color = C.onHighlight)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(nameOf(s), fontSize = 21.sp, fontWeight = FontWeight.Bold, color = C.ink, modifier = Modifier.weight(1f))
-                    Chip(placeOf(model, s), if (outdoor) C.run else C.sub, if (outdoor) C.runSoft else C.soft)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text((emojiOf(s.activity)?.let { "$it " } ?: "") + nameOf(s), fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = C.ink, letterSpacing = (-0.035).em, modifier = Modifier.weight(1f))
+                    Chip(placeOf(model, s), C.ok, C.mint)
                 }
-                Text(tr("${s.shownMinutes}분", "${s.shownMinutes} min") + if (s.done) tr(" · 완료", " · Done") else if (before > 0 && s.start > now && !preview) tr(" · 시작 ${before}분 전 알림", " · Reminder $before min before") else "", fontSize = 12.sp, color = C.sub)
+                Text(tr("${s.shownMinutes}분", "${s.shownMinutes} min") + if (s.done) tr(" · 완료", " · Done") else if (before > 0 && s.start > now && !preview) tr(" · 시작 ${before}분 전 알림", " · Reminder $before min before") else "", fontSize = 12.sp, color = C.onHighlight)
                 InsteadOf(s)
             }
         }
-        if (preview) return@Card
-        if (!s.done) ChangeBox(model, s, Modifier.padding(top = 12.dp))
-        Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
+        if (preview) return@HighlightCard
+        if (!s.done) ChangeBox(model, s, Modifier.padding(top = 8.dp))
+        Box(Modifier.fillMaxWidth().padding(top = 2.dp), contentAlignment = Alignment.Center) {
             when {
                 s.done -> DoneActions(model, s)
-                s.end <= now && PlanOps.key(s) in model.checked -> Text(tr("안 함", "Skipped"), fontSize = 13.sp, color = C.sub, modifier = Modifier.padding(top = 8.dp))
+                s.end <= now && PlanOps.key(s) in model.checked -> Text(tr("안 함", "Skipped"), fontSize = 12.sp, color = C.onHighlight, modifier = Modifier.padding(top = 8.dp))
                 s.end <= now -> LinkText(tr("기록 확인", "Check workout"), weight = FontWeight.Bold) { model.checkRecord(s) }
-                s.fixed -> Text(tr("고정 일정", "Fixed workout"), fontSize = 13.sp, color = C.sub, modifier = Modifier.padding(top = 8.dp))
+                s.fixed -> Text(tr("고정 일정", "Fixed workout"), fontSize = 12.sp, color = C.onHighlight, modifier = Modifier.padding(top = 8.dp))
                 else -> LinkText(tr("시간 변경", "Change time"), weight = FontWeight.Bold, onClick = onMove)
             }
         }
@@ -191,11 +194,11 @@ private fun at(t: LocalDateTime) = tr("${dayLabel(t.toLocalDate())}요일 ${t.fo
 
 @Composable
 private fun NoteBox(title: String, strong: String?, text: String?, modifier: Modifier = Modifier) = Column(
-    modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.warnSoft).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+    modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.warnSoft).padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp),
 ) {
-    Text(title, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = C.warn)
-    strong?.let { Text(it, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.ink) }
-    text?.let { Text(it, fontSize = 12.sp, color = C.sub) }
+    Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF805319))
+    strong?.let { Text(it, fontSize = 12.sp, color = Color(0xFF805319)) }
+    text?.let { Text(it, fontSize = 12.sp, color = Color(0xFF805319)) }
 }
 
 /** 고른 날 다음에 할 운동 2개. 누르면 그날로 */
@@ -203,13 +206,13 @@ private fun NoteBox(title: String, strong: String?, text: String?, modifier: Mod
 private fun Following(plan: WeekPlan, day: LocalDate, now: LocalDateTime, onPick: (LocalDate) -> Unit) {
     val next = plan.sessions.filter { it.date > day && !it.done && it.end > now }.take(2)
     if (next.isEmpty()) return
-    Column {
+    Column(Modifier.padding(top = 6.dp)) {
         Section(tr("이어지는 운동", "Coming up"))
         next.forEach { s ->
             Row(Modifier.fillMaxWidth().clip(ITEM_SHAPE).clickable(role = Role.Button) { onPick(s.date) }.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${s.date.dayOfMonth} ${dayLabel(s.date)}", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.sub, modifier = Modifier.width(if (isKorean) 40.dp else 48.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(nameOf(s), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = C.ink)
+                    Text((emojiOf(s.activity)?.let { "$it " } ?: "") + nameOf(s), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = C.ink)
                     Text(span(s), fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(top = 2.dp))
                 }
                 Glyph(R.drawable.ic_chevron_16, C.sub)
@@ -220,10 +223,10 @@ private fun Following(plan: WeekPlan, day: LocalDate, now: LocalDateTime, onPick
 
 /** 주간 전체: 한눈에. 누르면 그날로 */
 @Composable
-private fun WeekList(model: WorkoutModel, week: LocalDate, sessions: List<PlannedSession>, now: LocalDateTime, onPick: (Int) -> Unit) = Card {
+private fun WeekList(model: WorkoutModel, week: LocalDate, sessions: List<PlannedSession>, now: LocalDateTime, onPick: (Int) -> Unit) = HighlightCard(shape = RoundedCornerShape(16.dp), padding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
     (0..6).forEach { i ->
         val d = week.plusDays(i.toLong())
-        if (i > 0) HorizontalDivider(color = C.line)
+        if (i > 0) HorizontalDivider(color = Color(0x38235D48))
         Row(Modifier.fillMaxWidth().clickable { onPick(i) }.padding(vertical = 10.dp)) {
             Text("${d.dayOfMonth} ${dayLabel(d)}", fontSize = 12.sp, fontWeight = if (d == now.toLocalDate()) FontWeight.Bold else FontWeight.Medium,
                 color = if (d == now.toLocalDate()) C.ok else C.sub, modifier = Modifier.width(if (isKorean) 44.dp else 50.dp).padding(top = 2.dp))
@@ -254,7 +257,7 @@ private fun Checks(plan: WeekPlan) {
     var open by rememberSaveable { mutableStateOf(false) }
     val bad = plan.checks.filter { it.status != CheckStatus.OK }
     val fine = bad.isEmpty()
-    Column(Modifier.fillMaxWidth().clip(PANEL_SHAPE).background(if (fine) C.okSoft else C.warnSoft).clickable(role = Role.Button) { open = !open }.padding(14.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 3.dp).clip(RoundedCornerShape(13.dp)).background(if (fine) C.mint else C.warnSoft).clickable(role = Role.Button) { open = !open }.padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Glyph(if (fine) R.drawable.ic_check else R.drawable.ic_info, if (fine) C.ok else C.warn)
             Column(Modifier.weight(1f)) {

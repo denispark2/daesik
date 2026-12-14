@@ -4,6 +4,7 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +54,7 @@ import java.time.DayOfWeek
 import java.time.LocalDateTime
 
 /**
- * 내 설정: 목표는 큰 숫자, 나머지는 카드 없이 짧은 문장. 누르면 그 칸만 펼쳐서 고침 (12/08 피그마 디자인).
+ * 내 설정: 목표는 연두 카드에 큰 숫자, 나머지는 줄로 나눈 짧은 문장. 누르면 그 칸만 펼쳐서 고침 (12/14 최종 시안).
  * 운동 목표 / 가능한 시간 / 고정 일정 / 회복·배치 조건 / 실외 운동 조건. 나머지는 「더 보기」.
  */
 @Composable
@@ -74,7 +75,7 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
     val toggle = { title: String -> open = if (open == title) "" else title }
 
     Title(tr("내 설정", "Settings"), if (changed) tr("아직 저장 안 했어요. 아래 저장 버튼을 눌러야 반영돼요", "Unsaved changes. Tap Save below to apply") else tr("나에게 맞는 운동 리듬", "Make it work for you"))
-    Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
+    Column {
         GoalPanel(draft, open == GOALS, { toggle(GOALS) }) {
             ActivityListEditor(draft, { draft = it })
             Ask(tr("주에 몇 번 이상", "Weekly minimum"))
@@ -131,14 +132,14 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
             LinkText(tr("Weather data by Open-Meteo.com (CC BY 4.0) · 미세먼지 CAMS", "Weather data by Open-Meteo.com (CC BY 4.0) · Air quality: CAMS"), 11, C.sub) { uri.openUri("https://open-meteo.com/") }
         }
         msg?.let { Why(it) }
-        if (changed) Column {
+        if (changed) Column(Modifier.padding(top = 14.dp)) {
             problem?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.miss) }
             Pill(tr("저장하고 다시 짜기", "Save and replan"), { model.saveRules(draft); toPlan() }, enabled = problem == null)
             Pill(tr("바꾼 것 취소", "Discard changes"), { draft = model.rules }, ghost = true)
         }
-        Pill(tr("후기 쓰기", "Write a review"), { review = true }, ghost = true)
+        Pill(tr("후기 쓰기", "Write a review"), { review = true }, ghost = true, modifier = Modifier.padding(top = 22.dp))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LinkText(if (more) tr("접기", "Hide") else tr("더 보기", "More"), 12, C.sub) { more = !more } }
-        if (more) {
+        if (more) Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Section(tr("넣는 순서", "Priorities"))
             Card {
                 Ask(tr("최소 횟수 넣는 순서", "Must-do workouts"))
@@ -166,25 +167,26 @@ private fun weatherText(at: String?): String {
 }
 
 @Composable
-private fun Small(text: String, top: Int = 5) = Text(text, fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(top = top.dp))
+private fun Small(text: String, top: Int = 6) = Text(text, fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(top = top.dp))
 
 /** 운동 목표: 운동마다 주 횟수를 큰 숫자로 (한 줄에 3개), 부위 목표는 아래 한 줄 */
 @Composable
 private fun GoalPanel(r: Rules, open: Boolean, onToggle: () -> Unit, editor: @Composable ColumnScope.() -> Unit) = Column {
     val (parts, goals) = r.minimumRules.partition { it.target.part != null }
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(13.dp)
     Column(
-        Modifier.fillMaxWidth().clip(CARD_SHAPE).background(C.okSoft).clickable(role = Role.Button, onClick = onToggle).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier.fillMaxWidth().clip(shape).background(HIGHLIGHT).border(1.dp, C.highlightEdge, shape).clickable(role = Role.Button, onClick = onToggle).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SettingHead(GOALS, if (open) tr("접기", "Hide") else tr("수정", "Edit"))
+        SettingHead(GOALS, if (open) tr("접기", "Hide") else tr("수정", "Edit"), size = 15)
         if (goals.isEmpty()) Text(tr("주 횟수를 정하지 않았어요", "No weekly goals set"), fontSize = 12.sp, color = C.sub)
         goals.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 row.forEach { g ->
                     Column(Modifier.weight(1f)) {
-                        Text(r.label(g.target), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.sub, maxLines = 1)
-                        Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("${g.min}", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = C.ok)
+                        Text(r.label(g.target), fontSize = 12.sp, color = C.sub, maxLines = 1)
+                        Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("${g.min}", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = C.ok)
                             Text(tr("회 / 주", "per week"), fontSize = 11.sp, color = C.sub)
                         }
                     }
@@ -192,15 +194,16 @@ private fun GoalPanel(r: Rules, open: Boolean, onToggle: () -> Unit, editor: @Co
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        parts.forEach { p -> Text(tr("${Summaries.partOf(r, p.target)}는 주 ${p.min}회", "${Summaries.partOf(r, p.target)}: ${p.min}× per week"), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.ok) }
+        parts.forEach { p -> Text(tr("${Summaries.partOf(r, p.target)}는 주 ${p.min}회", "${Summaries.partOf(r, p.target)}: ${p.min}× per week"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = C.ok) }
     }
     if (open) Editor(editor)
+    Spacer(Modifier.height(4.dp))
 }
 
 @Composable
-private fun SettingHead(title: String, action: String?, icon: Int? = null) = Row(verticalAlignment = Alignment.CenterVertically) {
-    Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = C.ink, modifier = Modifier.weight(1f))
-    if (action != null && icon == null) Text(action, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.ok)
+private fun SettingHead(title: String, action: String?, icon: Int? = null, size: Int = 14) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Text(title, fontSize = size.sp, fontWeight = FontWeight.ExtraBold, color = C.ink, modifier = Modifier.weight(1f))
+    if (action != null && icon == null) Text(action, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = C.ok)
 }
 
 /** 제목 + 짧은 요약. 누르면 고치는 칸이 아래에 펼쳐짐 (한 번에 하나만). icon 이 있으면 글자 대신 아이콘 */
@@ -210,14 +213,19 @@ private fun Setting(
     summary: @Composable ColumnScope.() -> Unit, editor: @Composable ColumnScope.() -> Unit,
 ) = Column {
     val open = opened == title
-    Row(Modifier.fillMaxWidth().clip(ITEM_SHAPE).clickable(role = Role.Button) { onToggle(title) }, verticalAlignment = Alignment.CenterVertically) {
+    // 시안 「set」: 위아래 13, 아래 줄
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onToggle(title) }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             SettingHead(title, if (open) tr("접기", "Hide") else action, if (open) null else icon)
             summary()
         }
         if (icon != null && !open) Glyph(icon, label = tr("수정", "Edit"))
     }
-    if (open) Editor(editor)
+    if (open) {
+        Editor(editor)
+        Spacer(Modifier.height(13.dp))
+    }
+    HorizontalDivider(color = C.line)
 }
 
 @Composable

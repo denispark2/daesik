@@ -35,6 +35,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -53,10 +58,21 @@ import app.workoutplanner.planner.WeekReports
 import app.workoutplanner.planner.monthDay
 import app.workoutplanner.planner.tr
 
-/** 이름, 아이콘. 설정 아이콘만 고른 탭용 그림이 따로 (안쪽 동그라미가 바탕색) */
+/** 이름, 아이콘 (12/14 최종 시안 하단 바) */
 private val TABS get() = listOf(
-    tr("오늘", "Today") to R.drawable.ic_home, tr("플랜", "Plan") to R.drawable.ic_plan, tr("기록", "History") to R.drawable.ic_record, tr("내 설정", "Settings") to R.drawable.ic_settings,
+    tr("오늘", "Today") to R.drawable.ic_tab_today, tr("플랜", "Plan") to R.drawable.ic_tab_plan, tr("기록", "History") to R.drawable.ic_tab_record, tr("내 설정", "Settings") to R.drawable.ic_tab_settings,
 )
+
+/** 바탕: 오른쪽 위에서 퍼지는 연두빛 (시안 radial-gradient(105% 45% at 98% 0%, #E8F1E3, #F6F7F3 55%)) */
+private fun Modifier.paper() = drawBehind {
+    drawRect(C.bg)
+    val rx = size.width * 1.05f
+    val ry = size.height * 0.45f
+    val center = androidx.compose.ui.geometry.Offset(size.width * 0.98f, 0f)
+    scale(1f, ry / rx, pivot = center) {
+        drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(0f to C.mint, 0.55f to C.bg, 1f to C.bg, center = center, radius = rx), rx, center)
+    }
+}
 
 @Composable
 fun WorkoutApp(model: WorkoutModel) {
@@ -81,28 +97,27 @@ fun WorkoutApp(model: WorkoutModel) {
         false -> Unit
     }
     model.requestedTab?.let { tab = it; model.requestedTab = null }
-    Box(Modifier.fillMaxSize().background(C.bg)) {
+    Box(Modifier.fillMaxSize().paper()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Column(Modifier.weight(1f).verticalScroll(remember(tab) { ScrollState(0) }).padding(horizontal = 24.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(remember(tab) { ScrollState(0) }).padding(horizontal = 25.dp)) {
                 when (tab) {
-                    0 -> TodayScreen(model) { tab = WorkoutModel.TAB_PLAN }
+                    0 -> TodayScreen(model, toRecords = { tab = 2 }) { tab = WorkoutModel.TAB_PLAN }
                     WorkoutModel.TAB_PLAN -> PlanScreen(model) { tab = WorkoutModel.TAB_SETTINGS }
                     2 -> RecordScreen(model) { tab = 0 }
                     else -> SettingsScreen(model) { tab = WorkoutModel.TAB_PLAN }
                 }
                 Spacer(Modifier.height(24.dp))
             }
-            HorizontalDivider(color = C.line)
+            HorizontalDivider(color = C.edge)
             Row(Modifier.fillMaxWidth().background(C.card).navigationBarsPadding().padding(horizontal = 12.dp)) {
                 TABS.forEachIndexed { i, (name, icon) ->
                     val on = i == tab
                     Column(
-                        Modifier.weight(1f).selectable(on, role = Role.Tab) { tab = i }.padding(top = 10.dp, bottom = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
+                        Modifier.weight(1f).heightIn(min = 56.dp).selectable(on, role = Role.Tab) { tab = i }.padding(top = 9.dp, bottom = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        if (icon == R.drawable.ic_settings) Glyph(if (on) R.drawable.ic_settings_on else icon)
-                        else Glyph(icon, if (on) C.ok else C.sub)
-                        Text(name, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) C.ok else C.sub)
+                        Glyph(icon, if (on) C.ok else C.sub2)
+                        Text(name, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, color = if (on) C.ok else C.sub2, maxLines = 1)
                     }
                 }
             }
@@ -176,15 +191,16 @@ private fun RecordScreen(model: WorkoutModel, toToday: () -> Unit) {
     val done = list.filter { it.done }
 
     Title(tr("기록", "History"), tr("꾸준함이 쌓이는 곳", "Every workout counts"))
-    Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.okSoft).padding(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        // 이번 주 / 이번 달: 연한 바탕 안에 고른 쪽만 흰 칸
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp)).background(C.tint).border(1.dp, C.line, RoundedCornerShape(11.dp)).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             listOf(false to tr("이번 주", "This week"), true to tr("이번 달", "This month")).forEach { (m, name) ->
                 val on = m == month
-                Text(
-                    name, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) C.ok else C.sub, textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(if (on) C.card else Color.Transparent)
-                        .selectable(on, role = Role.Tab) { month = m }.padding(8.dp),
-                )
+                Box(
+                    Modifier.weight(1f).heightIn(min = 34.dp).shadow(if (on) 1.dp else 0.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(if (on) C.card else Color.Transparent)
+                        .selectable(on, role = Role.Tab) { month = m },
+                    contentAlignment = Alignment.Center,
+                ) { Text(name, fontSize = 13.sp, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Normal, color = if (on) C.ink else C.sub, textAlign = TextAlign.Center) }
             }
         }
         if (month) Row(Modifier.padding(top = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -193,10 +209,11 @@ private fun RecordScreen(model: WorkoutModel, toToday: () -> Unit) {
         }
         else {
             WeekNav(week, back, older = model.history.any { it.date < week }, onBack = { back++ }, onForward = { back-- })
+            // 시안 순서: 요약 → 주간 목표 달성률 → 요일별 시간 → 피드백 → 운동별 → 운동 기록
             ReportCard(report) { model.celebrate = app.workoutplanner.data.Celebrate.WEEK }
-            FeedbackList(report)
+            Column { Heading(tr("주간 목표 달성률", "Weekly goals")); GoalRate(model.rules, report.goals) { model.celebrate = app.workoutplanner.data.Celebrate.WEEK } }
             DailyBars(report, now.toLocalDate())
-            GoalList(report)
+            FeedbackList(report)
             ActivityList(report)
             if (list.isNotEmpty()) Section(tr("운동 기록", "Workouts"))
         }
@@ -263,12 +280,14 @@ private fun RecordRow(model: WorkoutModel, s: PlannedSession) = Column(Modifier.
 }
 
 @Composable
-private fun Source(model: WorkoutModel) = Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+private fun Source(model: WorkoutModel) = Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
     Section(tr("기록을 가져오는 곳", "Synced from"))
+    Card {
     HealthLink(model)
-    if (model.syncedAt != null) Pill(tr("지금 맞추기", "Sync now"), { model.syncNow() }, ghost = true, modifier = Modifier)
     Text(
         tr("앱을 열 때와 운동이 끝나고 ${model.rules.recordCheck.delayMinutes}분 뒤에 맞춰요. 삼성헬스에서 고치거나 지운 기록도 그대로 따라가요.\n걷기와 일립티컬(걷기가 잘못 기록된 것)은 운동 횟수에 포함하지 않아요.", "Syncs when you open the app and ${model.rules.recordCheck.delayMinutes} min after each workout, including edits and deletions.\nWalking and elliptical (mislogged walks) aren't counted."),
-        fontSize = 12.sp, color = C.sub,
+        fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(top = 8.dp),
     )
+    if (model.syncedAt != null) Pill(tr("지금 맞추기", "Sync now"), { model.syncNow() }, ghost = true)
+    }
 }

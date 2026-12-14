@@ -52,14 +52,15 @@ internal fun HealthLink(model: WorkoutModel) {
                 Text(tr("삼성헬스", "Samsung Health"), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = C.ink)
                 Text(model.syncedAt?.let { tr("${it.format(HM)}에 맞췄어요", "Synced at ${it.format(HM)}") } ?: "Health Connect", fontSize = 11.sp, color = C.sub, modifier = Modifier.padding(top = 2.dp))
             }
-            Text(
+            val on = link == Link.ON || link == Link.PARTIAL
+            Chip(
                 when (link) {
                     null -> tr("확인 중", "Checking")
                     Link.NO_APP -> tr("앱 설치 필요", "App required")
                     Link.OFF -> tr("연결 안 됨", "Not connected")
                     Link.PARTIAL, Link.ON -> tr("연결됨", "Connected")
                 },
-                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (link == Link.ON || link == Link.PARTIAL) C.ok else C.warn,
+                if (on) C.ok else C.warn, if (on) C.tint else C.warnSoft,
             )
         }
         when (link) {

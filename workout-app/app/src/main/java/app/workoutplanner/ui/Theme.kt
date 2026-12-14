@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,7 +31,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.border
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -44,21 +48,23 @@ import app.workoutplanner.planner.PlannedSession
 import app.workoutplanner.planner.shownName
 
 /**
- * 색·모서리·글자 크기는 피그마 디자인 그대로 (12/08). 글꼴만 폰 기본 글꼴.
- * 웜 화이트 바탕에 경계선 없는 흰 카드, 딥그린은 주요 버튼·선택에만. 다음 운동 카드만 진녹색 + 연두 버튼.
+ * 색·모서리·글자 크기는 12/14 최종 시안(design/운동플래너_최종_시안.html) 그대로. 글꼴만 폰 기본 글꼴.
+ * 웜 화이트 바탕(오른쪽 위 연두빛)에 얇은 테두리 흰 카드, 강조 카드는 연두 그러데이션. 다음 운동 카드만 진녹색 + 운동 사진 + 연두 버튼.
  */
 object C {
     val bg = Color(0xFFF6F7F3)
     val card = Color.White
     val ink = Color(0xFF202E28)
-    val sub = Color(0xFF66736B)
+    val sub = Color(0xFF56665D)
+    /** 하단 바 안 고른 탭, 플랜 보조 글자 */
+    val sub2 = Color(0xFF66736B)
     val line = Color(0xFFE0E6DE)
     /** 안 고른 버튼 테두리, 아직 안 한 단계 */
     val edge = Color(0xFFD9E1D6)
-    val run = Color(0xFFB85E3E)
-    val runSoft = Color(0xFFF8EDE7)
-    val swim = Color(0xFF35779D)
-    val gym = Color(0xFF7558A7)
+    val run = Color(0xFF8D5D42)
+    val runSoft = Color(0xFFF4ECE5)
+    val swim = Color(0xFF3D6283)
+    val gym = Color(0xFF496A59)
     val ok = Color(0xFF235D48)
     val okSoft = Color(0xFFE9EFE5)
     val miss = Color(0xFFB93A32)
@@ -69,11 +75,44 @@ object C {
     val deep = Color(0xFF173E32)
     val deepSub = Color(0xFFC4D9CB)
     val lime = Color(0xFFD8EDAA)
+    /** 연두 바탕 (칩·선택), 아주 연한 바탕 (진행 막대 바탕·피드백 카드) */
+    val mint = Color(0xFFE8F1E3)
+    val tint = Color(0xFFEFF3EC)
+    val mid = Color(0xFF477A61)
+    val bar = Color(0xFF68917A)
+    /** 강조 카드 글자·테두리 */
+    val onHighlight = Color(0xFF224B39)
+    val highlightEdge = Color(0xFFC8DCCB)
+    val forest = Color(0xFF326652)
 }
 
-val CARD_SHAPE = RoundedCornerShape(20.dp)
+/** 강조 카드 (주간 목표·기록 요약·플랜 칸): 123° 연두 그러데이션 */
+val HIGHLIGHT: Brush = Brush.linearGradient(
+    0.06f to Color(0xFFF2F7EF), 0.57f to Color(0xFFE7F1E7), 1f to Color(0xFFDCECDF),
+    start = Offset(0f, 0f), end = Offset(1000f, 650f),
+)
+
+/** 진행 막대: 왼쪽 연하게 → 오른쪽 진하게 */
+val BAR_FILL: Brush = Brush.horizontalGradient(listOf(C.bar, C.mid))
+
+val CARD_SHAPE = RoundedCornerShape(15.dp)
 val PANEL_SHAPE = RoundedCornerShape(14.dp)
 val ITEM_SHAPE = RoundedCornerShape(11.dp)
+val BUTTON_SHAPE = RoundedCornerShape(9.dp)
+
+/** 운동 앞 그림 (시안: 러닝 🏃, 수영 🏊, 헬스 🏋️). 다른 운동은 없음 */
+fun emojiOf(id: String, group: String? = null): String? = when {
+    id == "RUN" || group == "러닝" -> "🏃"
+    id == "GYM" || group == "헬스" -> "🏋️"
+    id == "FREE_SWIM" || id == "SWIM_LESSON" || group == "수영" -> "🏊"
+    else -> null
+}
+
+/** 연두 그러데이션 강조 카드 */
+@Composable
+fun HighlightCard(modifier: Modifier = Modifier, shape: RoundedCornerShape = CARD_SHAPE, padding: androidx.compose.foundation.layout.PaddingValues = PaddingValues(horizontal = 13.dp, vertical = 11.dp), content: @Composable ColumnScope.() -> Unit) = Column(
+    modifier.fillMaxWidth().clip(shape).background(HIGHLIGHT).border(1.dp, C.highlightEdge, shape).padding(padding), content = content,
+)
 
 /** 창·버튼까지 같은 초록으로 (안 정하면 기본 보라색). 줄 간격 1.45 */
 @Composable
@@ -122,24 +161,25 @@ fun ExerciseName(name: String, part: String?, c: Color, fontSize: Int = 15) = Ro
     if (part != null) Chip(shownName(part), C.ink, C.soft)
 }
 
-/** 화면 제목. action = 오른쪽 위 (종 아이콘, 「조건 수정」) */
+/** 화면 제목 32sp (플랜만 28sp). action = 오른쪽 위 (종 아이콘, 「조건 수정」) */
 @Composable
-fun Title(title: String, sub: String, action: @Composable () -> Unit = {}) {
-    Column(Modifier.padding(top = 14.dp, bottom = 22.dp)) {
+fun Title(title: String, sub: String, size: Int = 32, action: @Composable () -> Unit = {}) {
+    Column(Modifier.padding(top = 10.dp, bottom = if (size < 32) 15.dp else 16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = C.ink, modifier = Modifier.weight(1f))
+            Text(title, fontSize = size.sp, fontWeight = FontWeight.ExtraBold, color = C.ink, letterSpacing = (if (size < 32) -0.035 else -0.06).em, lineHeight = 1.17.em, modifier = Modifier.weight(1f))
             action()
         }
-        Text(sub, fontSize = 13.sp, color = C.sub, modifier = Modifier.padding(top = 4.dp))
+        Text(sub, fontSize = 13.sp, color = C.sub, modifier = Modifier.padding(top = if (size < 32) 4.dp else 8.dp))
     }
 }
 
-/** 작은 제목 + 오른쪽 누르는 글자 */
+/** 작은 제목 17sp + 오른쪽 누르는 글자 (「기록 보기 →」) 또는 단위 글자 */
 @Composable
-fun Heading(text: String, fontSize: Int = 18, action: String? = null, onClick: () -> Unit = {}) =
+fun Heading(text: String, fontSize: Int = 17, action: String? = null, unit: String? = null, onClick: () -> Unit = {}) =
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, fontSize = fontSize.sp, fontWeight = FontWeight.Bold, color = C.ink, modifier = Modifier.weight(1f))
-        if (action != null) LinkText(action, 12, onClick = onClick)
+        Text(text, fontSize = fontSize.sp, fontWeight = FontWeight.ExtraBold, color = C.ink, letterSpacing = (-0.035).em, modifier = Modifier.weight(1f))
+        if (action != null) LinkText(action, 12, weight = FontWeight.Bold, onClick = onClick)
+        if (unit != null) Text(unit, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = C.sub)
     }
 
 @Composable
@@ -148,21 +188,22 @@ fun LinkText(text: String, fontSize: Int = 13, color: Color = C.ok, weight: Font
     modifier = Modifier.clip(ITEM_SHAPE).clickable(role = Role.Button, onClick = onClick).padding(vertical = 10.dp),
 )
 
+/** 흰 카드: 얇은 테두리, 모서리 15 */
 @Composable
 fun Card(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().clip(CARD_SHAPE).background(C.card).padding(20.dp), content = content)
+    Column(Modifier.fillMaxWidth().clip(CARD_SHAPE).background(C.card).border(1.dp, C.line, CARD_SHAPE).padding(horizontal = 16.dp, vertical = 14.dp), content = content)
 
 /** 창 제목 (모든 창이 같은 글씨) */
 @Composable
 fun DialogTitle(text: String) = Text(text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
 
 @Composable
-fun Section(text: String) = Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = C.ink)
+fun Section(text: String) = Text(text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = C.ink, letterSpacing = (-0.035).em)
 
 @Composable
 fun Chip(text: String, fg: Color, bg: Color) =
-    Text(text, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = fg,
-        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(bg).padding(horizontal = 6.dp, vertical = 3.dp))
+    Text(text, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = fg, maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(bg).padding(horizontal = 6.dp, vertical = 2.dp))
 
 @Composable
 fun Why(text: String) =
@@ -173,12 +214,20 @@ fun Why(text: String) =
 fun Pill(text: String, onClick: () -> Unit, ghost: Boolean = false, modifier: Modifier = Modifier.padding(top = 8.dp), enabled: Boolean = true) = Button(
     onClick = onClick,
     enabled = enabled,
-    modifier = modifier.fillMaxWidth(),
-    shape = PANEL_SHAPE,
-    border = if (ghost) BorderStroke(1.dp, C.edge) else null,
-    contentPadding = PaddingValues(15.dp),
-    colors = ButtonDefaults.buttonColors(containerColor = if (ghost) C.card else C.ok, contentColor = if (ghost) C.ink else Color.White),
-) { Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+    modifier = modifier.fillMaxWidth().heightIn(min = 42.dp),
+    shape = BUTTON_SHAPE,
+    border = if (ghost) BorderStroke(1.dp, C.line) else null,
+    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+    colors = ButtonDefaults.buttonColors(containerColor = if (ghost) C.card else C.ok, contentColor = if (ghost) C.ok else Color.White),
+) { Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+
+/** 작은 버튼 (「시간 변경」「오늘은 쉬기」): 글자만큼만, 흰 바탕 + 테두리 */
+@Composable
+fun SmallButton(text: String, onClick: () -> Unit) = Text(
+    text, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = C.ok,
+    modifier = Modifier.heightIn(min = 32.dp).clip(BUTTON_SHAPE).background(C.card).border(1.dp, C.line, BUTTON_SHAPE)
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp),
+)
 
 @Composable
 fun Line(left: String, right: String, rightColor: Color = C.ok) = Row(
