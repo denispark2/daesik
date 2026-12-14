@@ -120,7 +120,7 @@
   <b style="font-size:12px">장면 바로 보기</b>
   <button id="demoRain">🌧 18시 비 예보 → 계획 자동 변경 알림</button>
   <button id="demoRecord">⌚ 삼성헬스 기록 들어옴 → 완료 표시</button>
-  <button id="demoSleep">😴 어젯밤 5시간 잠 → 오늘 쉬기 권유</button>
+  <button id="demoSleep">😴 어젯밤 4시간 50분 잠 → 오늘 쉬기 권유</button>
   <button id="demoTime">🕖 실제로 저녁에 운동 → 시간 맞추기 권유</button>
   <button id="demoReset">↺ 처음 상태로</button>
 </div>
@@ -225,7 +225,7 @@ function todayHTML() {
     <div class="titlerow"><h1>오늘</h1><button class="link" style="font-size:20px" title="운동 전 알림 설정">🔔</button></div>
     <p class="sub">${d.getMonth() + 1}월 ${d.getDate()}일 ${DN[d.getDay()]}요일 · ${list.length}개 · ${list.reduce((a, s) => a + s.m, 0)}분</p>
     ${S.replan ? `<div class="replan"><b>다시 짠 계획이 있어요</b><div class="small" style="margin-top:4px">${S.replan.why}</div><button class="link" id="seeReplan">플랜에서 보기 →</button></div>` : ''}
-    ${!S.replan && S.sleep ? `<div class="advice"><div class="tag">컨디션</div><b>어젯밤 5시간 10분 잤어요</b><div class="small" style="margin-top:4px">평소(최근 2주 평균 7시간)보다 1시간 50분 적어요. 오늘 운동은 쉬고 남은 계획을 다시 짤까요? 수영 강습 같은 고정 일정은 그대로 둬요.</div><button class="btn primary" id="sleepRest">오늘은 쉬기</button><button class="btn ghost" id="sleepKeep">그대로 하기</button></div>` : ''}
+    ${!S.replan && S.sleep ? `<div class="advice"><div class="tag">컨디션</div><b>어젯밤 4시간 50분 잤어요</b><div class="small" style="margin-top:4px">평소(최근 2주 평균 7시간)보다 2시간 10분 적어요. 오늘 운동은 쉬고 남은 계획을 다시 짤까요? 수영 강습 같은 고정 일정은 그대로 둬요.</div><button class="btn primary" id="sleepRest">오늘은 쉬기</button><button class="btn ghost" id="sleepKeep">그대로 하기</button></div>` : ''}
     ${!S.replan && S.timeTip ? `<div class="advice"><div class="tag">운동 시간</div><b>평일엔 주로 19:00쯤 운동했어요</b><div class="small" style="margin-top:4px">최근 4주 6번 중 5번이 이 시간 앞뒤였어요. 계획은 주로 07:30에 잡혔어요. 앞으로 이 시간에 가까운 칸부터 넣을까요? (고정 일정은 그대로)</div><button class="btn primary" id="timeYes">이 시간으로 짜기</button><button class="btn ghost" id="timeNo">괜찮아요</button></div>` : ''}
     ${hero}
     <div class="h2">오늘 한 운동</div>

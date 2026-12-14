@@ -24,7 +24,7 @@ class ConditionTest {
     // ---------- 잠 ----------
 
     @Test
-    fun `평소보다 1시간 30분 이상 덜 자면 권유`() {
+    fun `평소보다 2시간 이상 덜 자면 권유`() {
         val sleeps = (1L..10L).map { night(it, 420) } + night(0, 300)
         val a = assertNotNull(Condition.sleepAdvice(sleeps, today))
         assertEquals(300, a.lastMinutes)
@@ -33,8 +33,8 @@ class ConditionTest {
     }
 
     @Test
-    fun `1시간 30분보다 덜 모자라면 권유 안 함`() {
-        val sleeps = (1L..10L).map { night(it, 420) } + night(0, 340)
+    fun `2시간보다 덜 모자라면 권유 안 함`() {
+        val sleeps = (1L..10L).map { night(it, 420) } + night(0, 310)
         assertNull(Condition.sleepAdvice(sleeps, today))
     }
 

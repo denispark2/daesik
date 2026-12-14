@@ -30,13 +30,13 @@ data class TimeAdvice(
 
 /**
  * 삼성헬스(Health Connect) 기록만 보고 하는 조언 (12/14 사용자 결정: 직접 입력·설문 없이).
- * - 잠: 어젯밤이 최근 2주 평균보다 1시간 30분 이상 적으면 오늘 쉬기 권유
+ * - 잠: 어젯밤이 최근 2주 평균보다 2시간 이상 적으면 오늘 쉬기 권유
  * - 운동 시각: 최근 4주 실제 시작 시각이 계획과 1시간 30분 넘게 어긋나면 그 시간에 먼저 넣자고 권유
  * 고정 일정(수영 강습 등)은 둘 다에서 뺌 (12/14 사용자 결정).
  */
 object Condition {
-    /** 평소보다 이만큼(분) 덜 자면 권유 */
-    const val SHORT_SLEEP_MINUTES = 90
+    /** 평소보다 이만큼(분) 덜 자면 권유 (12/14 사용자 결정: 2시간) */
+    const val SHORT_SLEEP_MINUTES = 120
     /** 평소 잠을 잴 기간·최소 밤 수 */
     const val SLEEP_DAYS = 14
     const val MIN_NIGHTS = 5
@@ -52,7 +52,7 @@ object Condition {
             .groupBy { it.end.toLocalDate() }
             .mapValues { (_, l) -> l.sumOf { it.minutes } }
 
-    /** 오늘 아침 일어난 잠이 평소(어제까지 2주, 5밤 이상)보다 1시간 30분 이상 적으면 권유. 기록이 없으면 null */
+    /** 오늘 아침 일어난 잠이 평소(어제까지 2주, 5밤 이상)보다 2시간 이상 적으면 권유. 기록이 없으면 null */
     fun sleepAdvice(sleeps: List<SleepNight>, today: LocalDate): SleepAdvice? {
         val byDay = nights(sleeps)
         val last = byDay[today] ?: return null
