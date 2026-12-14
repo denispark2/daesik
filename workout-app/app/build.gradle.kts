@@ -19,6 +19,9 @@ android {
         // 후기 받는 구글 시트(Apps Script 웹앱) 주소. local.properties 의 review.url (깃허브에 안 올라감)
         val local = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
         buildConfigField("String", "REVIEW_URL", "\"${local.getProperty("review.url", "")}\"")
+        // 후기를 Supabase reviews 표에도 넣음. local.properties 의 supabase.url, supabase.key (공개용 키 sb_publishable_… 만. 비밀 키 금지)
+        buildConfigField("String", "SUPABASE_URL", "\"${local.getProperty("supabase.url", "")}\"")
+        buildConfigField("String", "SUPABASE_KEY", "\"${local.getProperty("supabase.key", "")}\"")
     }
 
     compileOptions {
