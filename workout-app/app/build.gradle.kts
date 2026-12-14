@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -14,6 +16,9 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1"
+        // 후기 받는 구글 시트(Apps Script 웹앱) 주소. local.properties 의 review.url (깃허브에 안 올라감)
+        val local = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
+        buildConfigField("String", "REVIEW_URL", "\"${local.getProperty("review.url", "")}\"")
     }
 
     compileOptions {
@@ -22,6 +27,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

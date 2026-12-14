@@ -62,6 +62,8 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
     var open by rememberSaveable { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
     var more by rememberSaveable { mutableStateOf(false) }
+    var review by rememberSaveable { mutableStateOf(false) }
+    if (review) { ReviewScreen { review = false }; return }
     val changed = draft != model.rules
     val problem = when {
         draft.activities.isEmpty() -> tr("운동을 하나 이상 넣어 주세요", "Add at least one workout")
@@ -122,7 +124,7 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
             Ask(tr("날씨 예보", "Forecast"))
             model.weatherNote?.let { Why(it) }
             Line(tr("위치", "Location"), model.location?.let { it.adminArea ?: tr("받음 (시·도 모름)", "Set (area unknown)") } ?: tr("없음", "None"), if (model.location != null) C.ok else C.warn)
-            Hint(tr("앱을 열 때와 매일 아침 5시 반쯤 받아요. 예보가 바뀌면 남은 계획을 다시 짜서 물어봐요. 비·눈과 기온은 7일 뒤까지, 미세먼지는 4일 뒤쯤까지예요", "Updates when you open the app and daily around 5:30. If the forecast changes, we'll suggest a new plan for you to review. Covers 7 days (air quality: about 4)"))
+            Hint(tr("앱을 열 때, 매일 아침 5시 반쯤, 실외 운동 3시간 전·1시간 전에 받아요. 날씨에 걸리면 남은 계획을 바로 바꾸고 알려 줘요. 비·눈과 기온은 7일 뒤까지, 미세먼지는 4일 뒤쯤까지예요", "Updates when you open the app, daily around 5:30, and 3 h and 1 h before outdoor workouts. If the weather gets in the way, we replan right away and let you know. Covers 7 days (air quality: about 4)"))
             if (model.location != null) Pill(tr("날씨 지금 받기", "Update forecast now"), { model.refreshWeather() }, ghost = true)
             Pill(if (model.location == null) tr("위치 받기", "Get location") else tr("위치 다시 받기", "Update location"), { askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }, ghost = true)
             val uri = LocalUriHandler.current
@@ -134,6 +136,7 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
             Pill(tr("저장하고 다시 짜기", "Save and replan"), { model.saveRules(draft); toPlan() }, enabled = problem == null)
             Pill(tr("바꾼 것 취소", "Discard changes"), { draft = model.rules }, ghost = true)
         }
+        Pill(tr("후기 쓰기", "Write a review"), { review = true }, ghost = true)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LinkText(if (more) tr("접기", "Hide") else tr("더 보기", "More"), 12, C.sub) { more = !more } }
         if (more) {
             Section(tr("넣는 순서", "Priorities"))
