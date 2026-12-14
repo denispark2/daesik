@@ -246,7 +246,7 @@ internal class Planner(private val req: PlanRequest) {
         for (c in r.minimumRules) {
             val count = have.count { r.matches(c.target, it) }
             if (count >= c.min) continue
-            unmet += UnmetRule(Reasons.countRule(r, c), Reasons.unmetCount(r.label(c.target), c.min, count, diagnose(c.target)))
+            unmet += UnmetRule(Reasons.countRule(r, c), Reasons.unmetCount(r.label(c.target), c.min, count, diagnose(c.target, placed)))
         }
     }
 
@@ -255,7 +255,7 @@ internal class Planner(private val req: PlanRequest) {
         (r.fill.extraOrder + r.priority.mapNotNull { it.activity } + r.activities.map { it.id })
             .firstOrNull { r.matches(t.copy(part = null), it, null) }
 
-    private fun diagnose(t: Target): String {
+    private fun diagnose(t: Target, placed: List<PlannedSession>): String {
         val act = representative(t) ?: return tr("운동 목록에 없음", "not in your workout list")
         val offs = days.mapNotNull { logic.offDay(act, it) }
         if (offs.size == days.size) return offs.distinct().joinToString(", ")
@@ -270,7 +270,28 @@ internal class Planner(private val req: PlanRequest) {
             val what = slots.mapNotNull { forbidden(it) }.distinct().joinToString(listSep)
             return tr("운동 가능한 시간이 모두 $what 예보 (실외 운동 조건이 우선)", "bad forecast at every available time: $what")
         }
+        // 12/14: 일부만 비·눈 예보면 날씨를 피한 날이 왜 막혔는지도 같이 (예: 수영 강습 날만 맑은데 하루 최대 개수에 걸림)
+        val wet = slots.mapNotNull { forbidden(it) }
+        if (wet.isNotEmpty()) {
+            val dry = slots.filter { forbidden(it) == null }
+            val why = dry.mapNotNull { violation(it.session, placed, Int.MAX_VALUE) }.map(::ruleWord).distinct().joinToString(listSep)
+                .ifEmpty { tr("다른 운동 조건", "other rules") }
+            val dates = dry.map { it.session.date }.distinct()
+            val shown = dates.take(3).joinToString(listSep) { Reasons.day(it) } + if (dates.size > 3) tr(" 등", " etc.") else ""
+            return tr(
+                "${wet.distinct().joinToString(listSep)} 예보를 피한 날($shown)은 $why 때문에 못 넣음",
+                "days without ${wet.distinct().joinToString(listSep)} in the forecast ($shown) conflict with $why",
+            )
+        }
         return tr("하루 최대 개수·운동 사이 간격·운동 조건과 겹침", "conflicts with your daily limit, rest time or other rules")
+    }
+
+    /** violation() 이 돌려준 짧은 이름 → 화면 문장 */
+    private fun ruleWord(v: String): String = when (v) {
+        "하루 최대" -> tr("하루 최대 ${r.day.maxSessions}개", "the daily limit of ${r.day.maxSessions}")
+        "간격" -> r.day.minGapMinutes.let { m -> if (m % 60 == 0) tr("운동 사이 ${m / 60}시간", "${m / 60}h between workouts") else tr("운동 사이 ${m}분", "${m} min between workouts") }
+        "평일 2개" -> tr("평일 하루 2개는 주 ${r.day.weekdayDoubleMaxPerWeek}번까지", "2 workouts on a weekday at most ${r.day.weekdayDoubleMaxPerWeek}× a week")
+        else -> v
     }
 
     // ---------- ③·④ 빈 시간 채우기 ----------
