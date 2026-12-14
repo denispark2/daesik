@@ -50,6 +50,7 @@
         <receiver android:name=".reminder.CheckReceiver" android:exported="false" />
         <receiver android:name=".reminder.ActionReceiver" android:exported="false" />
         <receiver android:name=".weather.WeatherReceiver" android:exported="false" />
+        <receiver android:name=".weather.WeatherCheckReceiver" android:exported="false" />
         <receiver android:name=".reminder.BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

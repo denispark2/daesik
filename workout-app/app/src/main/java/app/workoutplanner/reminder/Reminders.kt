@@ -21,7 +21,9 @@ import app.workoutplanner.planner.PlannedSession
 import app.workoutplanner.planner.Reasons
 import app.workoutplanner.planner.RecordMatcher
 import app.workoutplanner.planner.Rules
+import app.workoutplanner.planner.def
 import app.workoutplanner.planner.tr
+import app.workoutplanner.weather.WeatherCheckReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -32,7 +34,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 /**
- * 알람 두 종류: ① 운동 30분 전 알림 ② 계획 끝 + 지연 시간 뒤 삼성헬스 기록 확인.
+ * 알람 세 종류: ① 운동 30분 전 알림 ② 계획 끝 + 지연 시간 뒤 삼성헬스 기록 확인 ③ 실외 운동 3시간·1시간 전 날씨 확인 (12/14).
  * 정확 알람 권한이 없으면 대략 시각(몇 분 오차)으로.
  */
 object Reminders {
@@ -48,6 +50,8 @@ object Reminders {
     private const val EXTRA_TEXT = "text"
     private const val EXTRA_START = "start"
     private val HM = DateTimeFormatter.ofPattern("HH:mm")
+    /** 실외 운동 몇 시간 전에 날씨를 다시 볼지 (12/14 사용자 결정) */
+    private val WEATHER_CHECK_HOURS = listOf(3L, 1L)
 
     fun ensureChannel(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -55,7 +59,7 @@ object Reminders {
     }
 
     private fun code(s: PlannedSession, kind: Int) =
-        (((s.start.toEpochSecond(ZoneOffset.UTC) / 60) % 50_000_000).toInt()) * 2 + kind
+        (((s.start.toEpochSecond(ZoneOffset.UTC) / 60) % 50_000_000).toInt()) * 4 + kind
 
     private fun millis(t: LocalDateTime) = t.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
@@ -69,7 +73,7 @@ object Reminders {
     fun schedule(ctx: Context, sessions: List<PlannedSession>, rules: Rules, old: Set<Int>): Set<Int> {
         val am = ctx.getSystemService(AlarmManager::class.java)
         old.forEach { c ->
-            listOf(ReminderReceiver::class.java, CheckReceiver::class.java).forEach { cls ->
+            listOf(ReminderReceiver::class.java, CheckReceiver::class.java, WeatherCheckReceiver::class.java).forEach { cls ->
                 PendingIntent.getBroadcast(ctx, c, Intent(ctx, cls), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
                     ?.let { am.cancel(it) }
             }
@@ -86,6 +90,14 @@ object Reminders {
                         .putExtra(EXTRA_TEXT, tr("${s.start.format(HM)}–${s.end.format(HM)} · ${s.minutes}분. 출발 준비하세요", "${s.start.format(HM)}–${s.end.format(HM)} · ${s.minutes} min. Time to get ready"))
                     val c = code(s, 0)
                     set(ctx, at, PendingIntent.getBroadcast(ctx, c, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+                    codes += c
+                }
+            }
+            if (rules.def(s.activity).outdoor && rules.weather.used) WEATHER_CHECK_HOURS.forEachIndexed { k, h ->
+                val at = millis(s.start.minusHours(h))
+                if (at > now) {
+                    val c = code(s, 2 + k)
+                    set(ctx, at, PendingIntent.getBroadcast(ctx, c, Intent(ctx, WeatherCheckReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
                     codes += c
                 }
             }

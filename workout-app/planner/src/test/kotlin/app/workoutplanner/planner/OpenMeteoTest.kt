@@ -72,4 +72,16 @@ class OpenMeteoTest {
         // 지난 시간은 안 봄
         assertFalse(weatherChanged(listOf(WeatherHour(t.minusDays(1), false, 5.0)), listOf(WeatherHour(t.minusDays(1), true, 5.0)), rules, from))
     }
+
+    @Test
+    fun `전날 예보로 짠 18시 러닝에 비가 오면 걸림, 실내 운동·한 운동·지난 칸은 안 걸림`() {
+        val r = Rules(availability = emptyList(), activities = listOf(ActivityDef("RUN", "러닝", outdoor = true), ActivityDef("GYM", "헬스")), weather = WeatherRules())
+        val day = LocalDateTime.of(2026, 12, 14, 0, 0)
+        val rain = (17..19).map { WeatherHour(day.withHour(it), it == 18, 5.0) }
+        val run = r.session("RUN", day.withHour(18), 60)
+        val sessions = listOf(run, r.session("GYM", day.withHour(18), 60), r.session("RUN", day.withHour(18), 60, done = true))
+        assertEquals(listOf(run), weatherBlocked(r, sessions, rain, day.withHour(15)))
+        assertTrue(weatherBlocked(r, sessions, rain, day.withHour(18).plusMinutes(1)).isEmpty())
+        assertTrue(weatherBlocked(r.copy(weather = WeatherRules.NONE), sessions, rain, day.withHour(15)).isEmpty())
+    }
 }
