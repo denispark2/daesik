@@ -32,6 +32,15 @@ class OpenMeteoTest {
     }
 
     @Test
+    fun `비 올 확률 60% 이상이면 비, 확률이 없는 시간만 강수량으로`() {
+        // 한 칸 당김: 17시 칸 = 18시 값 60% → 비. 18시 칸 = 59%, 강수량 0.3 있어도 비 아님. 19시 칸 = 확률 없음 + 강수량 0.1 → 비
+        val json = """{"hourly":{"time":[${times(at(17), 5, seoul)}],"temperature_2m":[5.0,4.0,3.0,2.0,1.0],
+            "precipitation":[0.0,0.0,0.3,0.1,0.0],"precipitation_probability":[100,60,59,null,0]}}"""
+        assertEquals(listOf(true, false, true, false), OpenMeteo.weather(json, seoul).map { it.precipitation })
+        assertTrue("precipitation_probability" in OpenMeteo.weatherUrl(37.5, 127.0, seoul))
+    }
+
+    @Test
     fun `미세먼지는 시간마다 PM10 81 이상이나 PM2_5 36 이상이면 나쁨`() {
         val json = """{"hourly":{"time":[${times(at(6), 4, seoul)}],"pm10":[80.9,81.0,10.0,null],"pm2_5":[35.9,10.0,36.0,null]}}"""
         val bad = OpenMeteo.dustBad(json, seoul)

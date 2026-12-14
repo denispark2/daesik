@@ -21,7 +21,7 @@ class WeatherApiException(message: String) : Exception(message)
 
 /**
  * Open-Meteo 예보 → 엔진 입력(WeatherHour). 전 세계, 인증키 없음, 무료는 비상업용만 (12/09 기상청·에어코리아에서 바꿈).
- * - 날씨: 시간별 기온·강수량 8일 (일요일에 봐도 다음 주 일요일까지)
+ * - 날씨: 시간별 기온·강수량·비 올 확률 8일 (일요일에 봐도 다음 주 일요일까지)
  * - 미세먼지: 시간별 PM10·PM2.5 약 5일 (CAMS 모델 값, 측정소 값 아님)
  * 네트워크는 앱이 하고, 여기서는 주소 만들기·응답 읽기만 (폰 없이 테스트).
  */
@@ -31,7 +31,10 @@ object OpenMeteo {
     private const val PM25_BAD = 36.0
 
     fun weatherUrl(lat: Double, lon: Double, zone: ZoneId) =
-        "https://api.open-meteo.com/v1/forecast?${at(lat, lon, zone)}&hourly=temperature_2m,precipitation&forecast_days=8"
+        "https://api.open-meteo.com/v1/forecast?${at(lat, lon, zone)}&hourly=temperature_2m,precipitation,precipitation_probability&forecast_days=8"
+
+    /** 비 올 확률이 이 이상이면 비·눈으로 봄 (12/14 사용자 결정: 60%) */
+    const val RAIN_PROBABILITY = 60.0
 
     fun airUrl(lat: Double, lon: Double, zone: ZoneId) =
         "https://air-quality-api.open-meteo.com/v1/air-quality?${at(lat, lon, zone)}&hourly=pm10,pm2_5&forecast_days=7"
@@ -41,7 +44,9 @@ object OpenMeteo {
         "latitude=%.2f&longitude=%.2f".format(Locale.ROOT, lat, lon) + "&timeformat=unixtime&timezone=" + URLEncoder.encode(zone.id, "UTF-8")
 
     /**
-     * 강수량은 '직전 1시간 합'이라 한 칸 당김: 18시 칸(18~19시)의 비 = 19시 값. 조금이라도 오면 비·눈.
+     * 강수량·비 올 확률은 '직전 1시간' 값이라 한 칸 당김: 18시 칸(18~19시)의 비 = 19시 값.
+     * 비·눈 = 비 올 확률 60% 이상 (12/14: 예전엔 예보 강수량이 있을 때만 → 사실상 확실할 때만 비로 봤음).
+     * 확률이 없는 시간만 예전처럼 강수량이 조금이라도 있으면 비·눈.
      * 다음 값이 없는 마지막 시간과 기온이 없는 시간은 뺌 (예보 없음).
      */
     fun weather(json: String, zone: ZoneId): List<WeatherHour> {
@@ -49,10 +54,13 @@ object OpenMeteo {
         val times = times(h, zone)
         val temp = h.numbers("temperature_2m")
         val rain = h.numbers("precipitation")
+        val chance = h.numbers("precipitation_probability")
         return times.indices.mapNotNull { i ->
             val t = temp.getOrNull(i) ?: return@mapNotNull null
-            val r = rain.getOrNull(i + 1) ?: return@mapNotNull null
-            WeatherHour(times[i], r > 0.0, t)
+            val p = chance.getOrNull(i + 1)
+            val r = rain.getOrNull(i + 1)
+            if (p == null && r == null) return@mapNotNull null
+            WeatherHour(times[i], if (p != null) p >= RAIN_PROBABILITY else r!! > 0.0, t)
         }
     }
 
