@@ -28,6 +28,19 @@ class RecordSyncTest {
     private fun sync(s: List<PlannedSession>, vararg r: WorkoutRecord) = RecordMatcher.sync(s, r.toList(), week, rules)
 
     @Test
+    fun `워치 운동 종류를 기록에 남김, 나눠 한 기록은 가장 오래 한 종류`() {
+        // 계획 칸에 맞춘 기록
+        val gym = sync(plan, WorkoutRecord("a", "GYM", at(0, 18), at(0, 18, 40), "WEIGHTLIFTING"), WorkoutRecord("b", "GYM", at(0, 18, 45), at(0, 18, 55), "STRENGTH_TRAINING"))
+        assertEquals("WEIGHTLIFTING", gym.single { it.done }.record?.type)
+        // 계획에 없던 운동
+        val extra = sync(plan, WorkoutRecord("c", "RUN", at(3, 7), at(3, 7, 30), "RUNNING_TREADMILL")).single { it.done }
+        assertNull(extra.record?.slot)
+        assertEquals("RUNNING_TREADMILL", extra.record?.type)
+        // 종류 없는 예전 기록은 null
+        assertNull(sync(plan, rec("d", "GYM", at(0, 18), 50)).single { it.done }.record?.type)
+    }
+
+    @Test
     fun `같은 날 같은 운동이면 시각이 달라도 완료, 실제 시작과 시간으로 기록`() {
         val out = sync(plan, rec("a", "GYM", at(0, 20, 12), 47))
         val s = out.single { it.done }

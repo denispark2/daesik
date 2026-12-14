@@ -110,6 +110,14 @@ internal fun ManualDialog(model: WorkoutModel, entry: ManualEntry) {
                         Ask(tr("운동", "Workout"))
                         Chips(acts, act, { shownName(it?.name.orEmpty()) }) { act = it; part = null }
                         act?.parts?.takeIf { it.isNotEmpty() }?.let { p -> Chips(listOf<String?>(null) + p, part, { it?.let(::shownName) ?: tr("부위 없음", "No body part") }) { part = it } }
+                        // 고른 운동의 기록 사진 미리보기 (시안 manual-image-preview)
+                        act?.let { a ->
+                            val img = ExerciseImages.of(model.rules, a)
+                            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                WorkoutThumb(img)
+                                Text(if (img == null) tr("기본 이미지", "Default image") else tr("${shownName(a.name)} 이미지", "${shownName(a.name)} image"), fontSize = 12.sp, color = C.sub)
+                            }
+                        }
                         Ask(tr("날짜", "Date"))
                         Chips((0..ChronoUnit.DAYS.between(week, now.toLocalDate())).map { week.plusDays(it) }, date, { tr("${dayLabel(it)} ${it.dayOfMonth}일", "${dayLabel(it)} ${it.dayOfMonth}") }) { date = it }
                     }

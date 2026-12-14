@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -203,17 +202,20 @@ private fun WorkoutRow(model: WorkoutModel, s: PlannedSession, now: LocalDateTim
     }
 }
 
-/** 운동마다 사진 (시안 CC0 사진). 다른 운동은 사진 없이 초록 그러데이션 */
-private data class Photo(val id: Int, val bias: BiasAlignment, val bottom: Color, val clear: Float, val stops: Array<Pair<Float, Color>>)
+/**
+ * 다음 운동 카드 사진: 운동 종류별 사진 25장 중 그 운동 것 (ExerciseImages). 사진 없는 운동은 초록 그러데이션만.
+ * 어둡게 덮는 정도는 시안 그대로: 수영 사진·헬스(근력·웨이트) 사진은 시안의 수영·헬스 값, 나머지는 러닝 값
+ */
+private data class Photo(val id: Int, val bottom: Color, val clear: Float, val stops: Array<Pair<Float, Color>>)
 
-private fun photoOf(s: PlannedSession, group: String?): Photo? = when (emojiOf(s.activity, group)) {
-    "🏃" -> Photo(R.drawable.photo_run, BiasAlignment(0f, 0f), Color(0x93173E32), 0.3f, arrayOf(
-        0.05f to Color(0xFF173E32), 0.25f to Color(0xFB214F3F), 0.5f to Color(0xB52C5F4B), 0.8f to Color(0x39387257), 1f to Color(0x1C387257)))
-    "🏊" -> Photo(R.drawable.photo_swim, BiasAlignment(0.24f, 0.08f), Color(0x80173E32), 0.2f, arrayOf(
+private fun photoOf(id: Int?): Photo? = when (id) {
+    null -> null
+    R.drawable.ex_pool, R.drawable.ex_open -> Photo(id, Color(0x80173E32), 0.2f, arrayOf(
         0.04f to Color(0xFF173E32), 0.31f to Color(0xF0214F3F), 0.54f to Color(0x982C5F4B), 0.83f to Color(0x1F387257), 1f to Color(0x1F387257)))
-    "🏋️" -> Photo(R.drawable.photo_gym, BiasAlignment(0.34f, 0.14f), Color(0x70173E32), 0.2f, arrayOf(
+    R.drawable.ex_strength, R.drawable.ex_weight -> Photo(id, Color(0x70173E32), 0.2f, arrayOf(
         0.04f to Color(0xFF173E32), 0.31f to Color(0xF3214F3F), 0.55f to Color(0x9E2C5F4B), 0.86f to Color(0x20387257), 1f to Color(0x20387257)))
-    else -> null
+    else -> Photo(id, Color(0x93173E32), 0.3f, arrayOf(
+        0.05f to Color(0xFF173E32), 0.25f to Color(0xFB214F3F), 0.5f to Color(0xB52C5F4B), 0.8f to Color(0x39387257), 1f to Color(0x1C387257)))
 }
 
 private val HERO_SHAPE = RoundedCornerShape(20.dp)
@@ -224,12 +226,12 @@ private val HERO_BG = Brush.linearGradient(0.03f to C.deep, 0.52f to Color(0xFF2
 private fun NextCard(model: WorkoutModel, s: PlannedSession, now: LocalDateTime, isRunning: Boolean, alarmOn: Boolean) {
     val over = s.end <= now
     val before = model.rules.reminderMinutesBefore
-    val photo = photoOf(s, model.rules.activities.firstOrNull { it.id == s.activity }?.groupName)
+    val photo = photoOf(ExerciseImages.of(model.rules, s))
     Box(Modifier.fillMaxWidth().heightIn(min = 201.dp).clip(HERO_SHAPE).background(HERO_BG)) {
         if (photo != null) {
             // 사진은 오른쪽 85%에만 (왼쪽 글자 자리는 진녹색)
             Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
-                Image(painterResource(photo.id), null, Modifier.fillMaxHeight().fillMaxWidth(0.85f), contentScale = ContentScale.Crop, alignment = photo.bias)
+                Image(painterResource(photo.id), null, Modifier.fillMaxHeight().fillMaxWidth(0.85f), contentScale = ContentScale.Crop)
             }
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Transparent, photo.clear to Color.Transparent, 1f to photo.bottom)))
             Box(Modifier.matchParentSize().background(Brush.horizontalGradient(*photo.stops)))

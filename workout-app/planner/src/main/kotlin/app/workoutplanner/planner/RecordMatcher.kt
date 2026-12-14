@@ -32,19 +32,22 @@ object RecordMatcher {
     fun dueAt(s: PlannedSession, rules: Rules): LocalDateTime = s.end.plusMinutes(rules.recordCheck.delayMinutes.toLong())
 
     /** 이 칸을 실제 기록으로 '함'. 이미 한 칸이면 기록만 바꿈. */
-    fun done(s: PlannedSession, start: LocalDateTime, minutes: Int, rules: Rules, healthIds: List<String> = emptyList(), part: String? = null) = s.copy(
+    fun done(s: PlannedSession, start: LocalDateTime, minutes: Int, rules: Rules, healthIds: List<String> = emptyList(), part: String? = null, type: String? = null) = s.copy(
         start = start, minutes = minutes + rules.recordPaddingMinutes, done = true, part = part ?: s.part,
-        record = SessionRecord(minutes, healthIds, if (s.done) undone(s) else s),
+        record = SessionRecord(minutes, healthIds, if (s.done) undone(s) else s, type),
     )
 
     /** '함' 취소 → 원래 계획 칸. null = 계획에 없던 운동이라 없앰 */
     fun undone(s: PlannedSession): PlannedSession? = if (s.record == null) s.copy(done = false) else s.record.slot
 
     /** 계획에 없던 운동 */
-    fun extra(activity: String, start: LocalDateTime, minutes: Int, rules: Rules, part: String? = null, healthIds: List<String> = emptyList()) =
-        rules.session(activity, start, minutes + rules.recordPaddingMinutes, part = part, done = true).copy(record = SessionRecord(minutes, healthIds))
+    fun extra(activity: String, start: LocalDateTime, minutes: Int, rules: Rules, part: String? = null, healthIds: List<String> = emptyList(), type: String? = null) =
+        rules.session(activity, start, minutes + rules.recordPaddingMinutes, part = part, done = true).copy(record = SessionRecord(minutes, healthIds, type = type))
 
-    private class Block(val activity: String, val ids: List<String>, val start: LocalDateTime, val end: LocalDateTime, val minutes: Int, val part: String? = null)
+    /** type = 묶음에서 가장 오래 한 기록의 운동 종류 (근력 40분 + 맨몸 10분 → 근력) */
+    private class Block(val activity: String, val ids: List<String>, val start: LocalDateTime, val end: LocalDateTime, val minutes: Int, val part: String? = null, val types: Map<String, Int> = emptyMap()) {
+        val type: String? get() = types.maxByOrNull { it.value }?.key
+    }
 
     /** 같은 묶음 기록이 겹치거나 30분 안에 이어지면 운동 한 번. 시간은 실제 운동한 만큼만 더함 */
     private fun blocks(records: List<WorkoutRecord>, rules: Rules): List<Block> =
@@ -53,10 +56,12 @@ object RecordMatcher {
             for (r in list.sortedBy { it.start }) {
                 val b = out.lastOrNull()
                 if (b == null || r.start > b.end.plusMinutes(MERGE_GAP)) {
-                    out += Block(r.activity!!, listOf(r.id), r.start, r.end, minutes(r.start, r.end).coerceAtLeast(1), r.part)
+                    val m = minutes(r.start, r.end).coerceAtLeast(1)
+                    out += Block(r.activity!!, listOf(r.id), r.start, r.end, m, r.part, r.type?.let { mapOf(it to m) }.orEmpty())
                 } else {
                     val more = if (r.end > b.end) minutes(maxOf(b.end, r.start), r.end) else 0
-                    out[out.lastIndex] = Block(b.activity, b.ids + r.id, b.start, maxOf(b.end, r.end), b.minutes + more, b.part ?: r.part)
+                    val types = if (r.type == null) b.types else b.types + (r.type to (b.types[r.type] ?: 0) + minutes(r.start, r.end).coerceAtLeast(1))
+                    out[out.lastIndex] = Block(b.activity, b.ids + r.id, b.start, maxOf(b.end, r.end), b.minutes + more, b.part ?: r.part, types)
                 }
             }
             out
@@ -85,7 +90,7 @@ object RecordMatcher {
             fun List<PlannedSession>.nearest() = minWithOrNull(compareBy({ if (b.part != null && it.part != b.part) 1 else 0 }, { abs(minutes(it.start, b.start)) }))
             val pick = same.filter { it.done && it.start < b.end.plusMinutes(MANUAL_GAP) && b.start.minusMinutes(MANUAL_GAP) < it.shownEnd }.nearest()
                 ?: same.filter { !it.done && (if (it.fixed) abs(minutes(it.start, b.start)) <= FIXED_GAP else it.date == b.start.toLocalDate() || abs(minutes(it.start, b.start)) <= NEAR) }.nearest()
-            if (pick != null) { open.remove(pick); linked[i] = done(pick, b.start, b.minutes, rules, b.ids, b.part) }
+            if (pick != null) { open.remove(pick); linked[i] = done(pick, b.start, b.minutes, rules, b.ids, b.part, b.type) }
         }
         // ② 계획과 다른 운동 (12/13 사용자 결정): 그날 시간이 지나도록 안 한 다른 운동 칸이 있으면 이 운동으로 '대신 함'
         //    → 그날 계획한 횟수를 채운 것으로 인정. 남은 계획은 PlanOps.sync 가 바로 다시 짬
@@ -94,8 +99,8 @@ object RecordMatcher {
             val pick = if (now == null) null else open.filter { !it.done && it.date == b.start.toLocalDate() && it.end <= now }.minByOrNull { abs(minutes(it.start, b.start)) }
             linked[i] = if (pick != null) {
                 open.remove(pick)
-                done(pick, b.start, b.minutes, rules, b.ids).copy(activity = b.activity, name = name(b), part = b.part, fixed = false, note = null)
-            } else extra(b.activity, b.start, b.minutes, rules, part = b.part, healthIds = b.ids).copy(name = name(b))
+                done(pick, b.start, b.minutes, rules, b.ids, type = b.type).copy(activity = b.activity, name = name(b), part = b.part, fixed = false, note = null)
+            } else extra(b.activity, b.start, b.minutes, rules, part = b.part, healthIds = b.ids, type = b.type).copy(name = name(b))
         }
         return (older + open + linked.filterNotNull()).sortedBy { it.start }
     }

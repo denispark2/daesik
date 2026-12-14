@@ -264,6 +264,8 @@ private fun EmptyRecords(title: String, toToday: () -> Unit) = Column(
 @Composable
 private fun RecordRow(model: WorkoutModel, s: PlannedSession) = Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
+        // 운동 사진: 삼성헬스 기록이면 워치가 잰 종류, 아니면 그 운동의 종류 (ExerciseImages)
+        WorkoutThumb(ExerciseImages.of(model.rules, s), modifier = Modifier.padding(end = 10.dp))
         Column(Modifier.weight(1f)) {
             ExerciseName(s.name, s.part, color(s))
             Text(

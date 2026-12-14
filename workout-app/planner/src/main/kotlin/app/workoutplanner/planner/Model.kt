@@ -333,9 +333,10 @@ data class PlannedSession(
  * - minutes: 기록된 운동 시간 (보정 안 더한 값)
  * - healthIds: 삼성헬스(Health Connect) 기록 번호. 비어 있으면 직접 입력. 이 번호가 사라지면 = 삼성헬스에서 지움
  * - slot: 원래 계획 칸 (취소하면 이걸로 되돌림). null = 계획에 없던 운동 (취소하면 없어짐)
+ * - type: 워치가 기록한 운동 종류 (Health Connect 이름, 예: "BADMINTON"). 운동 사진을 고를 때 씀 (12/14). 직접 입력·예전 기록은 null
  */
 @Serializable
-data class SessionRecord(val minutes: Int, val healthIds: List<String> = emptyList(), val slot: PlannedSession? = null)
+data class SessionRecord(val minutes: Int, val healthIds: List<String> = emptyList(), val slot: PlannedSession? = null, val type: String? = null)
 
 enum class CheckStatus(val mark: String) { OK("✅"), NOT_POSSIBLE("⚠️"), VIOLATED("❌") }
 
