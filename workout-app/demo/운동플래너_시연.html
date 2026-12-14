@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>운동 플래너 · 앱 시연</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; gap: 28px; background: #E4E8E1;
+         font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; color: #202E28; padding: 20px; flex-wrap: wrap; }
+  button { font: inherit; }
+  .phone { width: 390px; height: 820px; background: #F6F7F3; border: 10px solid #202E28; border-radius: 42px; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+  .status { display: flex; justify-content: space-between; font-size: 12px; color: #66736B; padding: 12px 26px 0; }
+  .body { flex: 1; overflow-y: auto; padding: 0 22px 28px; }
+  .body::-webkit-scrollbar { width: 0; }
+  h1 { font-size: 28px; font-weight: 700; margin: 14px 0 4px; }
+  .sub { font-size: 13px; color: #66736B; margin: 0 0 20px; }
+  .titlerow { display: flex; align-items: center; justify-content: space-between; }
+  .link { background: none; border: 0; color: #235D48; font-size: 12px; font-weight: 600; cursor: pointer; padding: 8px 0; }
+  .card { background: #fff; border-radius: 20px; padding: 18px 20px; }
+  .h2 { font-size: 18px; font-weight: 700; margin: 26px 0 12px; display: flex; justify-content: space-between; align-items: center; }
+  .small { font-size: 12px; color: #66736B; }
+  .btn { display: block; width: 100%; border-radius: 14px; padding: 14px; font-size: 15px; font-weight: 700; margin-top: 8px; cursor: pointer; border: 0; }
+  .primary { background: #235D48; color: #fff; }
+  .primary:disabled { opacity: .38; cursor: default; }
+  .ghost { background: #fff; color: #202E28; border: 1px solid #D9E1D6; }
+  .chip { font-size: 11px; font-weight: 600; padding: 3px 7px; border-radius: 6px; display: inline-block; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .tabs { display: flex; border-top: 1px solid #E0E6DE; background: #fff; }
+  .tabs button { flex: 1; background: none; border: 0; font-size: 11px; padding: 10px 0 14px; color: #66736B; cursor: pointer; }
+  .tabs button .ic { display: block; font-size: 18px; margin-bottom: 2px; }
+  .tabs button.on { color: #235D48; font-weight: 700; }
+  /* 오늘 */
+  .hero { background: #173E32; color: #fff; border-radius: 24px; padding: 22px; }
+  .hero .lbl { color: #C4D9CB; font-size: 12px; }
+  .hero .big { font-size: 26px; font-weight: 700; margin: 8px 0 4px; }
+  .hero .time { color: #D8EDAA; font-size: 15px; font-weight: 600; }
+  .hero .btns { display: flex; gap: 8px; margin-top: 18px; }
+  .hero .btns button { flex: 1; border-radius: 12px; padding: 12px 0; font-weight: 700; font-size: 13px; cursor: pointer; border: 0; }
+  .hero .go { background: #D8EDAA; color: #173E32; }
+  .hero .sec { background: rgba(255,255,255,.12); color: #fff; }
+  .bar { height: 8px; background: #E9EFE5; border-radius: 4px; overflow: hidden; margin-top: 6px; }
+  .bar > div { height: 100%; border-radius: 4px; }
+  .goal { display: flex; justify-content: space-between; font-size: 13px; margin-top: 14px; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 13px 0; border-bottom: 1px solid #E0E6DE; }
+  .item:last-child { border-bottom: 0; }
+  .item .t { font-size: 13px; color: #66736B; width: 92px; flex: none; }
+  .item .n { flex: 1; font-size: 14px; font-weight: 600; }
+  /* 플랜 */
+  .seg { display: flex; background: #F0F2EC; border-radius: 12px; padding: 4px; margin-bottom: 14px; }
+  .seg button { flex: 1; border: 0; background: none; padding: 8px; border-radius: 9px; font-size: 13px; cursor: pointer; color: #66736B; }
+  .seg button.on { background: #fff; color: #202E28; font-weight: 700; }
+  .day { margin-bottom: 14px; }
+  .day .dh { font-size: 13px; font-weight: 700; margin: 0 0 6px; display: flex; gap: 6px; align-items: center; }
+  .day .dh.today { color: #235D48; }
+  .slot { background: #fff; border-radius: 14px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; margin-bottom: 6px; cursor: pointer; }
+  .slot .n { flex: 1; font-size: 14px; font-weight: 600; }
+  .slot .t { font-size: 12px; color: #66736B; }
+  .slot.done .n { color: #66736B; }
+  .slot.moved { outline: 2px dashed #896022; }
+  .days7 { display: flex; gap: 4px; margin-bottom: 14px; }
+  .days7 button { flex: 1; border: 0; background: #fff; border-radius: 10px; padding: 8px 0; font-size: 12px; cursor: pointer; color: #66736B; }
+  .days7 button.on { background: #235D48; color: #fff; font-weight: 700; }
+  .ok { background: #E9EFE5; color: #235D48; border-radius: 14px; padding: 12px 14px; font-size: 13px; font-weight: 600; margin-top: 6px; }
+  .replan { background: #F4EDDC; border-radius: 18px; padding: 16px 18px; margin-bottom: 18px; }
+  .replan b { color: #896022; }
+  /* 기록 */
+  .metrics { display: flex; gap: 10px; }
+  .metric { flex: 1; background: #fff; border-radius: 16px; padding: 14px 16px; }
+  .metric .v { font-size: 26px; font-weight: 700; }
+  /* 설정 */
+  .goals { background: #E9EFE5; border-radius: 20px; padding: 18px; cursor: pointer; }
+  .goals .g { flex: 1; }
+  .goals .num { font-size: 28px; font-weight: 700; color: #235D48; }
+  .set { padding: 14px 0; border-bottom: 1px solid #E0E6DE; cursor: pointer; }
+  .set .hd { display: flex; justify-content: space-between; font-size: 15px; font-weight: 700; }
+  .set .hd span { font-size: 12px; color: #235D48; font-weight: 600; }
+  .set .more { display: none; margin-top: 10px; background: #fff; border-radius: 14px; padding: 14px; font-size: 13px; }
+  .set.open .more { display: block; }
+  /* 창 */
+  .sheet { position: absolute; inset: 0; background: rgba(23,62,50,.35); display: none; align-items: flex-end; }
+  .sheet.show { display: flex; }
+  .sheet .in { background: #fff; width: 100%; border-radius: 24px 24px 0 0; padding: 22px; }
+  .wheel { display: flex; gap: 10px; justify-content: center; margin: 14px 0; }
+  .wheel .col { background: #F0F2EC; border-radius: 12px; width: 90px; text-align: center; padding: 6px 0; }
+  .wheel .col div { padding: 5px 0; color: #B0B8B2; font-size: 15px; cursor: pointer; }
+  .wheel .col div.on { color: #202E28; font-weight: 700; font-size: 18px; }
+  .toast { position: absolute; left: 22px; right: 22px; bottom: 80px; background: #202E28; color: #fff; padding: 12px 16px; border-radius: 12px; font-size: 13px; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .noti { position: absolute; left: 12px; right: 12px; top: 34px; background: #fff; border-radius: 18px; padding: 12px 14px; box-shadow: 0 6px 20px rgba(0,0,0,.18); transform: translateY(-140%); transition: transform .35s; z-index: 5; font-size: 13px; cursor: pointer; }
+  .noti.show { transform: none; }
+  /* 후기 */
+  .star { font-size: 34px; background: none; border: 0; padding: 2px 4px; cursor: pointer; color: #D9E1D6; line-height: 1; }
+  .star.on { color: #235D48; }
+  textarea, input.txt { width: 100%; font: inherit; font-size: 14px; border: 1px solid #D9E1D6; border-radius: 6px; padding: 12px; color: #202E28; background: #fff; }
+  textarea { min-height: 120px; resize: vertical; }
+  .ask { font-size: 14px; font-weight: 600; margin: 16px 0 6px; }
+  /* 옆 설명 */
+  .guide { width: 270px; font-size: 13px; line-height: 1.6; background: #fff; border-radius: 16px; padding: 18px; }
+  .guide h3 { margin: 0 0 8px; font-size: 15px; }
+  .guide ol { padding-left: 18px; margin: 8px 0; }
+  .guide button { margin-top: 6px; width: 100%; border: 1px solid #D9E1D6; background: #F6F7F3; border-radius: 10px; padding: 9px; cursor: pointer; font-size: 12px; text-align: left; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="guide">
+  <h3>운동 플래너 시연</h3>
+  <div class="small">샘플 데이터로 움직이는 화면이에요. 실제 삼성헬스·날씨와는 연결돼 있지 않아요.</div>
+  <ol>
+    <li>오늘: 다음 운동 카드, 시작·끝, 시간 변경</li>
+    <li>플랜: 주간 전체 / 하루씩</li>
+    <li>기록: 이번 주 / 이번 달</li>
+    <li>내 설정: 목표·조건, 후기 쓰기</li>
+  </ol>
+  <b style="font-size:12px">장면 바로 보기</b>
+  <button id="demoRain">🌧 18시 비 예보 → 계획 자동 변경 알림</button>
+  <button id="demoRecord">⌚ 삼성헬스 기록 들어옴 → 완료 표시</button>
+  <button id="demoReset">↺ 처음 상태로</button>
+</div>
+
+<div class="phone" id="phone">
+  <div class="status"><span id="clock">17:20</span><span>● ▲ ▮</span></div>
+  <div class="noti" id="noti"><b>운동 플래너</b> · 지금<br><span id="notiText"></span></div>
+
+  <div class="body" id="scr"></div>
+
+  <div class="tabs" id="tabs">
+    <button data-t="today"><span class="ic">◎</span>오늘</button>
+    <button data-t="plan"><span class="ic">▦</span>플랜</button>
+    <button data-t="rec"><span class="ic">≡</span>기록</button>
+    <button data-t="set"><span class="ic">⚙</span>내 설정</button>
+  </div>
+
+  <div class="sheet" id="sheet"><div class="in" id="sheetIn"></div></div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+const C = { run: '#B85E3E', swim: '#35779D', gym: '#7558A7' };
+const SOFT = { run: '#F8EDE7', swim: '#E6F0F6', gym: '#EFEAF6' };
+const DN = ['일','월','화','수','목','금','토'];
+const NAME = { run: '러닝', swim: '수영', gym: '헬스' };
+const $ = id => document.getElementById(id);
+
+// 이번 주 월요일 기준 샘플 계획 (오늘 = 시연용으로 이번 주 월요일)
+const today = new Date(); today.setHours(0,0,0,0);
+const mon = new Date(today); mon.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+const dayOf = i => { const d = new Date(mon); d.setDate(mon.getDate() + i); return d; };
+const TODAY = 0; // 시연에서 오늘 = 월요일
+
+let S;
+function initState() {
+  S = {
+    tab: 'today', planMode: 'week', planDay: TODAY, recMode: 'week', open: '', review: false,
+    started: false, replan: null, stars: 0, sent: false,
+    sessions: [
+      { id: 1, d: 0, a: 'gym',  part: '가슴·팔', s: '07:00', m: 60, done: true },
+      { id: 2, d: 0, a: 'run',  s: '18:00', m: 40, done: false, out: true },
+      { id: 3, d: 1, a: 'swim', s: '07:00', m: 50, done: false },
+      { id: 4, d: 2, a: 'swim', part: '강습', s: '19:00', m: 60, done: false, fixed: true },
+      { id: 5, d: 3, a: 'gym',  part: '등', s: '07:00', m: 60, done: false },
+      { id: 6, d: 4, a: 'swim', part: '강습', s: '19:00', m: 60, done: false, fixed: true },
+      { id: 7, d: 5, a: 'gym',  part: '하체', s: '10:00', m: 60, done: false },
+      { id: 8, d: 6, a: 'run',  s: '09:00', m: 50, done: false, out: true },
+    ],
+    past: [
+      { d: -1, a: 'run', m: 45 }, { d: -2, a: 'gym', part: '등', m: 60 }, { d: -3, a: 'swim', m: 50 },
+      { d: -5, a: 'swim', part: '강습', m: 60 }, { d: -6, a: 'gym', part: '가슴·팔', m: 55 }, { d: -7, a: 'swim', part: '강습', m: 60 },
+      { d: -9, a: 'gym', part: '하체', m: 60 }, { d: -10, a: 'run', m: 40 }, { d: -12, a: 'swim', part: '강습', m: 60 },
+    ],
+  };
+}
+initState();
+
+const end = (s) => { const [h, m] = s.s.split(':').map(Number); const t = h * 60 + m + s.m; return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
+const nm = s => NAME[s.a] + (s.part ? ' · ' + s.part : '');
+const md = d => (d.getMonth() + 1) + '/' + d.getDate();
+const chip = s => `<span class="chip" style="color:${C[s.a]};background:${SOFT[s.a]}">${s.out ? '실외' : '실내'}</span>`;
+
+function render() {
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === S.tab));
+  const scr = $('scr');
+  scr.innerHTML = S.review ? reviewHTML() : ({ today: todayHTML, plan: planHTML, rec: recHTML, set: setHTML })[S.tab]();
+  scr.scrollTop = 0;
+  bind();
+}
+
+/* ───────── 오늘 ───────── */
+function todayHTML() {
+  const d = dayOf(TODAY);
+  const list = S.sessions.filter(s => s.d === TODAY);
+  const left = list.filter(s => !s.done);
+  const next = left[0];
+  const nextAfter = S.sessions.find(s => s.d > TODAY && !s.done);
+  let hero;
+  if (next) {
+    hero = `<div class="hero">
+      <div class="lbl">${S.started ? '운동 중 · 17:30에 시작했어요' : '다음 운동 · 40분 뒤 시작이에요'}</div>
+      <div class="big">${nm(next)}</div>
+      <div class="time">${next.s}–${end(next)} · ${next.out ? '실외' : '실내'}</div>
+      <div class="lbl" style="margin-top:10px">🔔 시작 30분 전에 알려드려요</div>
+      <div class="btns">
+        ${S.started ? `<button class="go" id="finish">운동 끝</button><button class="sec" id="cancelStart">시작 취소</button>`
+                    : `<button class="go" id="start">운동 시작</button><button class="sec" id="move" data-id="${next.id}">시간 변경</button><button class="sec" id="rest">오늘은 쉬기</button>`}
+      </div></div>`;
+  } else {
+    hero = `<div class="hero"><div class="big">잘했어요!<br>오늘 할 운동을 다 했어요</div>
+      <div class="lbl">${nextAfter ? `다음은 ${DN[dayOf(nextAfter.d).getDay()]}요일 ${nextAfter.s} ${nm(nextAfter)}` : '이번 주 남은 운동이 없어요'}</div></div>`;
+  }
+  const goals = [['gym', '헬스', 3], ['swim', '수영', 2], ['run', '러닝', 1]];
+  const all = [...S.sessions.filter(s => s.done)];
+  const goalHTML = goals.map(([a, label, need]) => {
+    const have = all.filter(s => s.a === a).length;
+    return `<div class="goal"><span class="row"><span class="dot" style="background:${C[a]}"></span>${label}</span><b>${have} / ${need}회</b></div>
+      <div class="bar"><div style="width:${Math.min(100, have / need * 100)}%;background:${C[a]}"></div></div>`;
+  }).join('');
+  return `
+    <div class="titlerow"><h1>오늘</h1><button class="link" style="font-size:20px" title="운동 전 알림 설정">🔔</button></div>
+    <p class="sub">${d.getMonth() + 1}월 ${d.getDate()}일 ${DN[d.getDay()]}요일 · ${list.length}개 · ${list.reduce((a, s) => a + s.m, 0)}분</p>
+    ${S.replan ? `<div class="replan"><b>다시 짠 계획이 있어요</b><div class="small" style="margin-top:4px">${S.replan.why}</div><button class="link" id="seeReplan">플랜에서 보기 →</button></div>` : ''}
+    ${hero}
+    <div class="h2">오늘 한 운동</div>
+    <div class="card">${list.filter(s => s.done).map(s => `<div class="item"><span class="dot" style="background:${C[s.a]}"></span><span class="n">${nm(s)}</span><span class="small">${s.s} · ${s.m}분 ✓</span></div>`).join('') || '<div class="small">기록이 아직 없어요</div>'}</div>
+    <div class="h2">이번 주의 리듬 <button class="link" id="toPlan">이번 주 계획 보기</button></div>
+    <div class="card">${goalHTML}</div>`;
+}
+
+/* ───────── 플랜 ───────── */
+function slotHTML(s) {
+  return `<div class="slot ${s.done ? 'done' : ''} ${s.moved ? 'moved' : ''}" data-id="${s.id}">
+    <span class="dot" style="background:${C[s.a]}"></span>
+    <span class="n">${nm(s)}${s.fixed ? ' <span class="chip" style="background:#F0F2EC;color:#66736B">고정 일정</span>' : ''}${s.moved ? ' <span class="chip" style="background:#F4EDDC;color:#896022">자동 변경</span>' : ''}</span>
+    <span class="t">${s.s}–${end(s)}${s.done ? ' · 완료' : ''}</span></div>`;
+}
+function planHTML() {
+  const days = [...Array(7).keys()];
+  const head = `<div class="titlerow"><h1>플랜</h1><button class="link" id="toSet">조건 수정</button></div>
+    <p class="sub">내 생활에 맞춘 일주일 · ${mon.getFullYear()}년 ${mon.getMonth() + 1}월</p>`;
+  const replan = S.replan ? `<div class="replan"><b>다시 짠 계획</b><div class="small" style="margin:4px 0 8px">${S.replan.why}</div>
+      ${S.replan.diff}<button class="btn primary" id="acceptReplan">이걸로 바꾸기</button><button class="btn ghost" id="keepPlan">지금 계획 유지</button></div>` : '';
+  const seg = `<div class="seg"><button data-m="week" class="${S.planMode === 'week' ? 'on' : ''}">주간 전체</button><button data-m="day" class="${S.planMode === 'day' ? 'on' : ''}">하루씩</button></div>`;
+  let body;
+  if (S.planMode === 'week') {
+    body = days.map(i => {
+      const d = dayOf(i); const list = S.sessions.filter(s => s.d === i).sort((a, b) => a.s.localeCompare(b.s));
+      return `<div class="day"><div class="dh ${i === TODAY ? 'today' : ''}">${d.getDate()}일 ${DN[d.getDay()]}요일${i === TODAY ? ' · 오늘' : ''}</div>
+        ${list.map(slotHTML).join('') || '<div class="small" style="padding:4px 2px">쉬는 날이에요</div>'}</div>`;
+    }).join('');
+  } else {
+    const list = S.sessions.filter(s => s.d === S.planDay).sort((a, b) => a.s.localeCompare(b.s));
+    body = `<div class="days7">${days.map(i => `<button data-d="${i}" class="${i === S.planDay ? 'on' : ''}">${DN[dayOf(i).getDay()]}<br>${dayOf(i).getDate()}</button>`).join('')}</div>
+      ${list.map(slotHTML).join('') || '<div class="card small">쉬는 날이에요</div>'}`;
+  }
+  return head + replan + seg + body + `<div class="ok">✓ 내 조건을 모두 지켰어요<div class="small" style="font-weight:400;margin-top:2px">운동 횟수 · 회복 간격 · 가능한 시간</div></div>
+    <button class="btn ghost" style="margin-top:14px">다음 주 보기</button>`;
+}
+
+/* ───────── 기록 ───────── */
+function recHTML() {
+  const week = S.recMode === 'week';
+  const done = S.sessions.filter(s => s.done).map(s => ({ d: s.d, a: s.a, part: s.part, m: s.m }));
+  const list = week ? done : [...done, ...S.past];
+  const total = list.reduce((a, s) => a + s.m, 0);
+  return `<h1>기록</h1><p class="sub">꾸준함이 쌓이는 곳</p>
+    <div class="seg"><button data-r="week" class="${week ? 'on' : ''}">이번 주</button><button data-r="month" class="${!week ? 'on' : ''}">이번 달</button></div>
+    <div class="metrics"><div class="metric"><div class="small">완료한 운동</div><div class="v">${list.length}<span class="small"> 회</span></div></div>
+      <div class="metric"><div class="small">총 운동 시간</div><div class="v">${total}<span class="small"> 분</span></div></div></div>
+    <div class="h2">운동 기록</div>
+    <div class="card">${list.sort((a, b) => b.d - a.d).map(s => { const d = dayOf(s.d);
+      return `<div class="item"><span class="t">${md(d)} ${DN[d.getDay()]}</span><span class="dot" style="background:${C[s.a]}"></span><span class="n">${NAME[s.a]}${s.part ? ' · ' + s.part : ''}</span><span class="small">${s.m}분 · 완료</span></div>`; }).join('')}</div>
+    <button class="btn ghost" style="margin-top:14px">+ 운동 직접 기록</button>
+    <div class="h2">기록을 가져오는 곳</div>
+    <div class="card"><div class="row"><b style="flex:1">삼성헬스 (Health Connect)</b><span class="chip" style="background:#E9EFE5;color:#235D48">연결됨</span></div>
+      <div class="small" style="margin-top:8px">앱을 열 때와 운동이 끝나고 30분 뒤에 맞춰요. 걷기와 일립티컬은 운동 횟수에 포함하지 않아요.</div>
+      <button class="btn ghost" id="sync">지금 맞추기</button></div>`;
+}
+
+/* ───────── 내 설정 ───────── */
+function setItem(key, title, summary, more, action = '수정') {
+  return `<div class="set ${S.open === key ? 'open' : ''}" data-k="${key}"><div class="hd">${title}<span>${S.open === key ? '접기' : action}</span></div>
+    <div class="small" style="margin-top:6px">${summary}</div><div class="more">${more}</div></div>`;
+}
+function setHTML() {
+  return `<h1>내 설정</h1><p class="sub">나에게 맞는 운동 리듬</p>
+    <div class="goals" id="goalsCard"><div class="hd row" style="justify-content:space-between"><b style="font-size:15px">운동 목표</b><span class="small" style="color:#235D48;font-weight:600">수정</span></div>
+      <div class="row" style="margin-top:12px;align-items:flex-start">
+        <div class="g"><div class="small">헬스</div><span class="num">3</span> <span class="small">회 / 주</span></div>
+        <div class="g"><div class="small">수영</div><span class="num">2</span> <span class="small">회 / 주</span></div>
+        <div class="g"><div class="small">러닝</div><span class="num">1</span> <span class="small">회 / 주</span></div></div>
+      <div class="small" style="color:#235D48;font-weight:600;margin-top:8px">헬스 하체는 주 1회</div></div>
+    ${setItem('time', '가능한 시간', '평일 07:00–08:30, 18:00–21:00<br>주말 09:00–12:00', '시간 칸을 누르면 다이얼로 시작·끝 시각을 고쳐요.')}
+    ${setItem('fixed', '고정 일정', '수영 강습 · 수·금 19:00–20:00', '고정 일정은 계획을 짤 때 가장 먼저 넣어요.')}
+    ${setItem('off', '못 하는 날', '헬스장 휴무 · 매월 둘째·넷째 일요일', '헬스장 휴무, 출장처럼 운동을 못 하는 날을 넣어요.')}
+    ${setItem('rest', '회복·배치 조건', '하체 한 날과 다음 날은 러닝 안 함<br>헬스는 가슴·팔 → 등 번갈아', '하루 최대 2개 · 운동 사이 1시간', '자세히')}
+    ${setItem('out', '실외 운동 조건', '비·눈 오면 실외 운동 안 함 · 미세먼지 나쁨이면 안 함<br>날씨 예보: 오늘 05:30에 받았어요', '앱을 열 때, 매일 아침 5시 반쯤, 실외 운동 3시간 전·1시간 전에 받아요. 날씨에 걸리면 남은 계획을 바로 바꾸고 알려 줘요.<br><br><span class="small">Weather data by Open-Meteo.com (CC BY 4.0)</span>')}
+    <button class="btn ghost" id="openReview" style="margin-top:22px">후기 쓰기</button>
+    <div class="small" style="text-align:center;margin-top:12px">더 보기</div>`;
+}
+
+/* ───────── 후기 쓰기 ───────── */
+function reviewHTML() {
+  if (S.sent) return `<h1>후기 쓰기</h1><p class="sub">써 주신 후기는 앱 만드는 사람만 봐요</p>
+    <div class="card"><b>고마워요! 후기 잘 받았어요</b><div class="small" style="margin-top:6px">더 나은 운동 플래너를 만드는 데 쓸게요</div></div>
+    <button class="btn primary" id="closeReview" style="margin-top:18px">돌아가기</button>`;
+  return `<h1>후기 쓰기</h1><p class="sub">써 주신 후기는 앱 만드는 사람만 봐요</p>
+    <div class="card"><div class="ask" style="margin-top:0">앱은 어땠어요?</div>
+      <div>${[1,2,3,4,5].map(i => `<button class="star ${i <= S.stars ? 'on' : ''}" data-s="${i}">${i <= S.stars ? '★' : '☆'}</button>`).join('')}</div>
+      <div class="small">${S.stars ? '별 ' + S.stars + '개' : '별을 눌러 점수를 골라 주세요'}</div>
+      <div class="ask">좋았던 점, 불편했던 점</div><textarea maxlength="2000" placeholder="예: 비 오는 날 계획이 알아서 바뀌어서 편했어요"></textarea>
+      <div class="ask">이름 (안 써도 돼요)</div><input class="txt" maxlength="40"></div>
+    <div style="margin-top:18px"><button class="btn primary" id="sendReview" ${S.stars ? '' : 'disabled'}>후기 보내기</button>
+      <button class="btn ghost" id="closeReview">취소</button></div>`;
+}
+
+/* ───────── 창·알림 ───────── */
+function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove('show'), 2200); }
+function noti(t, onClick) { $('notiText').innerHTML = t; const e = $('noti'); e.classList.add('show'); e.onclick = () => { e.classList.remove('show'); onClick && onClick(); };
+  clearTimeout(noti.h); noti.h = setTimeout(() => e.classList.remove('show'), 5000); }
+function closeSheet() { $('sheet').classList.remove('show'); }
+function openMove(id) {
+  const s = S.sessions.find(x => x.id === id);
+  const hours = ['17:00', '18:00', '19:00', '20:00', '21:00']; let pick = s.s;
+  const draw = () => {
+    $('sheetIn').innerHTML = `<b style="font-size:18px">${nm(s)} 시간 변경</b><div class="small" style="margin-top:4px">지금 ${DN[dayOf(s.d).getDay()]}요일 ${s.s}–${end(s)}</div>
+      <div class="wheel"><div class="col"><div class="on">${DN[dayOf(s.d).getDay()]} ${md(dayOf(s.d))}</div></div>
+      <div class="col">${hours.map(h => `<div class="${h === pick ? 'on' : ''}" data-h="${h}">${h}</div>`).join('')}</div></div>
+      <div class="small">내 조건을 지키는 시간만 나와요</div>
+      <button class="btn primary" id="doMove">바꾸기</button><button class="btn ghost" id="closeSheet">닫기</button>`;
+    $('sheetIn').querySelectorAll('[data-h]').forEach(e => e.onclick = () => { pick = e.dataset.h; draw(); });
+    $('doMove').onclick = () => { s.s = pick; closeSheet(); render(); toast(`${nm(s)}을 ${pick}로 옮겼어요`); };
+    $('closeSheet').onclick = closeSheet;
+  };
+  draw(); $('sheet').classList.add('show');
+}
+
+/* ───────── 이벤트 ───────── */
+function bind() {
+  const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
+  on('start', () => { S.started = true; render(); });
+  on('cancelStart', () => { S.started = false; render(); });
+  on('finish', () => { const s = S.sessions.find(x => x.d === TODAY && !x.done); s.done = true; S.started = false; render(); toast('기록 확인: 삼성헬스 기록과 맞춰요'); });
+  on('move', e => openMove(Number(e.currentTarget.dataset.id)));
+  on('rest', () => { S.sessions = S.sessions.filter(x => !(x.d === TODAY && !x.done)); render(); toast('오늘은 쉬어요. 남은 계획을 다시 짰어요'); });
+  on('toPlan', () => { S.tab = 'plan'; render(); });
+  on('seeReplan', () => { S.tab = 'plan'; render(); });
+  on('toSet', () => { S.tab = 'set'; render(); });
+  on('acceptReplan', () => { S.replan.apply(); S.replan = null; render(); toast('계획을 바꿨어요'); });
+  on('keepPlan', () => { S.replan = null; render(); });
+  on('sync', () => toast('삼성헬스 기록을 맞췄어요'));
+  on('openReview', () => { S.review = true; S.sent = false; S.stars = 0; render(); });
+  on('closeReview', () => { S.review = false; render(); });
+  on('sendReview', () => { const b = $('sendReview'); b.textContent = '보내는 중…'; b.disabled = true; setTimeout(() => { S.sent = true; render(); }, 800); });
+  on('goalsCard', () => toast('운동별 주 횟수를 + / − 로 고쳐요'));
+  document.querySelectorAll('[data-s]').forEach(e => e.onclick = () => { S.stars = Number(e.dataset.s); render(); });
+  document.querySelectorAll('[data-m]').forEach(e => e.onclick = () => { S.planMode = e.dataset.m; render(); });
+  document.querySelectorAll('[data-d]').forEach(e => e.onclick = () => { S.planDay = Number(e.dataset.d); render(); });
+  document.querySelectorAll('[data-r]').forEach(e => e.onclick = () => { S.recMode = e.dataset.r; render(); });
+  document.querySelectorAll('.set').forEach(e => e.onclick = () => { S.open = S.open === e.dataset.k ? '' : e.dataset.k; render(); });
+  document.querySelectorAll('.slot').forEach(e => e.onclick = () => { const s = S.sessions.find(x => x.id === Number(e.dataset.id)); if (!s.done && !s.fixed) openMove(s.id); else toast(s.done ? '이미 한 운동이에요' : '고정 일정은 내 설정에서 바꿔요'); });
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; S.review = false; render(); });
+$('sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
+
+/* 장면: 비 예보 → 오늘 18시 러닝을 화요일 18시로 옮기고 알림 */
+$('demoRain').onclick = () => {
+  const run = S.sessions.find(s => s.id === 2 && !s.done);
+  if (!run) { toast('오늘 러닝이 없어요. 처음 상태로 돌린 뒤 해 보세요'); return; }
+  run.d = 1; run.s = '18:00'; run.moved = true;
+  S.tab = 'plan'; S.planMode = 'week'; render();
+  noti('<b>날씨 때문에 계획을 바꿨어요</b><br>오늘 18:00 러닝 시간에 비 예보가 있어 러닝을 화요일 18:00로 옮겼어요');
+};
+/* 장면: 기록이 들어오면 오늘 러닝이 완료로 */
+$('demoRecord').onclick = () => {
+  const run = S.sessions.find(s => s.d === TODAY && !s.done);
+  if (!run) { toast('오늘 남은 운동이 없어요'); return; }
+  run.done = true; S.started = false; S.tab = 'today'; render();
+  noti(`<b>운동을 기록했어요</b><br>삼성헬스 ${NAME[run.a]} 기록으로 오늘 ${nm(run)}을 완료했어요`);
+};
+$('demoReset').onclick = () => { initState(); $('noti').classList.remove('show'); closeSheet(); render(); toast('처음 상태로 돌렸어요'); };
+
+render();
+</script>
+</body>
+</html>
