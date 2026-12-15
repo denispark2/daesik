@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>조건 추가 시연</title>
+<style>
+:root{--bg:#F6F7F3;--card:#fff;--ink:#202E28;--sub:#56665D;--line:#E0E6DE;--edge:#D9E1D6;--ok:#235D48;--soft:#F0F2EC;--mint:#E8F1E3;--miss:#B93A32;--edge2:#C8DCCB}
+*{box-sizing:border-box;margin:0}
+body{background:#E4E8E0;color:var(--ink);font:14px/1.5 "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;display:flex;justify-content:center;padding:24px 0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;text-align:left}
+button:focus-visible,input:focus-visible,.dial:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+.phone{position:relative;width:390px;max-width:100%;height:800px;background:var(--bg);border-radius:28px;overflow:hidden;box-shadow:0 12px 40px #173e3226}
+.screen{height:100%;overflow-y:auto;padding:26px 18px 120px}
+h1{font-size:28px;font-weight:800;letter-spacing:-.03em}
+.note{font-size:12px;color:var(--sub);margin-top:4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:16px;margin-top:18px}
+.card h2{font-size:15px}
+.row{display:flex;width:100%;align-items:center;gap:10px;padding:13px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row b{flex:1;font-weight:500}
+.row span{font-size:12px;color:var(--sub);white-space:nowrap}
+.pill{display:block;width:100%;min-height:44px;border-radius:9px;background:var(--ok);color:#fff;font-weight:700;text-align:center;margin-top:8px}
+.pill.ghost{background:#fff;color:var(--ok);border:1px solid var(--line)}
+.bar{position:absolute;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--edge);padding:8px 18px 16px}
+.dim{position:absolute;inset:0;background:#14241d80;display:flex;align-items:center;justify-content:center;padding:18px}
+.dialog{width:100%;max-height:100%;background:#fff;border-radius:20px;display:flex;flex-direction:column}
+.dialog header{padding:20px 20px 6px}
+.dialog header h2{font-size:18px}
+.back{font-size:13px;color:var(--ok);font-weight:700;padding:4px 0}
+.body{overflow-y:auto;padding:4px 20px 12px}
+.dialog footer{display:flex;gap:6px;justify-content:flex-end;padding:8px 14px 14px}
+.dialog footer button{padding:10px 14px;font-weight:700;color:var(--ok);border-radius:9px}
+.dialog footer button:disabled{color:#A9B4AC;cursor:default}
+.dialog footer .del{color:var(--miss);margin-right:auto}
+.kind{display:block;width:100%;border:1px solid var(--edge);border-radius:11px;padding:12px 14px;margin-top:8px}
+.kind strong{display:flex;align-items:center;gap:6px;font-size:14.5px}
+.kind small{display:block;font-size:12px;color:var(--sub);margin-top:2px}
+.new{font-size:10px;font-weight:700;background:var(--mint);color:var(--ok);border-radius:99px;padding:2px 7px}
+.ask{font-weight:600;margin:14px 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;border:1px solid var(--edge);border-radius:11px;padding:10px 12px;color:var(--sub)}
+.chip.on{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:700}
+.part{display:flex;align-items:center;gap:6px;padding:5px 0}
+.part b{flex:1;font-weight:600}
+.part button{width:36px;height:36px;border-radius:99px;background:var(--soft);text-align:center;font-weight:700}
+.part button:disabled{opacity:.35;cursor:default}
+.own{display:flex;gap:6px;margin-top:8px}
+.own input{flex:1;min-width:0;border:1px solid var(--edge);border-radius:9px;padding:9px 12px}
+.own button{border:1px solid var(--line);border-radius:9px;padding:0 14px;color:var(--ok);font-weight:700}
+.hint{font-size:12px;color:var(--sub);margin-top:8px}
+.say{background:var(--mint);border:1px solid var(--edge2);border-radius:11px;padding:12px 14px;margin-top:16px}
+.say p{font-weight:700;color:#224B39}
+.say .ex{font-size:12px;color:var(--sub);margin-top:8px}
+.say .line{font-size:13px;margin-top:3px}
+.say s{color:var(--sub)}
+.dial{height:120px;overflow-y:auto;scroll-snap-type:y mandatory;text-align:center;border:1px solid var(--edge);border-radius:11px;scrollbar-width:none;-webkit-mask:linear-gradient(transparent,#000 35%,#000 65%,transparent);mask:linear-gradient(transparent,#000 35%,#000 65%,transparent)}
+.dial div{height:40px;line-height:40px;scroll-snap-align:center;font-size:17px;font-weight:600}
+.dial::before,.dial::after{content:"";display:block;height:40px}
+.toast{position:absolute;left:18px;right:18px;bottom:24px;background:#173E32;color:#fff;border-radius:11px;padding:12px 14px;font-size:13px}
+[hidden]{display:none!important}
+@media(max-width:430px){body{padding:0}.phone{width:100%;height:100vh;height:100dvh;border-radius:0}}
+</style>
+</head>
+<body>
+<main class="phone">
+  <div class="screen">
+    <h1>내 설정</h1>
+    <p class="note" id="status"></p>
+    <section class="card">
+      <h2>회복·배치 조건</h2>
+      <div id="list"></div>
+      <button class="pill ghost" id="add">+ 조건 추가</button>
+    </section>
+    <p class="note" style="margin-top:14px">시연 화면이야. 목록과 예시 요일은 보여주기용이고 실제 앱 계획은 안 바뀌어.</p>
+  </div>
+  <div class="bar" id="bar" hidden>
+    <button class="pill" id="save">저장하고 다시 짜기</button>
+    <button class="pill ghost" id="undo">바꾼 것 취소</button>
+  </div>
+  <div class="dim" id="dim" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dt">
+    <header><button class="back" id="back">‹ 종류 다시 고르기</button><h2 id="dt"></h2></header>
+    <div class="body" id="body"></div>
+    <footer><button class="del" id="del">삭제</button><button id="close">닫기</button><button id="ok">저장</button></footer>
+  </div></div>
+  <div class="toast" id="toast" role="status" hidden></div>
+</main>
+<script>
+const $=id=>document.getElementById(id), esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const KINDS=[
+ ['alt','부위 번갈아 하기','가슴·팔 한 다음엔 등, 그다음엔 다시 가슴·팔',1],
+ ['same','같은 날 같은 운동 안 하기','수영 강습 있는 날엔 자유수영 안 넣기',1],
+ ['rest','이 운동 한 뒤 다른 운동 쉬기','하체 한 날과 다음 날은 러닝 안 넣기'],
+ ['gap','같은 운동 사이 띄우기','하체는 24시간 이상 띄우기'],
+ ['count','주 몇 회','하체는 주 1회만']];
+const WORK=['헬스','러닝','자유수영','수영 강습'];
+const SAME=['헬스','러닝','수영 전체','자유수영'];
+const TARGET=['헬스','헬스 하체','헬스 가슴·팔','헬스 등','러닝','수영 전체','자유수영','수영 강습'];
+const PARTS={'헬스':['가슴·팔','등','하체','어깨']};
+const FRESH={alt:{w:'헬스',p:[]},same:{w:'수영 전체'},rest:{a:'헬스 하체',d:1,b:'러닝'},gap:{w:'헬스 하체',h:24},count:{w:'헬스 하체',min:1,max:1}};
+const copy=o=>JSON.parse(JSON.stringify(o));
+let saved=[{k:'rest',a:'헬스 하체',d:1,b:'러닝'},{k:'alt',w:'헬스',p:['가슴·팔','등']},{k:'gap',w:'헬스 하체',h:24}];
+let rules=copy(saved), cur=null, at=-1, timer;
+
+const say=r=>({
+ alt:()=>`${r.w} ${r.p.join(' → ')} 번갈아`,
+ same:()=>`${r.w} 하루 한 번만`,
+ rest:()=>`${r.a} 한 ${['날엔','날과 다음 날엔','날부터 2일 뒤까지','날부터 3일 뒤까지'][r.d]} ${r.b} 안 함`,
+ gap:()=>`${r.w} 사이 ${r.h}시간 이상`,
+ count:()=>r.max==null?`${r.w} 주 ${r.min}회 이상`:r.min===r.max?`${r.w} 주 ${r.max}회`:r.min?`${r.w} 주 ${r.min}~${r.max}회`:`${r.w} 주 최대 ${r.max}회`
+}[r.k]());
+
+function problem(r){
+ if(r.k==='alt'&&rules.some((x,i)=>i!==at&&x.k==='alt'&&x.w===r.w))return `${r.w} 번갈아 하기가 이미 있어. 목록에서 그 줄을 눌러 고쳐 줘.`;
+ if(r.k==='alt'&&r.p.length<2)return '부위를 2개 이상 골라 줘.';
+ if(rules.some((x,i)=>i!==at&&say(x)===say(r)))return '똑같은 조건이 이미 있어.';
+ return '';
+}
+function example(r){
+ if(r.k==='alt'){const n=[0,1,2,3].map(i=>r.p[i%r.p.length]);
+  return ['다음 '+r.w+'부터 이 순서로 들어가',n.map(esc).join(' → '),'주가 바뀌어도 마지막에 한 부위 다음부터 이어져']}
+ if(r.k==='same')return r.w==='수영 전체'
+  ?['예시: 수요일에 수영 강습(고정)이 있으면','수 19:00 수영 강습 · <s>수 12:00 자유수영</s>','자유수영은 다른 날로 가. 고정 일정은 그대로 둬']
+  :['예시: 토요일에 자리가 두 개 있어도',`토 10:00 ${esc(r.w)} · <s>토 16:00 ${esc(r.w)}</s>`,'두 번째 자리엔 다른 운동을 넣거나 비워 둬'];
+ return [];
+}
+const chips=(name,opts,val,label=x=>x)=>`<div class="chips">${opts.map((o,i)=>`<button class="chip ${o===val?'on':''}" aria-pressed="${o===val}" data-set="${name}" data-i="${i}">${esc(label(o))}</button>`).join('')}</div>`;
+const OPT={};
+const pick=(name,opts,val,label)=>{OPT[name]=opts;return chips(name,opts,val,label)};
+const ask=t=>`<p class="ask">${t}</p>`;
+
+function form(r){
+ if(r.k==='alt'){
+  const left=(PARTS[r.w]||[]).filter(p=>!r.p.includes(p));
+  return ask('운동')+pick('w',WORK,r.w)+ask('할 순서')+
+   (r.p.length?r.p.map((p,i)=>`<div class="part"><b>${i+1}. ${esc(p)}</b><button data-mv="${i},-1" aria-label="${esc(p)} 위로" ${i?'':'disabled'}>↑</button><button data-mv="${i},1" aria-label="${esc(p)} 아래로" ${i<r.p.length-1?'':'disabled'}>↓</button><button data-rm="${i}" aria-label="${esc(p)} 빼기">✕</button></div>`).join(''):'<p class="hint" style="margin-top:0">아래에서 부위를 순서대로 눌러 줘</p>')+
+   (left.length?'<p class="hint" style="margin-bottom:6px">부위 넣기</p><div class="chips">'+left.map(p=>`<button class="chip" data-add="${esc(p)}">+ ${esc(p)}</button>`).join('')+'</div>':'')+
+   `<div class="own"><input id="own" maxlength="12" placeholder="직접 쓰기" aria-label="부위 직접 쓰기"><button id="ownadd">넣기</button></div>`;
+ }
+ if(r.k==='same')return ask('하루에 한 번만 할 운동')+pick('w',SAME,r.w)+(r.w==='수영 전체'?'<p class="hint">강습과 자유수영을 같은 운동으로 봐</p>':'');
+ if(r.k==='rest')return ask('이 운동을 하면')+pick('a',TARGET,r.a)+ask('언제까지')+pick('d',[0,1,2,3],r.d,d=>d?`다음 ${d}일까지`:'그날만')+ask('이 운동을 쉬기')+pick('b',TARGET,r.b);
+ if(r.k==='gap')return ask('운동')+pick('w',TARGET,r.w)+ask('최소 몇 시간 띄울까')+`<div class="dial" id="dial" tabindex="0" aria-label="띄울 시간">${Array.from({length:168},(_,i)=>`<div>${i+1}시간</div>`).join('')}</div>`;
+ return ask('운동')+pick('w',TARGET,r.w)+ask('주 최소')+pick('min',[0,1,2,3,4,5,6,7],r.min,n=>n+'회')+ask('주 최대')+pick('max',[null,1,2,3,4,5,6,7],r.max,n=>n==null?'상한 없음':n+'회');
+}
+function preview(){
+ const bad=problem(cur), e=example(cur), need=cur.k==='alt'&&cur.p.length<2;
+ $('say').innerHTML=`<p>${bad?esc(bad):esc(say(cur))}</p>`+(!need&&e.length?`<div class="ex">${esc(e[0])}</div><div class="line">${e[1]}</div><div class="ex" style="margin-top:3px">${esc(e[2])}</div>`:'');
+ $('ok').disabled=!!bad;
+}
+function dialog(){
+ $('dim').hidden=false;
+ const choosing=!cur;
+ $('back').hidden=choosing||at>=0; $('del').hidden=at<0; $('ok').hidden=choosing;
+ $('dt').textContent=choosing?'어떤 조건을 넣을까?':KINDS.find(k=>k[0]===cur.k)[1];
+ const top=$('body').scrollTop;
+ $('body').innerHTML=choosing
+  ?KINDS.map(k=>`<button class="kind" data-kind="${k[0]}"><strong>${k[1]}${k[3]?'<span class="new">새로 추가</span>':''}</strong><small>예: ${k[2]}</small></button>`).join('')
+  :form(cur)+'<div class="say" id="say"></div>';
+ $('body').scrollTop=top;
+ if(!choosing)preview();
+ const d=$('dial');
+ if(d){d.scrollTop=(cur.h-1)*40;d.onscroll=()=>{cur.h=Math.max(1,Math.min(168,Math.round(d.scrollTop/40)+1));preview()}}
+ const o=$('own');
+ if(o){$('ownadd').onclick=()=>{const v=o.value.trim();if(v&&!cur.p.includes(v)){cur.p.push(v);dialog()}};o.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('ownadd').click()}}
+}
+function draw(){
+ const changed=JSON.stringify(rules)!==JSON.stringify(saved);
+ $('list').innerHTML=rules.map((r,i)=>`<button class="row" data-edit="${i}"><b>${esc(say(r))}</b><span>수정</span></button>`).join('')||'<p class="hint">조건이 없어요</p>';
+ $('bar').hidden=!changed;
+ $('status').textContent=changed?'아직 저장 안 했어요. 아래 저장 버튼을 눌러야 반영돼요':'조건을 누르면 고칠 수 있어요';
+}
+function shut(){$('dim').hidden=true;cur=null;at=-1;draw()}
+function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,2500)}
+
+$('add').onclick=()=>{cur=null;at=-1;$('body').scrollTop=0;dialog()};
+$('list').onclick=e=>{const b=e.target.closest('[data-edit]');if(b){at=+b.dataset.edit;cur=copy(rules[at]);dialog()}};
+$('body').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.kind){cur={k:d.kind,...copy(FRESH[d.kind])};dialog();$('body').scrollTop=0}
+ else if(d.set){const v=OPT[d.set][+d.i];if(cur.k==='alt'&&d.set==='w'&&v!==cur.w)cur.p=[];cur[d.set]=v;
+  if(cur.k==='count'&&cur.max!=null&&cur.max<cur.min){if(d.set==='min')cur.max=cur.min;else cur.min=cur.max}
+  dialog()}
+ else if(d.add){cur.p.push(d.add);dialog()}
+ else if(d.rm){cur.p.splice(+d.rm,1);dialog()}
+ else if(d.mv){const[i,m]=d.mv.split(',').map(Number);cur.p.splice(i+m,0,cur.p.splice(i,1)[0]);dialog()}
+};
+$('back').onclick=()=>{cur=null;dialog()};
+$('close').onclick=shut;
+$('del').onclick=()=>{rules.splice(at,1);shut()};
+$('ok').onclick=()=>{if(at<0)rules.push(cur);else rules[at]=cur;shut()};
+$('save').onclick=()=>{saved=copy(rules);draw();toast('저장했어요. 실제 앱에서는 여기서 남은 계획을 다시 짜요')};
+$('undo').onclick=()=>{rules=copy(saved);draw()};
+document.onkeydown=e=>{if(e.key==='Escape'&&!$('dim').hidden)shut()};
+draw();
+</script>
+</body>
+</html>
