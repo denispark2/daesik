@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>조건 추가 시연</title>
+<title>운동 규칙 시연</title>
 <style>
 :root{--bg:#F6F7F3;--card:#fff;--ink:#202E28;--sub:#56665D;--line:#E0E6DE;--edge:#D9E1D6;--ok:#235D48;--soft:#F0F2EC;--mint:#E8F1E3;--miss:#B93A32;--edge2:#C8DCCB}
 *{box-sizing:border-box;margin:0}
 body{background:#E4E8E0;color:var(--ink);font:14px/1.5 "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;display:flex;justify-content:center;padding:24px 0}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;text-align:left}
-button:focus-visible,input:focus-visible,.dial:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
 .phone{position:relative;width:390px;max-width:100%;height:800px;background:var(--bg);border-radius:28px;overflow:hidden;box-shadow:0 12px 40px #173e3226}
 .screen{height:100%;overflow-y:auto;padding:26px 18px 120px}
 h1{font-size:28px;font-weight:800;letter-spacing:-.03em}
@@ -28,16 +28,11 @@ h1{font-size:28px;font-weight:800;letter-spacing:-.03em}
 .dialog{width:100%;max-height:100%;background:#fff;border-radius:20px;display:flex;flex-direction:column}
 .dialog header{padding:20px 20px 6px}
 .dialog header h2{font-size:18px}
-.back{font-size:13px;color:var(--ok);font-weight:700;padding:4px 0}
 .body{overflow-y:auto;padding:4px 20px 12px}
 .dialog footer{display:flex;gap:6px;justify-content:flex-end;padding:8px 14px 14px}
 .dialog footer button{padding:10px 14px;font-weight:700;color:var(--ok);border-radius:9px}
 .dialog footer button:disabled{color:#A9B4AC;cursor:default}
 .dialog footer .del{color:var(--miss);margin-right:auto}
-.kind{display:block;width:100%;border:1px solid var(--edge);border-radius:11px;padding:12px 14px;margin-top:8px}
-.kind strong{display:flex;align-items:center;gap:6px;font-size:14.5px}
-.kind small{display:block;font-size:12px;color:var(--sub);margin-top:2px}
-.new{font-size:10px;font-weight:700;background:var(--mint);color:var(--ok);border-radius:99px;padding:2px 7px}
 .ask{font-weight:600;margin:14px 0 6px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{font-size:13px;border:1px solid var(--edge);border-radius:11px;padding:10px 12px;color:var(--sub)}
@@ -53,14 +48,14 @@ h1{font-size:28px;font-weight:800;letter-spacing:-.03em}
 .say{background:var(--mint);border:1px solid var(--edge2);border-radius:11px;padding:12px 14px;margin-top:16px}
 .say p{font-weight:700;color:#224B39}
 .say .ex{font-size:12px;color:var(--sub);margin-top:8px}
-.say .line{font-size:13px;margin-top:3px}
-.say s{color:var(--sub)}
-.dial{height:120px;overflow-y:auto;scroll-snap-type:y mandatory;text-align:center;border:1px solid var(--edge);border-radius:11px;scrollbar-width:none;-webkit-mask:linear-gradient(transparent,#000 35%,#000 65%,transparent);mask:linear-gradient(transparent,#000 35%,#000 65%,transparent)}
-.dial div{height:40px;line-height:40px;scroll-snap-align:center;font-size:17px;font-weight:600}
-.dial::before,.dial::after{content:"";display:block;height:40px}
 .toast{position:absolute;left:18px;right:18px;bottom:24px;background:#173E32;color:#fff;border-radius:11px;padding:12px 14px;font-size:13px}
 [hidden]{display:none!important}
 @media(max-width:430px){body{padding:0}.phone{width:100%;height:100vh;height:100dvh;border-radius:0}}
+.goal{background:var(--mint);border-color:var(--edge2)}
+.nums{display:flex;gap:14px;margin-top:10px}.nums div{flex:1;font-size:12px;color:var(--sub)}.nums b{font-size:26px;color:var(--ok);margin-right:4px}
+.set{padding:13px 0;border-bottom:1px solid var(--line)}.set h2,.sec{font-size:14px;font-weight:800}.set p{font-size:12px;color:var(--sub);margin-top:4px}
+.sec{margin-top:16px}.sec+.hint{margin-top:2px}
+.link{color:var(--ok);font-weight:700;font-size:13px;padding:10px 0}
 </style>
 </head>
 <body>
@@ -68,19 +63,31 @@ h1{font-size:28px;font-weight:800;letter-spacing:-.03em}
   <div class="screen">
     <h1>내 설정</h1>
     <p class="note" id="status"></p>
-    <section class="card">
-      <h2>회복·배치 조건</h2>
+    <section class="card goal"><h2>운동 목표</h2>
+      <div class="nums"><div>헬스<br><b>5</b>회 / 주</div><div>러닝<br><b>1</b>회 / 주</div><div>수영<br><b>2</b>회 / 주</div></div>
+      <p class="note" style="color:var(--ok);font-weight:700;margin-top:10px">헬스 중 하체는 주 1회</p></section>
+    <div class="set" style="margin-top:6px"><h2>가능한 시간</h2><p>평일 18:00 – 21:00 · 주말 09:00 – 19:00</p></div>
+    <div class="set"><h2>고정 일정</h2><p>수·금 19:00 수영 강습</p></div>
+    <div class="set"><h2>못 하는 날</h2><p>헬스장 휴무, 출장처럼 운동을 못 하는 날</p></div>
+    <section class="card" style="margin:14px 0">
+      <h2>운동 규칙</h2>
+      <p class="sec">순서</p>
+      <div id="order"></div>
+      <p class="sec">쉬기</p>
       <div id="list"></div>
-      <button class="pill ghost" id="add">+ 조건 추가</button>
+      <button class="link" id="add">+ 쉬기 추가</button>
+      <p class="sec">하루 최대</p>
+      <div class="part"><b id="daymax"></b><button id="dm" aria-label="줄이기">−</button><button id="dp" aria-label="늘리기">+</button></div>
     </section>
-    <p class="note" style="margin-top:14px">시연 화면이야. 목록과 예시 요일은 보여주기용이고 실제 앱 계획은 안 바뀌어.</p>
+    <div class="set" style="border-top:1px solid var(--line)"><h2>실외 운동 조건</h2><p>비·눈 절대 안 함</p></div>
+    <p class="note" style="margin-top:14px">시연 화면이야. 「운동 규칙」만 눌러 볼 수 있고, 적힌 값은 예시야.</p>
   </div>
   <div class="bar" id="bar" hidden>
     <button class="pill" id="save">저장하고 다시 짜기</button>
     <button class="pill ghost" id="undo">바꾼 것 취소</button>
   </div>
   <div class="dim" id="dim" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dt">
-    <header><button class="back" id="back">‹ 종류 다시 고르기</button><h2 id="dt"></h2></header>
+    <header><h2 id="dt"></h2></header>
     <div class="body" id="body"></div>
     <footer><button class="del" id="del">삭제</button><button id="close">닫기</button><button id="ok">저장</button></footer>
   </div></div>
@@ -88,116 +95,80 @@ h1{font-size:28px;font-weight:800;letter-spacing:-.03em}
 </main>
 <script>
 const $=id=>document.getElementById(id), esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const KINDS=[
- ['order','운동 순서 정하기','헬스 가슴·팔 → 헬스 등 → 러닝 순서로 돌아가며',1],
- ['same','같은 날 같은 운동 안 하기','수영 강습 있는 날엔 자유수영 안 넣기',1],
- ['rest','이 운동 한 뒤 다른 운동 쉬기','하체 한 날과 다음 날은 러닝 안 넣기'],
- ['gap','같은 운동 사이 띄우기','하체는 24시간 이상 띄우기'],
- ['count','주 몇 회','하체는 주 1회만']];
-const WORK=['헬스','러닝','자유수영'];
-const SAME=['헬스','러닝','수영 전체','자유수영'];
-const TARGET=['헬스','헬스 하체','헬스 가슴·팔','헬스 등','러닝','수영 전체','자유수영','수영 강습'];
-const PARTS={'헬스':['가슴·팔','등','하체','어깨']};
-const FRESH={order:{w:'헬스',p:[]},same:{w:'수영 전체'},rest:{a:'헬스 하체',d:1,b:'러닝'},gap:{w:'헬스 하체',h:24},count:{w:'헬스 하체',min:1,max:1}};
-const workOf=x=>WORK.find(w=>x===w||x.startsWith(w+' '));
 const copy=o=>JSON.parse(JSON.stringify(o));
-let saved=[{k:'rest',a:'헬스 하체',d:1,b:'러닝'},{k:'order',w:'헬스',p:['헬스 가슴·팔','헬스 등']},{k:'gap',w:'헬스 하체',h:24}];
-let rules=copy(saved), cur=null, at=-1, timer;
+const STEPS=['헬스','헬스 가슴·팔','헬스 등','헬스 하체','러닝','자유수영'];
+const WORK=['헬스','헬스 하체','헬스 가슴·팔','헬스 등','러닝','수영'];
+const SAME='또 같은 운동';
+let saved={order:['헬스 가슴·팔','헬스 등','헬스 하체'],rest:[{a:'헬스 하체',d:1,b:'러닝'},{a:'수영',d:0,b:'수영'}],max:2};
+let now=copy(saved), mode='', cur=null, at=-1, timer;
 
-const say=r=>({
- order:()=>{const ws=[...new Set(r.p.map(workOf))];return (ws.length===1&&r.p[0]!==ws[0]?ws[0]+' '+r.p.map(x=>x.slice(ws[0].length+1)).join(' → '):r.p.join(' → '))+' 순서로'},
- same:()=>`${r.w} 하루 한 번만`,
- rest:()=>`${r.a} 한 ${['날엔','날과 다음 날엔','날부터 2일 뒤까지','날부터 3일 뒤까지'][r.d]} ${r.b} 안 함`,
- gap:()=>`${r.w} 사이 ${r.h}시간 이상`,
- count:()=>r.max==null?`${r.w} 주 ${r.min}회 이상`:r.min===r.max?`${r.w} 주 ${r.max}회`:r.min?`${r.w} 주 ${r.min}~${r.max}회`:`${r.w} 주 최대 ${r.max}회`
-}[r.k]());
+const short=x=>x.replace(/^헬스 /,'');
+const sayOrder=p=>p.every(x=>x.startsWith('헬스 '))?'헬스 '+p.map(short).join(' → '):p.join(' → ');
+const sayRest=r=>r.a===r.b?(r.d?`${short(r.a)} 이틀 연속 안 하기`:`${short(r.a)} 하루 한 번만`):`${short(r.a)} 한 날${r.d?'과 다음 날':''}은 ${short(r.b)} 안 하기`;
 
-function problem(r){
- if(r.k==='order'){
-  const taken=r.p.map(workOf).find(w=>rules.some((x,i)=>i!==at&&x.k==='order'&&x.p.some(y=>workOf(y)===w)));
-  if(taken)return `${taken} 순서가 이미 있어. 목록에서 그 줄을 눌러 고쳐 줘.`;
-  if(r.p.length<2)return '2개 이상 골라 줘.';
+function bad(){
+ if(mode==='order')return cur.length<2?'2개 이상 골라 줘':'';
+ return now.rest.some((x,i)=>i!==at&&x.a===cur.a&&x.b===cur.b)?'이미 있는 쉬기야. 목록에서 그 줄을 눌러 고쳐 줘':'';
+}
+const chip=(set,v,on,label=v)=>`<button class="chip ${on?'on':''}" aria-pressed="${on}" data-set="${set}" data-v="${esc(v)}">${esc(label)}</button>`;
+function form(){
+ if(mode==='order'){
+  const whole=cur.includes('헬스'), some=cur.some(x=>x.startsWith('헬스 '));
+  const left=STEPS.filter(x=>!cur.includes(x)&&!(x==='헬스'&&some)&&!(x.startsWith('헬스 ')&&whole));
+  return (cur.map((p,i)=>`<div class="part"><b>${i+1}. ${esc(p)}</b><button data-mv="${i},-1" aria-label="${esc(p)} 위로" ${i?'':'disabled'}>↑</button><button data-mv="${i},1" aria-label="${esc(p)} 아래로" ${i<cur.length-1?'':'disabled'}>↓</button><button data-rm="${i}" aria-label="${esc(p)} 빼기">✕</button></div>`).join('')||'<p class="hint">할 순서대로 눌러 줘</p>')
+   +'<p class="ask">넣기</p><div class="chips">'+left.map(p=>`<button class="chip" data-add="${esc(p)}">+ ${esc(p)}</button>`).join('')+'</div>'
+   +(whole?'':'<div class="own"><input id="own" maxlength="12" placeholder="헬스 부위 직접 쓰기 (예: 어깨)" aria-label="헬스 부위 직접 쓰기"><button id="ownadd">넣기</button></div>');
  }
- if(rules.some((x,i)=>i!==at&&say(x)===say(r)))return '똑같은 조건이 이미 있어.';
- return '';
+ const same=cur.a===cur.b;
+ return '<p class="ask">이 운동을 하면</p><div class="chips">'+WORK.map(x=>chip('a',x,x===cur.a)).join('')+'</div>'
+  +'<p class="ask">언제까지</p><div class="chips">'+chip('d',0,!cur.d,'그날만')+chip('d',1,!!cur.d,'다음 날까지')+'</div>'
+  +'<p class="ask">이 운동은 안 하기</p><div class="chips">'+chip('b',cur.a,same,SAME)+WORK.filter(x=>x!==cur.a).map(x=>chip('b',x,x===cur.b)).join('')+'</div>';
 }
-function example(r){
- if(r.k==='order'){const n=Array.from({length:r.p.length+1},(_,i)=>r.p[i%r.p.length]);
-  return ['이 순서로 돌아가며 들어가',n.map(esc).join(' → ')+' …','날씨 때문에 못 하거나 주 횟수를 다 채운 운동은 건너뛰고 다음 것을 넣어. 주가 바뀌어도 이어져']}
- if(r.k==='same')return r.w==='수영 전체'
-  ?['예시: 수요일에 수영 강습(고정)이 있으면','수 19:00 수영 강습 · <s>수 12:00 자유수영</s>','자유수영은 다른 날로 가. 고정 일정은 그대로 둬']
-  :['예시: 토요일에 자리가 두 개 있어도',`토 10:00 ${esc(r.w)} · <s>토 16:00 ${esc(r.w)}</s>`,'두 번째 자리엔 다른 운동을 넣거나 비워 둬'];
- return [];
-}
-const chips=(name,opts,val,label=x=>x)=>`<div class="chips">${opts.map((o,i)=>`<button class="chip ${o===val?'on':''}" aria-pressed="${o===val}" data-set="${name}" data-i="${i}">${esc(label(o))}</button>`).join('')}</div>`;
-const OPT={};
-const pick=(name,opts,val,label)=>{OPT[name]=opts;return chips(name,opts,val,label)};
-const ask=t=>`<p class="ask">${t}</p>`;
-
-function form(r){
- if(r.k==='order'){
-  const whole=r.p.includes(r.w), some=r.p.some(x=>x.startsWith(r.w+' '));
-  const left=whole?[]:[...(some?[]:[r.w]),...(PARTS[r.w]||[]).map(x=>r.w+' '+x).filter(x=>!r.p.includes(x))];
-  return ask('할 순서')+
-   (r.p.length?r.p.map((p,i)=>`<div class="part"><b>${i+1}. ${esc(p)}</b><button data-mv="${i},-1" aria-label="${esc(p)} 위로" ${i?'':'disabled'}>↑</button><button data-mv="${i},1" aria-label="${esc(p)} 아래로" ${i<r.p.length-1?'':'disabled'}>↓</button><button data-rm="${i}" aria-label="${esc(p)} 빼기">✕</button></div>`).join(''):'<p class="hint" style="margin-top:0">아래에서 할 순서대로 눌러 줘</p>')+
-   ask('넣을 운동')+pick('w',WORK,r.w)+
-   (left.length?'<div class="chips" style="margin-top:10px">'+left.map(p=>`<button class="chip" data-add="${esc(p)}">+ ${esc(p===r.w&&PARTS[r.w]?p+' (부위 안 나눔)':p)}</button>`).join('')+'</div>':'')+
-   (whole?`<p class="hint">이미 넣은 운동이야</p>`:`<div class="own"><input id="own" maxlength="12" placeholder="${esc(r.w)} 부위·종류 직접 쓰기" aria-label="부위나 종류 직접 쓰기"><button id="ownadd">넣기</button></div>`)+
-   '<p class="hint">수영 강습 같은 고정 일정은 정해진 시각 그대로라 순서에서 빠져</p>';
- }
- if(r.k==='same')return ask('하루에 한 번만 할 운동')+pick('w',SAME,r.w)+(r.w==='수영 전체'?'<p class="hint">강습과 자유수영을 같은 운동으로 봐</p>':'');
- if(r.k==='rest')return ask('이 운동을 하면')+pick('a',TARGET,r.a)+ask('언제까지')+pick('d',[0,1,2,3],r.d,d=>d?`다음 ${d}일까지`:'그날만')+ask('이 운동을 쉬기')+pick('b',TARGET,r.b);
- if(r.k==='gap')return ask('운동')+pick('w',TARGET,r.w)+ask('최소 몇 시간 띄울까')+`<div class="dial" id="dial" tabindex="0" aria-label="띄울 시간">${Array.from({length:168},(_,i)=>`<div>${i+1}시간</div>`).join('')}</div>`;
- return ask('운동')+pick('w',TARGET,r.w)+ask('주 최소')+pick('min',[0,1,2,3,4,5,6,7],r.min,n=>n+'회')+ask('주 최대')+pick('max',[null,1,2,3,4,5,6,7],r.max,n=>n==null?'상한 없음':n+'회');
-}
-function preview(){
- const bad=problem(cur), e=example(cur), need=cur.k==='order'&&cur.p.length<2;
- $('say').innerHTML=`<p>${bad?esc(bad):esc(say(cur))}</p>`+(!need&&e.length?`<div class="ex">${esc(e[0])}</div><div class="line">${e[1]}</div><div class="ex" style="margin-top:3px">${esc(e[2])}</div>`:'');
- $('ok').disabled=!!bad;
+function say(){
+ const b=bad();
+ if(b)return `<p>${b}</p>`;
+ if(mode==='order')return `<p>${esc(sayOrder(cur))}</p><div class="ex">끝까지 가면 처음부터 다시. 날씨나 쉬기에 걸리거나 주 횟수를 다 채운 운동은 건너뛰어</div>`;
+ return `<p>${esc(sayRest(cur))}</p>`+(cur.a==='수영'&&cur.b==='수영'&&!cur.d?'<div class="ex">수영 강습이 있는 날엔 자유수영을 안 넣어</div>':'');
 }
 function dialog(){
- $('dim').hidden=false;
- const choosing=!cur;
- $('back').hidden=choosing||at>=0; $('del').hidden=at<0; $('ok').hidden=choosing;
- $('dt').textContent=choosing?'어떤 조건을 넣을까?':KINDS.find(k=>k[0]===cur.k)[1];
+ $('dim').hidden=false; $('del').hidden=mode==='order'?!now.order.length:at<0;
+ $('dt').textContent=mode==='order'?'운동 순서':'쉬기';
  const top=$('body').scrollTop;
- $('body').innerHTML=choosing
-  ?KINDS.map(k=>`<button class="kind" data-kind="${k[0]}"><strong>${k[1]}${k[3]?'<span class="new">새로 추가</span>':''}</strong><small>예: ${k[2]}</small></button>`).join('')
-  :form(cur)+'<div class="say" id="say"></div>';
- $('body').scrollTop=top;
- if(!choosing)preview();
- const d=$('dial');
- if(d){d.scrollTop=(cur.h-1)*40;d.onscroll=()=>{cur.h=Math.max(1,Math.min(168,Math.round(d.scrollTop/40)+1));preview()}}
+ $('body').innerHTML=form()+`<div class="say">${say()}</div>`;
+ $('body').scrollTop=top; $('ok').disabled=!!bad();
  const o=$('own');
- if(o){$('ownadd').onclick=()=>{const t=o.value.trim(),v=cur.w+' '+t;if(t&&!cur.p.includes(v)){cur.p.push(v);dialog()}};o.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('ownadd').click()}}
+ if(o){$('ownadd').onclick=()=>{const t=o.value.trim(),v='헬스 '+t;if(t&&!cur.includes(v)){cur.push(v);dialog()}};o.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('ownadd').click()}}
 }
 function draw(){
- const changed=JSON.stringify(rules)!==JSON.stringify(saved);
- $('list').innerHTML=rules.map((r,i)=>`<button class="row" data-edit="${i}"><b>${esc(say(r))}</b><span>수정</span></button>`).join('')||'<p class="hint">조건이 없어요</p>';
+ const changed=JSON.stringify(now)!==JSON.stringify(saved);
+ $('order').innerHTML=now.order.length?`<button class="row"><b>${esc(sayOrder(now.order))}</b><span>수정</span></button>`:'<button class="link">+ 순서 정하기</button>';
+ $('list').innerHTML=now.rest.map((r,i)=>`<button class="row" data-edit="${i}"><b>${esc(sayRest(r))}</b><span>수정</span></button>`).join('');
+ $('daymax').textContent=`운동 ${now.max}개`; $('dm').disabled=now.max<=1; $('dp').disabled=now.max>=4;
  $('bar').hidden=!changed;
- $('status').textContent=changed?'아직 저장 안 했어요. 아래 저장 버튼을 눌러야 반영돼요':'조건을 누르면 고칠 수 있어요';
+ $('status').textContent=changed?'아직 저장 안 했어요. 아래 저장 버튼을 눌러야 반영돼요':'나에게 맞는 운동 리듬';
 }
-function shut(){$('dim').hidden=true;cur=null;at=-1;draw()}
-function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,2500)}
-
-$('add').onclick=()=>{cur=null;at=-1;$('body').scrollTop=0;dialog()};
-$('list').onclick=e=>{const b=e.target.closest('[data-edit]');if(b){at=+b.dataset.edit;cur=copy(rules[at]);dialog()}};
+function open_(m,c,i=-1){mode=m;cur=c;at=i;dialog();$('body').scrollTop=0}
+function shut(){$('dim').hidden=true;draw()}
+$('order').onclick=e=>{if(e.target.closest('button'))open_('order',copy(now.order))};
+$('add').onclick=()=>open_('rest',{a:'헬스',d:0,b:'헬스'});
+$('list').onclick=e=>{const b=e.target.closest('[data-edit]');if(b)open_('rest',copy(now.rest[+b.dataset.edit]),+b.dataset.edit)};
+$('dm').onclick=()=>{now.max--;draw()}; $('dp').onclick=()=>{now.max++;draw()};
 $('body').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
- if(d.kind){cur={k:d.kind,...copy(FRESH[d.kind])};dialog();$('body').scrollTop=0}
- else if(d.set){const v=OPT[d.set][+d.i];cur[d.set]=v;
-  if(cur.k==='count'&&cur.max!=null&&cur.max<cur.min){if(d.set==='min')cur.max=cur.min;else cur.min=cur.max}
-  dialog()}
- else if(d.add){cur.p.push(d.add);dialog()}
- else if(d.rm){cur.p.splice(+d.rm,1);dialog()}
- else if(d.mv){const[i,m]=d.mv.split(',').map(Number);cur.p.splice(i+m,0,cur.p.splice(i,1)[0]);dialog()}
+ if(d.set){const same=cur.a===cur.b;
+  if(d.set==='d')cur.d=+d.v;else cur[d.set]=d.v;
+  if(d.set==='a'&&same)cur.b=cur.a}
+ else if(d.add)cur.push(d.add);
+ else if(d.rm)cur.splice(+d.rm,1);
+ else if(d.mv){const[i,m]=d.mv.split(',').map(Number);cur.splice(i+m,0,cur.splice(i,1)[0])}
+ else return;
+ dialog();
 };
-$('back').onclick=()=>{cur=null;dialog()};
 $('close').onclick=shut;
-$('del').onclick=()=>{rules.splice(at,1);shut()};
-$('ok').onclick=()=>{if(at<0)rules.push(cur);else rules[at]=cur;shut()};
-$('save').onclick=()=>{saved=copy(rules);draw();toast('저장했어요. 실제 앱에서는 여기서 남은 계획을 다시 짜요')};
-$('undo').onclick=()=>{rules=copy(saved);draw()};
+$('del').onclick=()=>{if(mode==='order')now.order=[];else now.rest.splice(at,1);shut()};
+$('ok').onclick=()=>{if(mode==='order')now.order=cur;else if(at<0)now.rest.push(cur);else now.rest[at]=cur;shut()};
+$('save').onclick=()=>{saved=copy(now);draw();clearTimeout(timer);$('toast').textContent='저장했어요. 실제 앱에서는 여기서 남은 계획을 다시 짜요';$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,2500)};
+$('undo').onclick=()=>{now=copy(saved);draw()};
 document.onkeydown=e=>{if(e.key==='Escape'&&!$('dim').hidden)shut()};
 draw();
 </script>
