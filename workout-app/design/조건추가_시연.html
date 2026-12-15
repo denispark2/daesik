@@ -51,6 +51,10 @@ h1{font-size:28px;font-weight:800;letter-spacing:-.03em}
 .toast{position:absolute;left:18px;right:18px;bottom:24px;background:#173E32;color:#fff;border-radius:11px;padding:12px 14px;font-size:13px}
 [hidden]{display:none!important}
 @media(max-width:430px){body{padding:0}.phone{width:100%;height:100vh;height:100dvh;border-radius:0}}
+.dial{height:120px;overflow-y:auto;scroll-snap-type:y mandatory;text-align:center;border:1px solid var(--edge);border-radius:11px;margin-top:8px;scrollbar-width:none}
+.dial div{height:40px;line-height:40px;scroll-snap-align:center;font-size:17px;font-weight:600}
+.dial::before,.dial::after{content:"";display:block;height:40px}
+#gap{border-top:0}
 .goal{background:var(--mint);border-color:var(--edge2)}
 .nums{display:flex;gap:14px;margin-top:10px}.nums div{flex:1;font-size:12px;color:var(--sub)}.nums b{font-size:26px;color:var(--ok);margin-right:4px}
 .set{padding:13px 0;border-bottom:1px solid var(--line)}.set h2,.sec{font-size:14px;font-weight:800}.set p{font-size:12px;color:var(--sub);margin-top:4px}
@@ -76,6 +80,8 @@ h1{font-size:28px;font-weight:800;letter-spacing:-.03em}
       <p class="sec">쉬기</p>
       <div id="list"></div>
       <button class="link" id="add">+ 쉬기 추가</button>
+      <p class="sec">운동 사이</p>
+      <button class="row" id="gap"><b id="gapv"></b><span>수정</span></button>
       <p class="sec">하루 최대</p>
       <div class="part"><b id="daymax"></b><button id="dm" aria-label="줄이기">−</button><button id="dp" aria-label="늘리기">+</button></div>
     </section>
@@ -99,19 +105,23 @@ const copy=o=>JSON.parse(JSON.stringify(o));
 const STEPS=['헬스','헬스 가슴·팔','헬스 등','헬스 하체','러닝','자유수영'];
 const WORK=['헬스','헬스 하체','헬스 가슴·팔','헬스 등','러닝','수영'];
 const SAME='또 같은 운동';
-let saved={order:['헬스 가슴·팔','헬스 등','헬스 하체'],rest:[{a:'헬스 하체',d:1,b:'러닝'},{a:'수영',d:0,b:'수영'}],max:2};
+let saved={order:['헬스 가슴·팔','헬스 등','헬스 하체'],rest:[{a:'헬스 하체',d:1,b:'러닝'},{a:'수영',d:0,b:'수영'}],gap:180,max:2};
 let now=copy(saved), mode='', cur=null, at=-1, timer;
 
+const hm=m=>m?[m>=60?Math.floor(m/60)+'시간':'',m%60?m%60+'분':''].filter(Boolean).join(' '):'';
+const sayGap=m=>m?`${hm(m)} 이상 쉬기`:'안 쉬어도 됨';
 const short=x=>x.replace(/^헬스 /,'');
 const sayOrder=p=>p.every(x=>x.startsWith('헬스 '))?'헬스 '+p.map(short).join(' → '):p.join(' → ');
 const sayRest=r=>r.a===r.b?(r.d?`${short(r.a)} 이틀 연속 안 하기`:`${short(r.a)} 하루 한 번만`):`${short(r.a)} 한 날${r.d?'과 다음 날':''}은 ${short(r.b)} 안 하기`;
 
 function bad(){
+ if(mode==='gap')return '';
  if(mode==='order')return cur.length<2?'2개 이상 골라 줘':'';
  return now.rest.some((x,i)=>i!==at&&x.a===cur.a&&x.b===cur.b)?'이미 있는 쉬기야. 목록에서 그 줄을 눌러 고쳐 줘':'';
 }
 const chip=(set,v,on,label=v)=>`<button class="chip ${on?'on':''}" aria-pressed="${on}" data-set="${set}" data-v="${esc(v)}">${esc(label)}</button>`;
 function form(){
+ if(mode==='gap')return `<div class="dial" id="dial" tabindex="0" aria-label="운동 사이 쉬는 시간">${Array.from({length:13},(_,i)=>`<div>${hm(i*30)||'0분'}</div>`).join('')}</div>`;
  if(mode==='order'){
   const whole=cur.includes('헬스'), some=cur.some(x=>x.startsWith('헬스 '));
   const left=STEPS.filter(x=>!cur.includes(x)&&!(x==='헬스'&&some)&&!(x.startsWith('헬스 ')&&whole));
@@ -127,15 +137,18 @@ function form(){
 function say(){
  const b=bad();
  if(b)return `<p>${b}</p>`;
+ if(mode==='gap')return `<p>${sayGap(cur)}</p><div class="ex">하루에 운동이 2개면 앞 운동이 끝나고 이만큼 쉰 뒤에 다음 운동을 넣어</div>`;
  if(mode==='order')return `<p>${esc(sayOrder(cur))}</p><div class="ex">끝까지 가면 처음부터 다시. 날씨나 쉬기에 걸리거나 주 횟수를 다 채운 운동은 건너뛰어</div>`;
  return `<p>${esc(sayRest(cur))}</p>`+(cur.a==='수영'&&cur.b==='수영'&&!cur.d?'<div class="ex">수영 강습이 있는 날엔 자유수영을 안 넣어</div>':'');
 }
 function dialog(){
- $('dim').hidden=false; $('del').hidden=mode==='order'?!now.order.length:at<0;
- $('dt').textContent=mode==='order'?'운동 순서':'쉬기';
+ $('dim').hidden=false; $('del').hidden=mode==='gap'||(mode==='order'?!now.order.length:at<0);
+ $('dt').textContent={order:'운동 순서',rest:'쉬기',gap:'운동 사이'}[mode];
  const top=$('body').scrollTop;
  $('body').innerHTML=form()+`<div class="say">${say()}</div>`;
  $('body').scrollTop=top; $('ok').disabled=!!bad();
+ const w=$('dial');
+ if(w){w.scrollTop=cur/30*40;w.onscroll=()=>{cur=Math.max(0,Math.min(12,Math.round(w.scrollTop/40)))*30;document.querySelector('.say').innerHTML=say()}}
  const o=$('own');
  if(o){$('ownadd').onclick=()=>{const t=o.value.trim(),v='헬스 '+t;if(t&&!cur.includes(v)){cur.push(v);dialog()}};o.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('ownadd').click()}}
 }
@@ -143,6 +156,7 @@ function draw(){
  const changed=JSON.stringify(now)!==JSON.stringify(saved);
  $('order').innerHTML=now.order.length?`<button class="row"><b>${esc(sayOrder(now.order))}</b><span>수정</span></button>`:'<button class="link">+ 순서 정하기</button>';
  $('list').innerHTML=now.rest.map((r,i)=>`<button class="row" data-edit="${i}"><b>${esc(sayRest(r))}</b><span>수정</span></button>`).join('');
+ $('gapv').textContent=sayGap(now.gap);
  $('daymax').textContent=`운동 ${now.max}개`; $('dm').disabled=now.max<=1; $('dp').disabled=now.max>=4;
  $('bar').hidden=!changed;
  $('status').textContent=changed?'아직 저장 안 했어요. 아래 저장 버튼을 눌러야 반영돼요':'나에게 맞는 운동 리듬';
@@ -150,6 +164,7 @@ function draw(){
 function open_(m,c,i=-1){mode=m;cur=c;at=i;dialog();$('body').scrollTop=0}
 function shut(){$('dim').hidden=true;draw()}
 $('order').onclick=e=>{if(e.target.closest('button'))open_('order',copy(now.order))};
+$('gap').onclick=()=>open_('gap',now.gap);
 $('add').onclick=()=>open_('rest',{a:'헬스',d:0,b:'헬스'});
 $('list').onclick=e=>{const b=e.target.closest('[data-edit]');if(b)open_('rest',copy(now.rest[+b.dataset.edit]),+b.dataset.edit)};
 $('dm').onclick=()=>{now.max--;draw()}; $('dp').onclick=()=>{now.max++;draw()};
@@ -166,7 +181,7 @@ $('body').onclick=e=>{
 };
 $('close').onclick=shut;
 $('del').onclick=()=>{if(mode==='order')now.order=[];else now.rest.splice(at,1);shut()};
-$('ok').onclick=()=>{if(mode==='order')now.order=cur;else if(at<0)now.rest.push(cur);else now.rest[at]=cur;shut()};
+$('ok').onclick=()=>{if(mode==='order')now.order=cur;else if(mode==='gap')now.gap=cur;else if(at<0)now.rest.push(cur);else now.rest[at]=cur;shut()};
 $('save').onclick=()=>{saved=copy(now);draw();clearTimeout(timer);$('toast').textContent='저장했어요. 실제 앱에서는 여기서 남은 계획을 다시 짜요';$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,2500)};
 $('undo').onclick=()=>{now=copy(saved);draw()};
 document.onkeydown=e=>{if(e.key==='Escape'&&!$('dim').hidden)shut()};
