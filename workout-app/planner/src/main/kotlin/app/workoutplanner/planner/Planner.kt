@@ -252,10 +252,23 @@ internal class Planner(private val req: PlanRequest) {
         return abs(t - p) * 2 + if (t > p) 1 else 0
     }
 
+    /**
+     * 같은 운동끼리 띄울 날수에서 모자란 만큼 (주 2회 = 3일: 월·목, 3~4회 = 2일: 월·수·금). 지난주 기록·고정 일정과도 띄움.
+     * 고른 횟수만큼만 넣을 때만 봄 (12/15 사용자 결정). 빈 날을 채우는 예전 규칙은 어차피 매일 차서 그대로
+     */
+    private fun crowding(item: Item, placed: List<PlannedSession>): (Slot) -> Long {
+        if (r.fill.used) return { 0L }
+        val times = r.minimumRules.filter { r.matches(it.target, item.activity, item.part) }.maxOfOrNull { it.min } ?: return { 0L }
+        val apart = Math.round(7.0 / times).coerceAtMost(3)
+        val same = (req.recent + done + placed).filter { r.groupOf(it.activity) == r.groupOf(item.activity) }.map { it.date }
+        return { s -> same.minOfOrNull { abs(ChronoUnit.DAYS.between(it, s.session.date)) }?.let { (apart - it).coerceAtLeast(0) } ?: 0L }
+    }
+
     private fun preference(item: Item, placed: List<PlannedSession>): Comparator<Slot> {
         val all = done + placed
         fun load(s: Slot) = all.count { it.date == s.session.date }
-        val byDefault = compareBy<Slot>({ load(it) }, { it.session.date }, { windowRank(it) }, { timeRank(it) })
+        val crowded = crowding(item, placed)
+        val byDefault = compareBy<Slot>({ load(it) }, { crowded(it) }, { it.session.date }, { windowRank(it) }, { timeRank(it) })
         // 피할 조건이 적은 칸 → 덜 나쁜 칸 먼저
         fun hits(s: Slot) = logic.hits(s.session.activity, s.session.start, s.session.end)
         val avoidFirst = compareBy<Slot>({ hits(it).avoidCount }, { hits(it).badness })
@@ -264,6 +277,7 @@ internal class Planner(private val req: PlanRequest) {
             // 실외 운동은 같은 날이면 더 따뜻한 때
             logic.isOutdoor(item.activity) -> compareBy<Slot>(
                 { load(it) },
+                { crowded(it) },
                 { it.session.date },
                 { -(logic.minTemp(it.session.start, it.session.end) ?: Double.NEGATIVE_INFINITY) },
                 { windowRank(it) },

@@ -192,6 +192,35 @@ class OrderTest {
     }
 
     @Test
+    fun `새 사용자는 같은 운동을 띄워서 넣음`() {
+        val bad = mutableListOf<String>()
+        fun days(recent: List<PlannedSession> = emptyList(), fixed: List<FixedSession> = emptyList(), from: LocalDate? = null, rain: IntArray = intArrayOf(), vararg n: Pair<String, Int>): String {
+            val r = base.copy(
+                activities = base.activities.filter { a -> n.any { it.first == base.groupOf(a.id) } },
+                constraints = n.map { (g, c) -> CountRule(Target(group = g), c) }, fixed = fixed,
+                priority = listOf(run, gym, Target(activity = "FREE_SWIM")).filter { t -> n.any { it.first == base.groupOf(t.activity!!) } },
+                fill = FillRules.EXACT.copy(extraOrder = listOf("RUN", "GYM", "FREE_SWIM")),
+            )
+            val p = planWeek(PlanRequest(r, week, weather = wet(week, *rain), recent = recent, replanFrom = from?.atStartOfDay()))
+            if (p.unmet.isNotEmpty() || p.checks.any { it.status == CheckStatus.VIOLATED }) bad += "${n.toList()} ${p.unmet}"
+            return line(p).groupBy { r.groupOf(it.activity) }.toSortedMap().map { (g, l) -> g + l.joinToString("") { "월화수목금토일"[it.date.dayOfWeek.value - 1].toString() } }.joinToString(" ").also { println("띄우기 ${n.toList()} 비${rain.toList()} $it") }
+        }
+        assertEquals("헬스월목", days(n = arrayOf("헬스" to 2)))
+        assertEquals("헬스월수금", days(n = arrayOf("헬스" to 3)))
+        assertEquals("헬스월수금일", days(n = arrayOf("헬스" to 4)))
+        days(n = arrayOf("헬스" to 2, "러닝" to 1, "수영" to 2))
+        days(n = arrayOf("헬스" to 3, "러닝" to 3))
+        days(n = arrayOf("헬스" to 4, "러닝" to 2, "수영" to 2))
+        days(n = arrayOf("헬스" to 5, "러닝" to 2, "수영" to 2))
+        days(rain = intArrayOf(0, 3), n = arrayOf("헬스" to 2, "러닝" to 2))
+        // 지난주 일요일에 했으면 월요일부터 바로 안 함, 강습과도 띄움, 주 중간에 시작해도 횟수는 채움
+        assertEquals("헬스수토", days(recent = listOf(base.session("GYM", week.minusDays(1).atTime(10, 0), 60, done = true)), n = arrayOf("헬스" to 2)))
+        assertEquals("수영수토", days(fixed = listOf(FixedSession("SWIM_LESSON", WEDNESDAY, t(19), 60, "강습")), n = arrayOf("수영" to 2)))
+        assertEquals("헬스금일", days(from = week.plusDays(4), n = arrayOf("헬스" to 2)))
+        assertEquals(emptyList(), bad)
+    }
+
+    @Test
     fun `예전 규칙을 순서·쉬기로 옮김`() {
         val old = mine.copy(constraints = listOf(
             CountRule(Target(group = "헬스"), 5), CountRule(leg, 1, 1), AlternateRule("GYM", listOf("가슴·팔", "등")),
