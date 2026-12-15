@@ -50,6 +50,7 @@ object Summaries {
 
     /** "하체 운동 당일과 다음 날은 러닝 쉬기" */
     fun rests(r: Rules): List<String> = r.excludeRules.map { x ->
+        Reasons.sameRest(r, x, r.short(x.first))?.let { return@map it }
         val until = when (x.days) {
             0 -> "당일은"
             1 -> "당일과 다음 날은"
@@ -58,14 +59,21 @@ object Summaries {
         tr("${r.short(x.first)} 운동 $until ${r.short(x.then)} 쉬기", Reasons.restEn(r, x))
     }
 
-    /** 나머지 조건, 한 줄에 두 개씩: "하체 간격 24시간 이상 · 하루 최대 2개". 부위 주 횟수는 운동 목표에 보여서 뺌 */
+    /** 나머지 조건, 한 줄에 두 개씩: "하루 최대 2개 · 운동 사이 3시간". 부위 주 횟수는 운동 목표에 보여서 뺌 */
     fun limits(r: Rules): List<String> = buildList {
         r.gapRules.forEach { add(tr("${r.short(it.target)} 간격 ${it.hours}시간 이상", "${r.short(it.target)}: ${it.hours}+ h apart")) }
         r.countRules.filter { !isGoal(it) && (it.target.part == null || it.min == 0) }.forEach { add(Reasons.countRule(r, it)) }
         add(tr("하루 최대 ${r.day.maxSessions}개", "Up to ${plural(r.day.maxSessions, "workout")} per day"))
-        add(tr("운동 사이 ${r.day.minGapMinutes}분", "${r.day.minGapMinutes}+ min apart"))
+        add(tr("운동 사이 ${hoursText(r.day.minGapMinutes)}", "${hoursText(r.day.minGapMinutes)}+ apart"))
         add(tr("평일은 되도록 하루 1개", "One workout on weekdays when possible"))
     }.chunked(2).map { it.joinToString(" · ") }
+
+    private fun hoursText(min: Int): String = listOfNotNull(
+        (min / 60).takeIf { it > 0 }?.let { tr("${it}시간", "$it h") }, (min % 60).takeIf { it > 0 || min == 0 }?.let { tr("${it}분", "$it min") },
+    ).joinToString(" ")
+
+    /** 순서·쉬기·목표가 아니라 화면에서 고칠 곳이 없는 예전 규칙 (예: 주 최대 몇 회). 지우기만 함 */
+    fun isOld(c: Constraint) = !isGoal(c) && c !is OrderRule && c !is ExcludeRule && !(c is CountRule && c.target.part != null && c.min > 0)
 
     /** 오늘 화면 큰 제목: "저녁엔 가볍게 / 러닝". 1시간이 넘거나 부위를 정한 운동(하체)에는 '가볍게'를 안 붙임 */
     fun headline(s: PlannedSession): String {

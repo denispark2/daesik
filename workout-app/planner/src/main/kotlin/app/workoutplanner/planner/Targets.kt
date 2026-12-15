@@ -22,6 +22,9 @@ fun Rules.label(t: Target): String =
 val Rules.countRules: List<CountRule> get() = constraints.filterIsInstance<CountRule>()
 val Rules.gapRules: List<GapRule> get() = constraints.filterIsInstance<GapRule>()
 val Rules.excludeRules: List<ExcludeRule> get() = constraints.filterIsInstance<ExcludeRule>()
+/** 쉬기 「모든 운동 → 모든 운동, 다음 날까지」 = 격일 */
+internal val ExcludeRule.everyOtherDay: Boolean get() = first == ANY_WORKOUT && then == ANY_WORKOUT && days > 0
+
 val Rules.alternateRules: List<AlternateRule> get() = constraints.filterIsInstance<AlternateRule>()
 
 /** 주 최소 횟수가 있는 규칙 (진행 링·축하·최소 횟수 확인용). */
@@ -75,7 +78,8 @@ fun Rules.removeActivity(id: String): Rules {
     val groupsLeft = left.groups.toSet()
     fun alive(t: Target) = (t.activity == null || t.activity != id) && (t.group == null || t.group in groupsLeft)
     return left.copy(
-        constraints = constraints.filter { c -> c.targets.all(::alive) },
+        constraints = constraints.map { if (it is OrderRule) OrderRule(it.steps.filter(::alive)) else it }
+            .filter { c -> c.targets.all(::alive) && (c !is OrderRule || c.steps.size > 1) },
         priority = priority.filter(::alive),
         fill = fill.copy(extraOrder = fill.extraOrder.filter { it != id }),
         fixed = fixed.filter { it.activity != id },
@@ -100,6 +104,7 @@ fun Rules.describe(c: Constraint): String = when (c) {
     is GapRule -> Reasons.gapRule(this, c)
     is ExcludeRule -> Reasons.excludeRule(this, c)
     is AlternateRule -> Reasons.alternateRule(this, c)
+    is OrderRule -> Reasons.orderRule(this, c)
 }
 
 private fun norm(t: String) = t.lowercase().filter { it.isLetterOrDigit() }
@@ -135,13 +140,4 @@ fun Rules.alternate(sessions: List<PlannedSession>, recent: List<PlannedSession>
         out = fixed
     }
     return out
-}
-
-/** 주어진 운동 목록에서 규칙 대상 후보: 묶음, 운동(묶음과 이름이 다를 때), 운동+부위. */
-fun Rules.targetChoices(): List<Target> = buildList {
-    groups.forEach { add(Target(group = it)) }
-    activities.forEach { a ->
-        if (a.name != a.groupName) add(Target(activity = a.id))
-        a.parts.forEach { p -> add(Target(activity = a.id, part = p)) }
-    }
 }

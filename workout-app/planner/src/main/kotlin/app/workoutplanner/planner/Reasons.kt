@@ -33,6 +33,26 @@ object Reasons {
         return tr("$name ${c.parts.joinToString(" → ")} 번갈아", "$name: alternate ${c.parts.joinToString(" → ") { shownName(it) }}")
     }
 
+    /** "헬스 가슴·팔 → 등 → 하체", 운동이 섞이면 "헬스 → 러닝" */
+    fun orderRule(r: Rules, o: OrderRule): String {
+        val one = o.steps.mapNotNull { it.activity }.distinct().singleOrNull()
+        if (one == null || o.steps.any { it.part == null }) return o.steps.joinToString(" → ") { r.label(it) }
+        return tr("${shownName(r.def(one).name)} ", "${shownName(r.def(one).name)}: ") + o.steps.joinToString(" → ") { shownName(it.part.orEmpty()) }
+    }
+
+    /** 같은 운동 쉬기: "수영 하루 한 번만", "러닝 이틀 연속 안 하기", 모든 운동이면 "하루 걸러 운동하기". 다른 운동이면 null */
+    internal fun sameRest(r: Rules, x: ExcludeRule, name: String = r.label(x.first)): String? = when {
+        x.first != x.then && !r.sameTarget(x.first, x.then) -> null
+        x.first == ANY_WORKOUT -> when (x.days) {
+            0 -> tr("하루에 운동 하나만", "One workout a day")
+            1 -> tr("하루 걸러 운동하기 (운동한 다음 날은 쉬기)", "Every other day (rest the day after a workout)")
+            else -> tr("운동하고 ${x.days}일 쉬기", "Rest ${x.days} days after a workout")
+        }
+        x.days == 0 -> tr("$name 하루 한 번만", "$name: once a day")
+        x.days == 1 -> tr("$name 이틀 연속 안 하기", "$name: never two days in a row")
+        else -> tr("$name 하고 ${x.days}일은 $name 쉬기", "$name: ${x.days} days off in between")
+    }
+
     /** "헬스 주 5회 이상", "헬스 하체 주 2회 (최대 2회)", "러닝 주 1~3회", "요가 주 최대 2회" */
     fun countRule(r: Rules, c: CountRule): String {
         val name = r.label(c.target)
@@ -48,6 +68,7 @@ object Reasons {
 
     /** "헬스 하체 한 날·다음 날 러닝 안 함" */
     fun excludeRule(r: Rules, x: ExcludeRule): String {
+        sameRest(r, x)?.let { return it }
         val whenText = when (x.days) {
             0 -> "한 날"
             1 -> "한 날·다음 날"
@@ -57,7 +78,7 @@ object Reasons {
     }
 
     /** "No running on leg days or the day after" */
-    internal fun restEn(r: Rules, x: ExcludeRule) = "No ${word(r, x.then)} on ${word(r, x.first).let { if (it == "legs") "leg" else it }} days" + when (x.days) {
+    internal fun restEn(r: Rules, x: ExcludeRule) = "No ${word(r, x.then)} on ${word(r, x.first).let { when (it) { "legs" -> "leg"; "workouts" -> "workout"; else -> it } }} days" + when (x.days) {
         0 -> ""
         1 -> " or the day after"
         else -> " or the next ${x.days} days"

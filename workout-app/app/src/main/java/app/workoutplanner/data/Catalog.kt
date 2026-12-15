@@ -14,7 +14,9 @@ import app.workoutplanner.planner.countRules
 import app.workoutplanner.planner.excludeRules
 import app.workoutplanner.planner.gapRules
 import app.workoutplanner.planner.isKorean
+import app.workoutplanner.planner.order
 import app.workoutplanner.planner.removeActivity
+import app.workoutplanner.planner.simplified
 import app.workoutplanner.planner.tr
 import app.workoutplanner.planner.upsertActivity
 
@@ -54,6 +56,8 @@ object Catalog {
     const val CHEST = "가슴·팔"
     const val BACK = "등"
     val UPPER: List<String> get() = listOf(CHEST, BACK)
+    /** 순서 정하기에서 바로 고를 수 있는 헬스 부위 */
+    val GYM_PARTS: List<String> get() = UPPER + Migration.LEG
     val GYM: ActivityDef get() = ActivityDef(
         "GYM", "헬스", minutes = 60, healthTypes = listOf("STRENGTH_TRAINING", "WEIGHTLIFTING"),
     )
@@ -88,13 +92,14 @@ object Catalog {
             val n = if (a.id == "GYM" && p == Migration.LEG) 1 else 2
             if (out.countRules.none { it.target == t }) out = out.copy(constraints = out.constraints + CountRule(t, n, n) + GapRule(t, 24))
         }
-        if (a.id == "GYM" && UPPER.all { it in a.parts } && out.alternateRules.none { it.activity == "GYM" })
+        if (a.id == "GYM" && UPPER.all { it in a.parts } && out.order == null && out.alternateRules.none { it.activity == "GYM" })
             out = out.copy(constraints = out.constraints + AlternateRule("GYM", UPPER))
         val leg = Target(activity = "GYM", part = Migration.LEG)
         val run = Target(activity = "RUN")
         if (out.activities.any { it.id == "GYM" && Migration.LEG in it.parts } && out.activities.any { it.id == "RUN" } &&
             out.excludeRules.none { it.first == leg && it.then == run }
         ) out = out.copy(constraints = out.constraints + ExcludeRule(leg, run, 1))
+        out = out.simplified() // 번갈아·사이 간격 → 순서·쉬기 (12/15)
         if (resetOrders) return withDefaultOrders(out)
         if (a.id in fixedOnly || a.id in recordOnly) return out
         val newSlots = listOf(Target(activity = a.id)) + a.parts.filter { p -> out.countRules.any { it.target.part == p } }.map { Target(activity = a.id, part = it) }

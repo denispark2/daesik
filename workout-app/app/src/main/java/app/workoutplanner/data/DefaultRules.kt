@@ -13,6 +13,7 @@ import app.workoutplanner.planner.NthWeekday
 import app.workoutplanner.planner.Rules
 import app.workoutplanner.planner.Target
 import app.workoutplanner.planner.TimeWindow
+import app.workoutplanner.planner.simplified
 import java.time.DayOfWeek.FRIDAY
 import java.time.DayOfWeek.MONDAY
 import java.time.DayOfWeek.SATURDAY
@@ -63,5 +64,5 @@ object DefaultRules {
                 startOnTheHour = true,
             ),
         ),
-    )
+    ).simplified()
 }

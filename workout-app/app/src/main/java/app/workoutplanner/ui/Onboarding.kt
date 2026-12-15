@@ -37,8 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.workoutplanner.data.Catalog
 import app.workoutplanner.data.WorkoutModel
-import app.workoutplanner.planner.alternateRules
-import app.workoutplanner.planner.CountRule
+import app.workoutplanner.planner.order
+import app.workoutplanner.planner.withPartCount
 import app.workoutplanner.planner.DayLimits
 import app.workoutplanner.planner.DayWindows
 import app.workoutplanner.planner.Rules
@@ -175,16 +175,15 @@ private fun StepCounts(a: Answers) {
     }
     // 부위 (예: 헬스 하체): 최소 = 최대
     r.activities.forEach { act ->
-        act.parts.filter { p -> r.alternateRules.none { it.activity == act.id && p in it.parts } }.forEach { p -> // 번갈아 하는 부위(가슴·팔·등)는 횟수 안 물음
-            val t = Target(activity = act.id, part = p)
+        act.parts.map { Target(activity = act.id, part = it) }.filter { t -> t !in r.order?.steps.orEmpty() || r.countRules.any { it.target == t } }.forEach { t -> // 순서로만 도는 부위(가슴·팔·등)는 횟수 안 물음
             val now = r.countRules.firstOrNull { it.target == t }
             Ask(tr("${r.label(t)} 주 몇 번 (최대도 같음)", "${r.label(t)} (exact times per week)"))
             Chips((0..3).toList(), now?.min ?: 0, { tr("${it}번", "$it×") }) { n ->
-                a.draft = a.draft.copy(constraints = a.draft.constraints.filter { it != now } + CountRule(t, n, n))
+                a.draft = a.draft.withPartCount(t, n)
             }
         }
     }
-    Hint(tr("상한·사이 간격·같이 못 하는 운동·넣는 순서는 기본값으로 두고, 나중에 '내 설정'에서 고쳐요", "Fine-tune limits, rest time and priorities later in Settings"))
+    Hint(tr("운동 순서와 쉬기는 나중에 '내 설정' → 운동 규칙에서 정해요", "Set workout order and rest later in Settings → Workout rules"))
 }
 
 @Composable

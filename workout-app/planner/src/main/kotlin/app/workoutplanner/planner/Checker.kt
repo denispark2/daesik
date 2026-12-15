@@ -11,6 +11,7 @@ internal class Checker(
     private val all: List<PlannedSession>,
     private val unmet: List<UnmetRule>,
     private val skippedFixed: List<Pair<PlannedSession, String>>,
+    private val orderKept: Boolean = true,
 ) {
     private val r = req.rules
     private val week = all.filter { it.date in days }
@@ -20,6 +21,7 @@ internal class Checker(
         r.countRules.forEach { add(count(it)) }
         r.gapRules.forEach { add(gapRule(it)) }
         r.excludeRules.forEach { add(exclude(it)) }
+        r.order?.let { add(order(it)) }
         add(weather())
         add(fixed())
         add(dayMax())
@@ -64,11 +66,19 @@ internal class Checker(
         val n = x.days.toLong()
         val bad = week.filter { b ->
             r.matches(x.then, b) && all.any { a ->
-                a !== b && r.matches(x.first, a) && !a.date.isAfter(b.date) && !a.date.isBefore(b.date.minusDays(n))
+                a !== b && r.matches(x.first, a) && !(settled(a) && settled(b)) && !(x.everyOtherDay && a.date == b.date) && !a.date.isAfter(b.date) && !a.date.isBefore(b.date.minusDays(n))
             }
         }.map { "${Reasons.at(it)} ${Reasons.what(it)}" }
         return check(Reasons.excludeRule(r, x), bad, tr("지킴", "Met"))
     }
+
+    /** 이미 한 기록·고정 일정은 계획이 정한 게 아님 → 그것끼리 걸린 건 '못 지킴'이 아님 */
+    private fun settled(s: PlannedSession) = s.done || s.fixed
+
+    private fun order(o: OrderRule) = RuleCheck(
+        Reasons.orderRule(r, o), if (orderKept) CheckStatus.OK else CheckStatus.NOT_POSSIBLE,
+        if (orderKept) tr("지킴", "Met") else tr("다른 조건이 먼저라 이번 주는 되는 만큼만 순서대로", "Followed as far as your other rules allow this week"),
+    )
 
     private fun weather(): RuleCheck {
         val bad = mutableListOf<String>()

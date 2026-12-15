@@ -40,14 +40,17 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import app.workoutplanner.data.Catalog
 import app.workoutplanner.data.HealthTypes
+import app.workoutplanner.planner.ANY_WORKOUT
 import app.workoutplanner.planner.ActivityDef
-import app.workoutplanner.planner.AlternateRule
-import app.workoutplanner.planner.Constraint
 import app.workoutplanner.planner.CountRule
 import app.workoutplanner.planner.ExcludeRule
 import app.workoutplanner.planner.FixedSession
-import app.workoutplanner.planner.GapRule
 import app.workoutplanner.planner.OffDay
+import app.workoutplanner.planner.OrderRule
+import app.workoutplanner.planner.Summaries
+import app.workoutplanner.planner.order
+import app.workoutplanner.planner.sameTarget
+import app.workoutplanner.planner.withOrder
 import app.workoutplanner.planner.groups
 import app.workoutplanner.planner.isKorean
 import app.workoutplanner.planner.offWhat
@@ -63,7 +66,6 @@ import app.workoutplanner.planner.plural
 import app.workoutplanner.planner.removeActivity
 import app.workoutplanner.planner.shownName
 import app.workoutplanner.planner.storedName
-import app.workoutplanner.planner.targetChoices
 import app.workoutplanner.planner.fixedTooClose
 import app.workoutplanner.planner.tr
 import app.workoutplanner.planner.upsertActivity
@@ -229,103 +231,132 @@ internal fun ActivityDialog(
     )
 }
 
-// ---------- 운동 규칙 (주 최소/최대, 사이 간격, 같이 못 하는 운동) ----------
+// ---------- 운동 규칙: 순서 하나 + 쉬기 여러 개 (12/15 사용자 결정. 시안 design/조건추가_시연.html) ----------
 
-/** 규칙 목록: 눌러서 수정, 삭제, 추가. show = 여기서 보여줄 규칙만 (주 최소 횟수는 '운동 목표' 칸에서 고침) */
 @Composable
-internal fun ConstraintListEditor(rules: Rules, show: (Constraint) -> Boolean = { true }, onChange: (Rules) -> Unit) {
-    var editing by remember { mutableStateOf<Pair<Int, Constraint?>?>(null) } // (위치, 규칙) 위치 -1 = 새로
-    val shown = rules.constraints.withIndex().filter { show(it.value) }
-    if (shown.isEmpty()) Hint(tr("조건이 없어요", "No rules yet"))
-    shown.forEachIndexed { n, (i, c) ->
+internal fun RuleEditor(rules: Rules, onChange: (Rules) -> Unit) {
+    var ordering by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Pair<Int, ExcludeRule?>?>(null) } // (위치, 쉬기) 위치 -1 = 새로
+    if (rules.activities.isEmpty()) return Hint(tr("먼저 운동을 추가해 주세요", "Add workouts first"))
+    val order = rules.order
+    Ask(tr("순서", "Order"))
+    if (order == null) LinkText(tr("+ 순서 정하기", "+ Set order")) { ordering = true }
+    else RuleRow(rules.describe(order), tr("수정", "Edit")) { ordering = true }
+    Ask(tr("쉬기", "Rest"))
+    rules.constraints.withIndex().filter { it.value is ExcludeRule }.forEachIndexed { n, (i, c) ->
         if (n > 0) HorizontalDivider(color = C.line)
-        // 번갈아 하기는 주 운동 설정으로만 생김 → 수정 창 없이 삭제만
-        val alt = c is AlternateRule
-        Row(Modifier.fillMaxWidth().clickable { if (alt) onChange(rules.copy(constraints = rules.constraints.filterIndexed { j, _ -> j != i })) else editing = i to c }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(rules.describe(c), fontSize = 13.5.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
-            Text(if (alt) tr("삭제", "Delete") else tr("수정", "Edit"), fontSize = 12.sp, color = C.sub)
-        }
+        RuleRow(rules.describe(c), tr("수정", "Edit")) { editing = i to c as ExcludeRule }
     }
-    Pill(tr("+ 조건 추가", "+ Add rule"), { editing = -1 to null }, ghost = true)
+    LinkText(tr("+ 쉬기 추가", "+ Add rest rule")) { editing = -1 to null }
+    // 화면에서 고칠 곳이 없어진 예전 규칙 (예: 주 최대 몇 회)
+    rules.constraints.withIndex().filter { Summaries.isOld(it.value) }.forEach { (i, c) ->
+        HorizontalDivider(color = C.line)
+        // 최소 횟수가 같이 있으면 최대만 뺌 (최소는 운동 목표)
+        if (c is CountRule && c.min > 0) RuleRow(rules.describe(c), tr("최대 빼기", "Remove max")) { onChange(rules.copy(constraints = rules.constraints.map { if (it === c) c.copy(max = null) else it })) }
+        else RuleRow(rules.describe(c), tr("삭제", "Delete")) { onChange(rules.without(i)) }
+    }
+    if (ordering) OrderDialog(rules, onSave = { onChange(rules.withOrder(it)); ordering = false }, onClose = { ordering = false })
     editing?.let { (i, c) ->
-        ConstraintDialog(
-            initial = c, rules = rules,
-            onSave = { n ->
-                onChange(rules.copy(constraints = if (i < 0) rules.constraints + n else rules.constraints.mapIndexed { j, o -> if (j == i) n else o }))
-                editing = null
-            },
-            onDelete = if (i < 0) null else ({ onChange(rules.copy(constraints = rules.constraints.filterIndexed { j, _ -> j != i })); editing = null }),
+        RestDialog(
+            rules, i, c,
+            onSave = { x -> onChange(rules.copy(constraints = if (i < 0) rules.constraints + x else rules.constraints.mapIndexed { j, o -> if (j == i) x else o })); editing = null },
+            onDelete = if (i < 0) null else ({ onChange(rules.without(i)); editing = null }),
             onClose = { editing = null },
         )
     }
 }
 
-private enum class Kind(private val ko: String, private val en: String) {
-    COUNT("주 몇 회", "Times per week"), GAP("사이 간격", "Time between"), EXCLUDE("같이 못 하는 운동", "Rest after");
+private fun Rules.without(i: Int) = copy(constraints = constraints.filterIndexed { j, _ -> j != i })
 
-    val label: String get() = tr(ko, en)
+@Composable
+private fun RuleRow(text: String, action: String, onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, fontSize = 13.5.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
+        Text(action, fontSize = 12.sp, color = C.sub)
+    }
+
+/** 순서에 넣을 수 있는 것: 운동 전체 또는 부위. 한 운동의 전체와 부위를 같이 넣지는 못함 (부위를 나눈 뜻이 없어짐) */
+private fun orderChoices(r: Rules, now: List<Target>): List<Target> = r.activities.filter { it.id !in Catalog.fixedOnly && it.id !in Catalog.recordOnly }.flatMap { a ->
+    val whole = Target(activity = a.id)
+    val parts = (a.parts + if (a.id == "GYM") Catalog.GYM_PARTS else emptyList()).distinct().map { Target(activity = a.id, part = it) }
+    when {
+        whole in now -> emptyList()
+        now.any { it.activity == a.id } -> parts
+        else -> listOf(whole) + parts
+    }
 }
 
-/** 규칙 추가·수정 창. 운동은 운동 목록(묶음·운동·부위)에서 고름. */
 @Composable
-internal fun ConstraintDialog(
-    initial: Constraint?, rules: Rules,
-    onSave: (Constraint) -> Unit, onDelete: (() -> Unit)?, onClose: () -> Unit,
-) {
-    val choices = rules.targetChoices()
-    val first0 = choices.firstOrNull() ?: Target()
-    var kind by remember { mutableStateOf(when (initial) { is GapRule -> Kind.GAP; is ExcludeRule -> Kind.EXCLUDE; else -> Kind.COUNT }) }
-    var a by remember { mutableStateOf(initial?.targets?.firstOrNull() ?: first0) }
-    var b by remember { mutableStateOf((initial as? ExcludeRule)?.then ?: choices.getOrElse(1) { first0 }) }
-    var min by remember { mutableStateOf((initial as? CountRule)?.min ?: 2) }
-    var max by remember { mutableStateOf((initial as? CountRule)?.max) }
-    var hours by remember { mutableStateOf((initial as? GapRule)?.hours ?: 24) }
-    var days by remember { mutableStateOf((initial as? ExcludeRule)?.days ?: 1) }
+private fun OrderDialog(rules: Rules, onSave: (List<Target>) -> Unit, onClose: () -> Unit) {
+    val old = rules.order?.steps.orEmpty()
+    var steps by remember { mutableStateOf(old) }
+    var own by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { DialogTitle(if (initial == null) tr("조건 추가", "Add rule") else tr("조건 수정", "Edit rule")) },
+        modifier = Modifier.imePadding(),
+        properties = KeyboardDialog,
+        title = { DialogTitle(tr("운동 순서", "Workout order")) },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
-                if (choices.isEmpty()) {
-                    Hint(tr("먼저 운동을 추가해 주세요", "Add workouts first"))
-                    return@Column
-                }
-                Chips(Kind.entries.toList(), kind, { it.label }) { kind = it }
-                Ask(if (kind == Kind.EXCLUDE) tr("이 운동 한 날", "After this workout") else tr("운동", "Workout"))
-                Chips(choices, a, { rules.label(it) }) { a = it }
-                when (kind) {
-                    Kind.COUNT -> {
-                        Ask(tr("주 최소", "Weekly minimum"))
-                        Chips((0..7).toList(), min, { tr("${it}회", "$it×") }) { min = it }
-                        Ask(tr("주 최대", "Weekly maximum"))
-                        Chips(listOf<Int?>(null) + (1..7), max, { it?.let { n -> tr("${n}회", "$n×") } ?: tr("상한 없음", "No limit") }) { max = it }
-                    }
-                    Kind.GAP -> {
-                        Ask(tr("앞 운동 끝 ~ 다음 운동 시작 최소", "Minimum time between workouts"))
-                        NumberWheel(tr("사이 간격", "Time between"), hours, 1..168, tr("시간", " h")) { hours = it }
-                    }
-                    Kind.EXCLUDE -> {
-                        Ask(tr("언제까지", "Rest period"))
-                        Chips((0..3).toList(), days, { if (it == 0) tr("그날만", "Same day only") else tr("다음 ${it}일까지", "+ next ${plural(it, "day")}") }) { days = it }
-                        Ask(tr("이 운동 안 함", "Don't schedule"))
-                        Chips(choices, b, { rules.label(it) }) { b = it }
+                if (steps.isEmpty()) Hint(tr("할 순서대로 눌러 주세요", "Tap in the order you want"))
+                OrderEditor(steps, orderChoices(rules, steps), { rules.label(it) }) { steps = it }
+                if (rules.activities.any { it.id == "GYM" } && Target(activity = "GYM") !in steps) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(own, { own = it.take(12) }, label = { Text(tr("헬스 부위 직접 쓰기 (예: 어깨)", "Add a body part (e.g. Shoulders)"), fontSize = 12.sp) }, singleLine = true, modifier = Modifier.weight(1f).padding(end = 10.dp))
+                    LinkText(tr("넣기", "Add")) {
+                        val t = Target(activity = "GYM", part = storedName(own.trim()))
+                        if (!t.part.isNullOrEmpty() && t !in steps) steps = steps + t
+                        own = ""
                     }
                 }
-                Why(previewText(rules, kind, a, b, min, max, hours, days))
+                Why(
+                    if (steps.size < 2) tr("2개 이상 골라 주세요", "Choose at least 2")
+                    else rules.describe(OrderRule(steps)) + "\n" + tr("끝까지 가면 처음부터 다시 돌아요. 날씨나 쉬기에 걸리거나 주 횟수를 다 채운 운동은 건너뛰어요", "Starts over at the end. Skips workouts blocked by weather or rest, or already done for the week"),
+                )
             }
         },
-        confirmButton = {
-            TextButton({
-                if (choices.isEmpty()) return@TextButton onClose()
-                onSave(
-                    when (kind) {
-                        Kind.COUNT -> CountRule(a, min, max?.coerceAtLeast(min))
-                        Kind.GAP -> GapRule(a, hours)
-                        Kind.EXCLUDE -> ExcludeRule(a, b, days)
-                    },
-                )
-            }) { Text(tr("저장", "Save")) }
+        confirmButton = { TextButton({ onSave(steps) }, enabled = steps.size > 1) { Text(tr("저장", "Save")) } },
+        dismissButton = {
+            Row {
+                if (old.isNotEmpty()) TextButton({ onSave(emptyList()) }) { Text(tr("삭제", "Delete"), color = C.miss) }
+                TextButton(onClose) { Text(tr("닫기", "Close")) }
+            }
         },
+    )
+}
+
+/** 쉬기: 이 운동을 하면 [모든 운동·묶음·부위] / 언제까지 / 이 운동은 안 하기 [또 같은 운동 포함]. 모든 운동 + 다음 날까지 = 격일 */
+@Composable
+private fun RestDialog(rules: Rules, at: Int, initial: ExcludeRule?, onSave: (ExcludeRule) -> Unit, onDelete: (() -> Unit)?, onClose: () -> Unit) {
+    // 같은 운동이 묶음·운동 두 번 나오지 않게, 저장된 대상은 목록의 같은 칸으로
+    val choices = (listOf(ANY_WORKOUT) + rules.groups.map { Target(group = it) } + rules.activities.flatMap { a -> a.parts.map { Target(activity = a.id, part = it) } })
+        .let { l -> l + initial?.targets.orEmpty().filter { t -> l.none { rules.sameTarget(it, t) } }.distinct() }
+    fun known(t: Target) = choices.first { rules.sameTarget(it, t) }
+    val name = { t: Target -> if (t == ANY_WORKOUT) tr("모든 운동", "Any workout") else rules.label(t) }
+    var a by remember { mutableStateOf(initial?.first?.let(::known) ?: choices.getOrElse(1) { ANY_WORKOUT }) }
+    var b by remember { mutableStateOf(initial?.then?.let(::known) ?: a) }
+    var days by remember { mutableStateOf(initial?.days ?: 0) }
+    val taken = rules.constraints.withIndex().any { (i, c) -> i != at && c is ExcludeRule && rules.sameTarget(c.first, a) && rules.sameTarget(c.then, b) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { DialogTitle(tr("쉬기", "Rest")) },
+        text = {
+            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                Ask(tr("이 운동을 하면", "After this workout"))
+                Chips(choices, a, name) { if (a == b) b = it; a = it }
+                Ask(tr("언제까지", "Rest period"))
+                Chips((listOf(0, 1) + days).distinct().sorted(), days, {
+                    when (it) {
+                        0 -> tr("그날만", "Same day")
+                        1 -> tr("다음 날까지", "Next day too")
+                        else -> tr("${it}일 뒤까지", "+ ${plural(it, "day")}")
+                    }
+                }) { days = it }
+                Ask(tr("이 운동은 안 하기", "Don't schedule"))
+                Chips(listOf(a) + choices.filter { it != a && it != ANY_WORKOUT }, b, { if (it == ANY_WORKOUT) name(it) else if (it == a) tr("또 같은 운동", "Same workout") else name(it) }) { b = it }
+                Why(if (taken) tr("이미 있는 쉬기예요. 목록에서 그 줄을 눌러 고쳐 주세요", "You already have this rule. Tap it in the list to edit") else restText(rules, ExcludeRule(a, b, days)))
+            }
+        },
+        confirmButton = { TextButton({ onSave(ExcludeRule(a, b, days)) }, enabled = !taken) { Text(tr("저장", "Save")) } },
         dismissButton = {
             Row {
                 onDelete?.let { TextButton(it) { Text(tr("삭제", "Delete"), color = C.miss) } }
@@ -335,15 +366,11 @@ internal fun ConstraintDialog(
     )
 }
 
-private fun previewText(r: Rules, kind: Kind, a: Target, b: Target, min: Int, max: Int?, hours: Int, days: Int) = r.describe(
-    when (kind) {
-        Kind.COUNT -> CountRule(a, min, max?.coerceAtLeast(min))
-        Kind.GAP -> GapRule(a, hours)
-        Kind.EXCLUDE -> ExcludeRule(a, b, days)
-    },
-)
+private fun restText(r: Rules, x: ExcludeRule): String = listOfNotNull(
+    r.describe(x),
+    if (x.first == ANY_WORKOUT && x.then == ANY_WORKOUT && x.days > 0) tr("운동하는 날에 몇 개까지 할지는 「하루 최대」로 정해요. 수영 강습 같은 고정 일정은 그대로 둬요", "Use Max per day for how many workouts fit in one day. Fixed workouts stay") else null,
+).joinToString("\n")
 
-// ---------- 순서 (최소 횟수 넣는 순서, 빈 시간 채우는 순서) ----------
 
 /** 순서 목록: ↑ ↓ 로 옮기고 ✕ 로 빼고, 아래 칩으로 추가. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -371,24 +398,6 @@ private fun Small(t: String, onClick: () -> Unit) = Text(
     modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(99.dp)).background(C.soft).clickable(onClick = onClick)
         .padding(horizontal = 10.dp, vertical = 4.dp),
 )
-
-/** 최소 횟수 넣는 순서에 쓸 수 있는 칸: 운동마다 하나 + 부위마다 하나. */
-internal fun priorityChoices(r: Rules): List<Target> =
-    r.activities.flatMap { a -> listOf(Target(activity = a.id)) + a.parts.map { Target(activity = a.id, part = it) } }
-
-@Composable
-internal fun PriorityEditor(rules: Rules, onChange: (Rules) -> Unit) {
-    Hint(tr("최소 횟수를 채울 때 위에서부터 넣고, 다 못 넣으면 아래에서부터 하나씩 빼요. 꼭 하고 싶은 운동을 위에 두세요. 목록에 없는 운동은 빈 시간 채우기로만 들어가요", "Keep must-do workouts on top. If your week is too full, those lower down are dropped first. Unlisted workouts are only added as extras"))
-    OrderEditor(rules.priority, priorityChoices(rules), { rules.label(it) }) { onChange(rules.copy(priority = it)) }
-}
-
-@Composable
-internal fun FillOrderEditor(rules: Rules, onChange: (Rules) -> Unit) {
-    Hint(tr("최소 횟수를 채운 뒤 운동 없는 날(빈 시간)을 이 순서로 채워요", "Once weekly minimums are met, free days are filled in this order"))
-    OrderEditor(rules.fill.extraOrder, rules.activities.map { it.id }, { shownName(rules.def(it).name) }) {
-        onChange(rules.copy(fill = rules.fill.copy(extraOrder = it)))
-    }
-}
 
 // ---------- 고정 일정 ----------
 

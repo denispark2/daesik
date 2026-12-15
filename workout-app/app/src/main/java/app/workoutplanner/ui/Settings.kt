@@ -43,26 +43,28 @@ import app.workoutplanner.planner.Target
 import app.workoutplanner.planner.DayWindows
 import app.workoutplanner.planner.TimeChoices
 import app.workoutplanner.planner.countRules
+import app.workoutplanner.planner.describe
 import app.workoutplanner.planner.groups
 import app.workoutplanner.planner.label
 import app.workoutplanner.planner.minimumRules
 import app.workoutplanner.planner.monthDay
+import app.workoutplanner.planner.order
 import app.workoutplanner.planner.shownName
 import app.workoutplanner.planner.tr
 import app.workoutplanner.planner.withMinimum
+import app.workoutplanner.planner.withPartCount
 import java.time.DayOfWeek
 import java.time.LocalDateTime
 
 /**
  * 내 설정: 목표는 연두 카드에 큰 숫자, 나머지는 줄로 나눈 짧은 문장. 누르면 그 칸만 펼쳐서 고침 (12/14 최종 시안).
- * 운동 목표 / 가능한 시간 / 고정 일정 / 회복·배치 조건 / 실외 운동 조건. 나머지는 「더 보기」.
+ * 운동 목표 / 가능한 시간 / 고정 일정 / 운동 규칙(순서·쉬기) / 실외 운동 조건. 넣는 순서·기록 보정은 화면에서 뺌 (12/15, 저장된 값은 그대로 씀).
  */
 @Composable
 internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
     var draft by remember(model.rules) { mutableStateOf(model.rules) }
     var open by rememberSaveable { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
-    var more by rememberSaveable { mutableStateOf(false) }
     var review by rememberSaveable { mutableStateOf(false) }
     if (review) { ReviewScreen { review = false }; return }
     val changed = draft != model.rules
@@ -84,6 +86,11 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
                 val rule = draft.countRules.firstOrNull { it.target == t }
                 Stepper(shownName(g), rule?.min ?: 0, tr("회", "×")) { draft = draft.withMinimum(t, it.coerceAtMost(rule?.max ?: 7)) }
             }
+            val parts = draft.activities.flatMap { a -> a.parts.map { Target(activity = a.id, part = it) } }
+            if (parts.isNotEmpty()) Ask(tr("부위는 주에 몇 번 (0 = 정하지 않음)", "Body parts per week (0 = not set)"))
+            parts.forEach { t ->
+                Stepper(draft.label(t), draft.countRules.firstOrNull { it.target == t }?.min ?: 0, tr("회", "×")) { draft = draft.withPartCount(t, it.coerceAtMost(7)) }
+            }
         }
         Setting(tr("가능한 시간", "Available times"), open, toggle, summary = {
             val times = Summaries.times(draft)
@@ -103,11 +110,12 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
         }) {
             OffDayListEditor(draft) { draft = it }
         }
-        Setting(tr("회복·배치 조건", "Recovery and limits"), open, toggle, action = tr("자세히", "Details"), summary = {
+        Setting(tr("운동 규칙", "Workout rules"), open, toggle, summary = {
+            draft.order?.let { Text(tr("순서: ", "Order: ") + draft.describe(it), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.ink, modifier = Modifier.padding(top = 8.dp)) }
             Summaries.rests(draft).forEach { Text(it, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.ink, modifier = Modifier.padding(top = 8.dp)) }
             Small(Summaries.limits(draft).joinToString("\n"), 9)
         }) {
-            ConstraintListEditor(draft, show = { !Summaries.isGoal(it) }) { draft = it }
+            RuleEditor(draft) { draft = it }
             Ask(tr("하루", "Per day"))
             Stepper(tr("하루 최대", "Max per day"), draft.day.maxSessions, tr("개", "")) { draft = draft.copy(day = draft.day.copy(maxSessions = it)) }
             DurationRow(tr("운동 사이", "Between workouts"), draft.day.minGapMinutes, 0..MAX_GAP) { draft = draft.copy(day = draft.day.copy(minGapMinutes = it)) }
@@ -137,22 +145,8 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
             Pill(tr("바꾼 것 취소", "Discard changes"), { draft = model.rules }, ghost = true)
         }
         Pill(tr("후기 쓰기", "Write a review"), { review = true }, ghost = true, modifier = Modifier.padding(top = 22.dp))
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LinkText(if (more) tr("접기", "Hide") else tr("더 보기", "More"), 12, C.sub) { more = !more } }
-        if (more) Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Section(tr("넣는 순서", "Priorities"))
-            Card {
-                Ask(tr("최소 횟수 넣는 순서", "Must-do workouts"))
-                PriorityEditor(draft) { draft = it }
-                Ask(tr("빈 시간 채우는 순서", "Extra workouts"))
-                FillOrderEditor(draft) { draft = it }
-                Stepper(tr("빈 시간 채우기", "Max with extras"), draft.fill.extraUpToPerDay, tr("개까지", " per day")) { draft = draft.copy(fill = draft.fill.copy(extraUpToPerDay = it)) }
-                DurationRow(tr("기록 보정", "Buffer added to logged time"), draft.recordPaddingMinutes, 0..120) { draft = draft.copy(recordPaddingMinutes = it) }
-            }
-            // 12/13 사용자 결정: JSON 편집·rules.json 가져오기·달성 화면 미리보기·예외 일정 표시(JSON 전용)는 화면에서 뺌 (숨김 버튼도 안 만듦)
-            Column {
-                Pill(tr("처음 질문 다시 하기", "Redo setup"), { model.restartOnboarding() }, ghost = true)
-            }
-        }
+        // 12/13 사용자 결정: JSON 편집·rules.json 가져오기·달성 화면 미리보기·예외 일정 표시(JSON 전용)는 화면에서 뺌 (숨김 버튼도 안 만듦)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LinkText(tr("처음 질문 다시 하기", "Redo setup"), 12, C.sub) { model.restartOnboarding() } }
     }
 
 }

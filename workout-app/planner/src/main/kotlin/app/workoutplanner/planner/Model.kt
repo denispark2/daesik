@@ -70,7 +70,10 @@ data class GapRule(val target: Target, val hours: Int) : Constraint() {
     override val targets get() = listOf(target)
 }
 
-/** A 한 날(+다음 days일)엔 B 안 함. 예: 하체 한 날·다음 날 러닝 안 함 = ExcludeRule(하체, 러닝, 1). */
+/**
+ * 쉬기: A 한 날(+다음 days일)엔 B 안 함. 예: 하체 한 날·다음 날 러닝 안 함 = ExcludeRule(하체, 러닝, 1).
+ * A = B 면 같은 운동 쉬기 (days 0 = 하루 한 번만, 1 = 이틀 연속 안 함). 모든 운동끼리 1 = 격일 (같은 날 2개는 「하루 최대」로 정함).
+ */
 @Serializable
 @SerialName("exclude")
 data class ExcludeRule(val first: Target, val then: Target, val days: Int = 0) : Constraint() {
@@ -85,6 +88,17 @@ data class ExcludeRule(val first: Target, val then: Target, val days: Int = 0) :
 @SerialName("alternate")
 data class AlternateRule(val activity: String, val parts: List<String>) : Constraint() {
     override val targets get() = parts.map { Target(activity = activity, part = it) }
+}
+
+/**
+ * 운동 순서: 운동·부위를 섞어 steps 순서대로 돌아가며 (예: 가슴·팔 → 등 → 하체). 규칙에 하나만 둠 (12/15 사용자 결정).
+ * 끝까지 가면 처음으로, 주가 바뀌어도 이어감. 그때 못 하는 것(날씨·쉬기·주 횟수 다 채움)은 건너뜀. 고정 일정은 시각이 정해져 있어 순서에서 빠짐.
+ * steps 는 Target(activity) 또는 Target(activity, part).
+ */
+@Serializable
+@SerialName("order")
+data class OrderRule(val steps: List<Target>) : Constraint() {
+    override val targets get() = steps
 }
 
 // ---------- 규칙 (사용자가 바꾸는 설정 데이터) ----------

@@ -26,6 +26,7 @@ import app.workoutplanner.planner.mergeHistory
 import app.workoutplanner.planner.moveOptions
 import app.workoutplanner.planner.moveSession
 import app.workoutplanner.planner.shownName
+import app.workoutplanner.planner.simplified
 import app.workoutplanner.planner.tr
 import app.workoutplanner.weather.WeatherSync
 import kotlinx.coroutines.Dispatchers
@@ -150,6 +151,15 @@ class WorkoutModel(private val context: Context) {
             }
             store.markUpgraded("1210")
             store.markUpgraded("1211b")
+        }
+        // 12/15 조건을 순서·쉬기 두 가지로: 예전에 저장한 번갈아 하기·사이 간격을 한 번 옮기고 남은 계획을 다시 짜서 고르게 함
+        store.read().let { s ->
+            val saved = s.rules ?: return@let
+            val up = saved.simplified()
+            if (up == saved) return@let
+            store.writeRules(up)
+            rules = up
+            if (s.plan?.weekStart == thisWeek()) PlanOps.replan(context, LocalDateTime.now(), tr("운동 규칙이 순서·쉬기로 바뀜", "rules are now order and rest"), up, dropTodayFrom = null)
         }
         // 앱을 새로 켰으면 저장된 계획부터 (맞추기 전후를 비교해야 같은 축하가 두 번 안 뜸)
         if (plan == null) store.read().let { s ->

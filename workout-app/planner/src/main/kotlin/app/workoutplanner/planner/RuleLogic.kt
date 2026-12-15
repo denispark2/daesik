@@ -119,6 +119,8 @@ internal class RuleLogic(val rules: Rules, weatherList: List<WeatherHour>) {
         /** "A 한 날(+다음 days일)엔 B 안 함"을 s 가 깨는지 (s 가 A 든 B 든). */
         fun excluded(r: Rules, x: ExcludeRule, s: PlannedSession, others: List<PlannedSession>): Boolean {
             val n = x.days.toLong()
+            // 격일: 같은 날 하는 다른 운동은 막지 않음
+            if (x.everyOtherDay) return others.any { it !== s && it.date != s.date && !it.date.isBefore(s.date.minusDays(n)) && !it.date.isAfter(s.date.plusDays(n)) }
             if (r.matches(x.first, s) &&
                 others.any { it !== s && r.matches(x.then, it) && !it.date.isBefore(s.date) && !it.date.isAfter(s.date.plusDays(n)) }
             ) return true

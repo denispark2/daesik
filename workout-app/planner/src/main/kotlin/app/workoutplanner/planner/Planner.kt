@@ -30,6 +30,12 @@ internal class Planner(private val req: PlanRequest) {
     /** 평일 하루 2개를 지금 몇 번까지 봐줄지. 0번부터 짜 보고 횟수를 못 채울 때만 늘림 (12/15 사용자 결정: 주중 2회는 최대한 피함) */
     private var doubleLimit = r.day.weekdayDoubleMaxPerWeek
 
+    /** 순서에 부위가 여럿 든 운동 (예: 헬스 → 가슴·팔, 등, 하체) */
+    private val cycles = r.partCycles
+
+    /** 부위를 모두 순서대로 정하는 중인지. 다른 조건 때문에 안 되면 false = 횟수를 정한 부위(하체)는 자리를 따로 찾고 나머지만 순서대로 */
+    private var byOrder = cycles.isNotEmpty()
+
     private fun inWeek(d: LocalDate) = d in days
     private fun weekDone() = done.filter { inWeek(it.date) }
 
@@ -42,6 +48,9 @@ internal class Planner(private val req: PlanRequest) {
 
         // ③·④ 빈 시간 채우기 (채우는 순서 목록대로)
         placed = fillExtras(placed)
+        placed = followOrder(placed)
+        val orderKept = (byOrder || cycles.isEmpty()) && orderBreaks(placed).isEmpty()
+        placed = withParts(placed)
         doubleLimit = r.day.weekdayDoubleMaxPerWeek // 못 넣은 이유는 원래 한도로 봄
         // 부위 번갈아 하기 (가슴·팔 → 등 …): 넣은 칸의 부위를 기록 다음 차례로
         // 지금 하는 중인 칸(keep)은 부위를 안 바꾸고, 그 다음 칸부터 이어서 번갈아
@@ -53,7 +62,7 @@ internal class Planner(private val req: PlanRequest) {
         req.previous?.let { diffReasons(it, placed) }
 
         val all = (done.filter { inWeek(it.date) } + placed).sortedBy { it.start }
-        val checks = Checker(req, logic, days, done + placed, unmet, skippedFixed).run()
+        val checks = Checker(req, logic, days, req.recent + done + placed, unmet, skippedFixed, orderKept).run()
         return WeekPlan(req.weekStart, all, checks, reasons.toList(), unmet.toList())
     }
 
@@ -130,9 +139,13 @@ internal class Planner(private val req: PlanRequest) {
         fun trySearch(list: List<Item>): List<PlannedSession>? {
             val max = r.day.weekdayDoubleMaxPerWeek
             doubleLimit = max
-            if (searchWide(list, base, avoidBudget = list.size) == null) return null
-            // 날씨를 덜 어기는 안이 먼저, 같으면 평일 하루 2개가 적은 안
-            for (avoid in 0..list.size) {
+            val modes = (if (cycles.isEmpty()) listOf(false) else listOf(true, false)).filter {
+                byOrder = it
+                searchWide(list, base, avoidBudget = list.size) != null
+            }
+            // 날씨를 덜 어기는 안이 먼저, 같으면 순서를 지키는 안, 그다음 평일 하루 2개가 적은 안
+            for (avoid in 0..list.size) for (mode in modes) {
+                byOrder = mode
                 for (doubles in 0 until max) {
                     doubleLimit = doubles
                     search(list, base, avoid, onePerWindow = true)?.let { return it }
@@ -174,12 +187,14 @@ internal class Planner(private val req: PlanRequest) {
      * onePerWindow: 같은 날 같은 시간대에서는 지금 가장 좋은 칸 하나만 봄. 주말처럼 긴 시간대에서 시각만 바꿔 보다가
      * 칸 수 한도에 걸려 되는 계획을 놓치던 것 (12/15: 평일 2개 0번이면 러닝을 일요일로 옮기는 안을 못 찾음)
      */
-    private fun search(items: List<Item>, base: List<PlannedSession>, avoidBudget: Int, onePerWindow: Boolean): List<PlannedSession>? {
+    private fun search(wanted: List<Item>, base: List<PlannedSession>, avoidBudget: Int, onePerWindow: Boolean): List<PlannedSession>? {
         nodes = 0
+        // 순서대로면 부위는 자리를 다 잡은 뒤 앞에서부터 정함
+        val items = if (byOrder) wanted.map { if (it.part in cycles[it.activity].orEmpty()) it.copy(part = null) else it } else wanted
         val cache = items.distinct().associateWith { candidates(it.activity, it.part) }
         val slotDays = cache.values.flatten().map { it.session.date }.toSet()
         fun dfs(i: Int, placed: List<PlannedSession>): List<PlannedSession>? {
-            if (i == items.size) return placed
+            if (i == items.size) return placed.takeIf { partsFit(it) }
             if (++nodes > NODE_LIMIT) return null
             // 남은 날에 들어갈 자리가 남은 운동 수보다 적으면 더 볼 필요 없음 (12/04: 주 중간에 짤 때 느림)
             if (items.size - i > capacity(slotDays, placed)) return null
@@ -330,12 +345,108 @@ internal class Planner(private val req: PlanRequest) {
                     cache.getValue(act)
                         .filter { it.session.date == date && violation(it.session, placed, avoidBudget = 0) == null }
                         .sortedWith(preference(Item(act), placed))
-                        .firstOrNull()
+                        .firstOrNull { partsFit(placed + it.session) }
                 } ?: break
                 placed += pick.session
             }
         }
         return placed
+    }
+
+    // ---------- 순서 ----------
+
+    /**
+     * 부위가 안 정해진 칸에 순서대로 부위를 넣음. 마지막으로 한 부위 다음부터, 주 최대 횟수를 채운 부위는 건너뜀.
+     * byOrder 가 아니면 횟수를 정한 부위는 이미 자리가 정해져 있으므로 나머지 부위만 돌아감.
+     */
+    private fun withParts(placed: List<PlannedSession>): List<PlannedSession> {
+        if (cycles.isEmpty()) return placed
+        val out = placed.toMutableList()
+        for ((activity, all) in cycles) {
+            val parts = if (byOrder) all else all.filter { p -> r.countRules.none { it.target.part == p && r.matches(it.target, activity, p) } }
+            if (parts.isEmpty()) continue
+            var last = (req.recent + done + req.keep).filter { it.activity == activity && it.part in parts }.maxByOrNull { it.start }?.part
+            for (i in out.indices.filter { out[it].activity == activity && it >= req.keep.size }.sortedBy { out[it].start }) {
+                if (out[i].part != null) continue
+                val from = last?.let { parts.indexOf(it) + 1 } ?: 0
+                val next = parts.indices.map { parts[(from + it) % parts.size] }.firstOrNull { p -> !full(activity, p, out) } ?: continue
+                out[i] = out[i].copy(part = next)
+                last = next
+            }
+        }
+        return out
+    }
+
+    /** 이 부위가 주 최대 횟수를 다 채웠는지 */
+    private fun full(activity: String, part: String?, placed: List<PlannedSession>) = r.countRules.any { c ->
+        c.max != null && c.target.part != null && r.matches(c.target, activity, part) && (weekDone() + placed).count { r.matches(c.target, it) } >= c.max
+    }
+
+    /** 순서대로 부위를 정했을 때 쉬기·간격·부위 최소 횟수를 지키는지 */
+    private fun partsFit(placed: List<PlannedSession>): Boolean {
+        if (!byOrder) return true
+        val named = withParts(placed)
+        val all = req.recent + done + named
+        if (named.any { s -> !s.fixed && s.part != null && restRule(s, all) != null }) return false
+        return r.minimumRules.filter { it.target.part != null && it.target.part in cycles[it.target.activity].orEmpty() }
+            .all { c -> (weekDone() + named).count { r.matches(c.target, it) } >= c.min }
+    }
+
+    /** 순서에 서로 다른 운동이 섞였을 때(예: 헬스 → 러닝) 순서에서 벗어난 자리들 (몇 번째 칸인지). 그 칸에 못 하는 운동·이번 주 칸이 더 없는 운동을 건너뛴 건 안 셈 */
+    private fun orderBreaks(placed: List<PlannedSession>): List<Int> {
+        val steps = r.order?.steps.orEmpty()
+        if (steps.mapNotNull { it.activity }.distinct().size < 2) return emptyList()
+        val named = withParts(placed)
+        fun fits(t: Target, s: PlannedSession) = t.activity == s.activity && (t.part == null || s.part == null || t.part == s.part)
+        fun inOrder(s: PlannedSession) = !s.fixed && steps.any { it.activity == s.activity }
+        val line = named.drop(req.keep.size).filter(::inOrder).sortedBy { it.start }
+        var at = (req.recent + done + req.keep).filter(::inOrder).maxByOrNull { it.start }?.let { s -> steps.indexOfLast { fits(it, s) } } ?: -1
+        val breaks = mutableListOf<Int>()
+        line.forEachIndexed { i, s ->
+            for (k in 1..steps.size) {
+                val step = steps[(at + k) % steps.size]
+                if (fits(step, s)) { at = (at + k) % steps.size; break }
+                val left = line.drop(i + 1).any { it.activity == step.activity }
+                if (left && !full(step.activity.orEmpty(), step.part, named.filter { it.start < s.start }) && slotFor(step.activity.orEmpty(), s, named - s) != null) breaks += i
+            }
+        }
+        return breaks
+    }
+
+    /** at 칸 자리에 activity 를 대신 넣을 수 있는 칸 (같은 날, 되도록 같은 시각). 없으면 null */
+    private fun slotFor(activity: String, at: PlannedSession, others: List<PlannedSession>, part: String? = null): PlannedSession? {
+        val avoided = others.count { !it.done && !it.fixed && logic.hits(it.activity, it.start, it.end).avoidCount > 0 }
+        return slots.getOrPut(activity) { candidates(activity, null) }.map { it.session.copy(part = part) }.filter { it.date == at.date }
+            .sortedBy { abs(ChronoUnit.MINUTES.between(it.start, at.start)) }
+            .firstOrNull { violation(it, others, avoidBudget = avoided) == null }
+    }
+    private val slots = mutableMapOf<String, List<Slot>>()
+
+    /**
+     * 서로 다른 운동이 섞인 순서: 이미 잡은 칸끼리 운동을 맞바꿔 앞에서부터 순서에 맞춤 (다른 조건을 어기는 맞바꿈은 안 함).
+     * 끝까지 못 맞추면 가장 덜 벗어난 안
+     */
+    private fun followOrder(start: List<PlannedSession>): List<PlannedSession> {
+        var now = start
+        var breaks = orderBreaks(now)
+        var answer = now to breaks.size
+        while (breaks.isNotEmpty()) {
+            val free = now.indices.filter { it >= req.keep.size && !now[it].fixed }
+            var best: List<PlannedSession>? = null
+            for (i in free) for (j in free) {
+                if (i >= j || now[i].activity == now[j].activity) continue
+                val others = now.filterIndexed { k, _ -> k != i && k != j }
+                val a = slotFor(now[j].activity, now[i], others, now[j].part) ?: continue
+                val b = slotFor(now[i].activity, now[j], others + a, now[i].part) ?: continue
+                val next = now.toMutableList().also { it[i] = a; it[j] = b }
+                val n = orderBreaks(next)
+                val better = (n.firstOrNull() ?: Int.MAX_VALUE).compareTo(breaks.firstOrNull() ?: Int.MAX_VALUE).let { it > 0 || (it == 0 && n.size < breaks.size) }
+                if (better && partsFit(next)) { breaks = n; best = next }
+            }
+            now = best ?: break
+            if (breaks.size < answer.second) answer = now to breaks.size
+        }
+        return answer.first
     }
 
     // ---------- 후보 칸 만들기 ----------
@@ -402,19 +513,25 @@ internal class Planner(private val req: PlanRequest) {
             val max = c.max ?: continue
             if (r.matches(c.target, s) && all.count { r.matches(c.target, it) && inWeek(it.date) } + 1 > max) return "${r.label(c.target)} 최대"
         }
-        for (g in r.gapRules) {
-            if (r.matches(g.target, s) && all.any { r.matches(g.target, it) && RuleLogic.tooClose(it, s, g.hours.toLong()) }) {
-                return "${r.label(g.target)} 간격"
-            }
-        }
-        for (x in r.excludeRules) {
-            if (RuleLogic.excluded(r, x, s, all)) return Reasons.excludeRule(r, x)
-        }
+        restRule(s, req.recent + all)?.let { return it }
         val h = logic.hits(s.activity, s.start, s.end)
         h.forbidden?.let { return it }
         if (h.avoidCount > 0) {
             val used = placed.count { !it.done && !it.fixed && logic.hits(it.activity, it.start, it.end).avoidCount > 0 }
             if (used >= avoidBudget) return h.avoid.first().first
+        }
+        return null
+    }
+
+    /** 사이 간격·쉬기에 걸리면 그 규칙 이름 (지난주 기록도 봄: 일요일 하체 → 월요일 러닝) */
+    private fun restRule(s: PlannedSession, all: List<PlannedSession>): String? {
+        for (g in r.gapRules) {
+            if (r.matches(g.target, s) && all.any { it !== s && r.matches(g.target, it) && RuleLogic.tooClose(it, s, g.hours.toLong()) }) {
+                return "${r.label(g.target)} 간격"
+            }
+        }
+        for (x in r.excludeRules) {
+            if (RuleLogic.excluded(r, x, s, all)) return Reasons.excludeRule(r, x)
         }
         return null
     }

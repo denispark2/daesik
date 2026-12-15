@@ -103,7 +103,8 @@ h1{font-size:28px;font-weight:800;letter-spacing:-.03em}
 const $=id=>document.getElementById(id), esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const copy=o=>JSON.parse(JSON.stringify(o));
 const STEPS=['헬스','헬스 가슴·팔','헬스 등','헬스 하체','러닝','자유수영'];
-const WORK=['헬스','헬스 하체','헬스 가슴·팔','헬스 등','러닝','수영'];
+const ANY='모든 운동';
+const WORK=[ANY,'헬스','헬스 하체','헬스 가슴·팔','헬스 등','러닝','수영'];
 const SAME='또 같은 운동';
 let saved={order:['헬스 가슴·팔','헬스 등','헬스 하체'],rest:[{a:'헬스 하체',d:1,b:'러닝'},{a:'수영',d:0,b:'수영'}],gap:180,max:2};
 let now=copy(saved), mode='', cur=null, at=-1, timer;
@@ -112,7 +113,7 @@ const hm=m=>m?[m>=60?Math.floor(m/60)+'시간':'',m%60?m%60+'분':''].filter(Boo
 const sayGap=m=>m?`${hm(m)} 이상 쉬기`:'안 쉬어도 됨';
 const short=x=>x.replace(/^헬스 /,'');
 const sayOrder=p=>p.every(x=>x.startsWith('헬스 '))?'헬스 '+p.map(short).join(' → '):p.join(' → ');
-const sayRest=r=>r.a===r.b?(r.d?`${short(r.a)} 이틀 연속 안 하기`:`${short(r.a)} 하루 한 번만`):`${short(r.a)} 한 날${r.d?'과 다음 날':''}은 ${short(r.b)} 안 하기`;
+const sayRest=r=>r.a===ANY&&r.b===ANY?(r.d?'하루 걸러 운동하기 (운동한 다음 날은 쉬기)':'하루에 운동 하나만'):r.a===r.b?(r.d?`${short(r.a)} 이틀 연속 안 하기`:`${short(r.a)} 하루 한 번만`):`${short(r.a)} 한 날${r.d?'과 다음 날':''}은 ${short(r.b)} 안 하기`;
 
 function bad(){
  if(mode==='gap')return '';
@@ -132,14 +133,14 @@ function form(){
  const same=cur.a===cur.b;
  return '<p class="ask">이 운동을 하면</p><div class="chips">'+WORK.map(x=>chip('a',x,x===cur.a)).join('')+'</div>'
   +'<p class="ask">언제까지</p><div class="chips">'+chip('d',0,!cur.d,'그날만')+chip('d',1,!!cur.d,'다음 날까지')+'</div>'
-  +'<p class="ask">이 운동은 안 하기</p><div class="chips">'+chip('b',cur.a,same,SAME)+WORK.filter(x=>x!==cur.a).map(x=>chip('b',x,x===cur.b)).join('')+'</div>';
+  +'<p class="ask">이 운동은 안 하기</p><div class="chips">'+chip('b',cur.a,same,cur.a===ANY?ANY:SAME)+WORK.filter(x=>x!==cur.a&&x!==ANY).map(x=>chip('b',x,x===cur.b)).join('')+'</div>';
 }
 function say(){
  const b=bad();
  if(b)return `<p>${b}</p>`;
  if(mode==='gap')return `<p>${sayGap(cur)}</p><div class="ex">하루에 운동이 2개면 앞 운동이 끝나고 이만큼 쉰 뒤에 다음 운동을 넣어</div>`;
  if(mode==='order')return `<p>${esc(sayOrder(cur))}</p><div class="ex">끝까지 가면 처음부터 다시. 날씨나 쉬기에 걸리거나 주 횟수를 다 채운 운동은 건너뛰어</div>`;
- return `<p>${esc(sayRest(cur))}</p>`+(cur.a==='수영'&&cur.b==='수영'&&!cur.d?'<div class="ex">수영 강습이 있는 날엔 자유수영을 안 넣어</div>':'');
+ return `<p>${esc(sayRest(cur))}</p>`+(cur.a==='수영'&&cur.b==='수영'&&!cur.d?'<div class="ex">수영 강습이 있는 날엔 자유수영을 안 넣어</div>':'')+(cur.a===ANY&&cur.b===ANY&&cur.d?'<div class="ex">운동하는 날에 몇 개까지 할지는 「하루 최대」로 정해. 수영 강습 같은 고정 일정은 그대로 둬</div>':'');
 }
 function dialog(){
  $('dim').hidden=false; $('del').hidden=mode==='gap'||(mode==='order'?!now.order.length:at<0);
