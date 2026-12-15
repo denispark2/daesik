@@ -230,10 +230,13 @@ class ActionReceiver : BroadcastReceiver() {
     }
 }
 
-/** 폰 재부팅하면 알람이 지워짐 → 저장된 계획으로 다시 걸기. */
+/** 정확한 알람 권한을 켰을 때 오는 알림 (AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED, 안드로이드 12+) */
+private const val EXACT_ALLOWED = "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
+
+/** 폰 재부팅하면 알람이 지워짐 → 저장된 계획으로 다시 걸기. 폰 설정에서 정확한 알람을 켰을 때도 정시로 다시 걺 (12/15). */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED && intent.action != EXACT_ALLOWED) return
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {

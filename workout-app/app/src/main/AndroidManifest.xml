@@ -3,9 +3,9 @@
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- 30분 전 알림을 정시에. 13부터는 USE_EXACT_ALARM 이라 폰 설정에서 따로 켤 필요 없음 (플레이 스토어에 올리면 심사 대상) -->
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- 30분 전 알림을 정시에. 플레이 스토어 심사 때문에 USE_EXACT_ALARM 대신 이것만 씀 (12/15).
+         안드로이드 14부터는 처음에 꺼져 있음 → 오늘 화면 종(운동 전 알림)의 '정확한 시각에 받기'로 폰 설정에서 켬. 안 켜면 몇 분 늦게 옴 -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- 삼성헬스 → Health Connect 운동 기록 읽기 (계획 끝 + N분 뒤 자동 확인) -->
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
     <!-- 어젯밤 잠이 평소보다 적으면 오늘 쉬기 권유 (12/14) -->
@@ -57,6 +57,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
     </application>
