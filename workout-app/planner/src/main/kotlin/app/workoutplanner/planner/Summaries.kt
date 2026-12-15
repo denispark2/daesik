@@ -64,7 +64,7 @@ object Summaries {
         r.countRules.filter { !isGoal(it) && (it.target.part == null || it.min == 0) }.forEach { add(Reasons.countRule(r, it)) }
         add(tr("하루 최대 ${r.day.maxSessions}개", "Up to ${plural(r.day.maxSessions, "workout")} per day"))
         add(tr("운동 사이 ${r.day.minGapMinutes}분", "${r.day.minGapMinutes}+ min apart"))
-        add(tr("평일 2개는 주 ${r.day.weekdayDoubleMaxPerWeek}회까지", "Two-workout weekdays: up to ${r.day.weekdayDoubleMaxPerWeek} per week"))
+        add(tr("평일은 되도록 하루 1개", "One workout on weekdays when possible"))
     }.chunked(2).map { it.joinToString(" · ") }
 
     /** 오늘 화면 큰 제목: "저녁엔 가볍게 / 러닝". 1시간이 넘거나 부위를 정한 운동(하체)에는 '가볍게'를 안 붙임 */

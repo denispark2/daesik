@@ -27,6 +27,9 @@ internal class Planner(private val req: PlanRequest) {
     private val skippedFixed = mutableListOf<Pair<PlannedSession, String>>()
     private var nodes = 0
 
+    /** 평일 하루 2개를 지금 몇 번까지 봐줄지. 0번부터 짜 보고 횟수를 못 채울 때만 늘림 (12/15 사용자 결정: 주중 2회는 최대한 피함) */
+    private var doubleLimit = r.day.weekdayDoubleMaxPerWeek
+
     private fun inWeek(d: LocalDate) = d in days
     private fun weekDone() = done.filter { inWeek(it.date) }
 
@@ -39,6 +42,7 @@ internal class Planner(private val req: PlanRequest) {
 
         // ③·④ 빈 시간 채우기 (채우는 순서 목록대로)
         placed = fillExtras(placed)
+        doubleLimit = r.day.weekdayDoubleMaxPerWeek // 못 넣은 이유는 원래 한도로 봄
         // 부위 번갈아 하기 (가슴·팔 → 등 …): 넣은 칸의 부위를 기록 다음 차례로
         // 지금 하는 중인 칸(keep)은 부위를 안 바꾸고, 그 다음 칸부터 이어서 번갈아
         val rest = placed.drop(req.keep.size)
@@ -124,8 +128,19 @@ internal class Planner(private val req: PlanRequest) {
         // 피할 시간(날씨)은 다른 시간이 없을 때만, 적게 쓰는 안부터
         // 피할 시간을 다 써도(가장 느슨) 안 되면 더 줄여 봐야 안 됨 → 한 번만 찾고 넘어감 (12/04: 느림)
         fun trySearch(list: List<Item>): List<PlannedSession>? {
-            if (search(list, base, avoidBudget = list.size) == null) return null
-            return (0..list.size).asSequence().mapNotNull { search(list, base, avoidBudget = it) }.firstOrNull()
+            val max = r.day.weekdayDoubleMaxPerWeek
+            doubleLimit = max
+            if (searchWide(list, base, avoidBudget = list.size) == null) return null
+            // 날씨를 덜 어기는 안이 먼저, 같으면 평일 하루 2개가 적은 안
+            for (avoid in 0..list.size) {
+                for (doubles in 0 until max) {
+                    doubleLimit = doubles
+                    search(list, base, avoid, onePerWindow = true)?.let { return it }
+                }
+                doubleLimit = max
+                searchWide(list, base, avoid)?.let { return it }
+            }
+            return null
         }
         var result = trySearch(items)
         // 다 못 넣으면 우선순위 뒤쪽(기본 순서면 실내 운동)부터 하나씩 뺌 (12/04 사용자 결정 "실내부터 빼"). 부위 칸을 빼면 넓은 규칙(예: 헬스 횟수)은 일반 칸으로 채움
@@ -151,7 +166,15 @@ internal class Planner(private val req: PlanRequest) {
     /** 사이 간격 규칙이 걸린 운동 (서로 멀리 떨어뜨림). */
     private fun spreadRules(item: Item) = r.gapRules.filter { r.matches(it.target, item.activity, item.part) }
 
-    private fun search(items: List<Item>, base: List<PlannedSession>, avoidBudget: Int): List<PlannedSession>? {
+    /** 시간대마다 한 칸씩만 먼저 보고(요일 조합을 빠짐없이 봄), 없으면 모든 시각을 봄 */
+    private fun searchWide(items: List<Item>, base: List<PlannedSession>, avoidBudget: Int): List<PlannedSession>? =
+        search(items, base, avoidBudget, onePerWindow = true) ?: search(items, base, avoidBudget, onePerWindow = false)
+
+    /**
+     * onePerWindow: 같은 날 같은 시간대에서는 지금 가장 좋은 칸 하나만 봄. 주말처럼 긴 시간대에서 시각만 바꿔 보다가
+     * 칸 수 한도에 걸려 되는 계획을 놓치던 것 (12/15: 평일 2개 0번이면 러닝을 일요일로 옮기는 안을 못 찾음)
+     */
+    private fun search(items: List<Item>, base: List<PlannedSession>, avoidBudget: Int, onePerWindow: Boolean): List<PlannedSession>? {
         nodes = 0
         val cache = items.distinct().associateWith { candidates(it.activity, it.part) }
         val slotDays = cache.values.flatten().map { it.session.date }.toSet()
@@ -168,6 +191,7 @@ internal class Planner(private val req: PlanRequest) {
                 .filter { prevSame == null || it.session.start > prevSame.start }
                 .filter { violation(it.session, placed, avoidBudget) == null }
                 .sortedWith(preference(item, placed))
+                .let { l -> if (onePerWindow) l.distinctBy { it.session.date to it.windowIndex } else l }
             for (o in opts) dfs(i + 1, placed + o.session)?.let { return it }
             return null
         }
@@ -195,7 +219,7 @@ internal class Planner(private val req: PlanRequest) {
             if (l == 0 && room > 0) total += 1
             extras += (max - maxOf(l, 1)).coerceAtLeast(0)
         }
-        val left = (r.day.weekdayDoubleMaxPerWeek - doublesUsed).coerceAtLeast(0)
+        val left = (doubleLimit - doublesUsed).coerceAtLeast(0)
         return total + extras.sortedDescending().take(left).sum()
     }
 
@@ -371,7 +395,7 @@ internal class Planner(private val req: PlanRequest) {
             if (RuleLogic.isWeekday(s.date) && sameDay.size + 1 >= 2) {
                 val withS = all + s
                 val doubles = days.count { d -> RuleLogic.isWeekday(d) && withS.count { it.date == d } >= 2 }
-                if (doubles > r.day.weekdayDoubleMaxPerWeek) return "평일 2개"
+                if (doubles > doubleLimit) return "평일 2개"
             }
         }
         for (c in r.countRules) {

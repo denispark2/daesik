@@ -97,7 +97,7 @@ class PlanEditTest {
         assertEquals("화·목 20:00 수영 강습", Summaries.fixed(rules.copy(fixed = lessons)))
         assertEquals("헬스 중 하체", Summaries.partOf(rules, leg))
         assertEquals(listOf("하체 운동 당일과 다음 날은 러닝 쉬기"), Summaries.rests(rules))
-        assertEquals(listOf("하체 간격 24시간 이상 · 하루 최대 2개", "운동 사이 120분 · 평일 2개는 주 2회까지"), Summaries.limits(rules))
+        assertEquals(listOf("하체 간격 24시간 이상 · 하루 최대 2개", "운동 사이 120분 · 평일은 되도록 하루 1개"), Summaries.limits(rules))
     }
 
     @Test

@@ -76,7 +76,6 @@ private class Answers(old: Rules?) {
     private val day = old?.day ?: DayLimits()
     var dayMax by mutableIntStateOf(day.maxSessions)
     var gap by mutableIntStateOf(day.minGapMinutes)
-    var weekdayDoubles by mutableIntStateOf(day.weekdayDoubleMaxPerWeek)
     /** 실외 운동 조건. 처음엔 아무것도 안 고름 (안 고르면 날씨를 안 봄) */
     var weather by mutableStateOf(old?.weather ?: WeatherRules.NONE)
 
@@ -85,7 +84,7 @@ private class Answers(old: Rules?) {
             DayWindows(WEEKDAYS, weekday).takeIf { weekday.isNotEmpty() },
             DayWindows(WEEKEND, weekend).takeIf { weekend.isNotEmpty() },
         ),
-        day = DayLimits(maxSessions = dayMax, minGapMinutes = gap, weekdayDoubleMaxPerWeek = weekdayDoubles),
+        day = DayLimits(maxSessions = dayMax, minGapMinutes = gap),
         weather = weather,
     )
 }
@@ -227,8 +226,6 @@ private fun StepDay(a: Answers) {
     Chips(listOf(1, 2, 3), a.dayMax, { tr("${it}개", "$it") }) { a.dayMax = it }
     Ask(tr("운동 사이 최소", "Minimum time between workouts"))
     DurationField(tr("운동 사이 최소", "Minimum time between workouts"), a.gap, 0..MAX_GAP) { a.gap = it }
-    Ask(tr("평일에 하루 2개는 주 몇 번까지", "Max two-workout weekdays per week"))
-    Chips((0..5).toList(), a.weekdayDoubles, { tr("${it}번", "$it") }) { a.weekdayDoubles = it }
 }
 
 /** 실외 운동 조건 (첫 질문·내 설정 같이 씀). 모든 실외 운동에 똑같이 적용. 다 안 골라도 됨 */

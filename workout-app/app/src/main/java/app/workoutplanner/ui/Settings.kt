@@ -111,7 +111,6 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
             Ask(tr("하루", "Per day"))
             Stepper(tr("하루 최대", "Max per day"), draft.day.maxSessions, tr("개", "")) { draft = draft.copy(day = draft.day.copy(maxSessions = it)) }
             DurationRow(tr("운동 사이", "Between workouts"), draft.day.minGapMinutes, 0..MAX_GAP) { draft = draft.copy(day = draft.day.copy(minGapMinutes = it)) }
-            Stepper(tr("평일 2개는 주", "Two-workout weekdays"), draft.day.weekdayDoubleMaxPerWeek, tr("회까지", " per week")) { draft = draft.copy(day = draft.day.copy(weekdayDoubleMaxPerWeek = it)) }
         }
         val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
             if (ok) model.locateAndRefreshWeather() else msg = tr("위치 권한이 없어 날씨를 못 받아요", "Allow location access to get forecasts")

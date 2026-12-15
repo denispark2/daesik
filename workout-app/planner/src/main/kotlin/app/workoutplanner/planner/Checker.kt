@@ -123,7 +123,7 @@ internal class Checker(
 
     private fun weekdayDoubles(): RuleCheck {
         val doubles = days.filter { d -> RuleLogic.isWeekday(d) && week.count { it.date == d } >= 2 }
-        val name = tr("평일 하루 2개는 주 ${r.day.weekdayDoubleMaxPerWeek}회까지", "Two-workout weekdays: up to ${r.day.weekdayDoubleMaxPerWeek} per week")
+        val name = tr("평일 하루 2개는 되도록 피함 (많아도 주 ${r.day.weekdayDoubleMaxPerWeek}회)", "Avoid two-workout weekdays (max ${r.day.weekdayDoubleMaxPerWeek} per week)")
         // 기록만으로 넘은 건 '못 지킴'이 아님. 계획 칸이 있는 날이 끼어 넘을 때만
         return if (doubles.size > r.day.weekdayDoubleMaxPerWeek && doubles.any { d -> week.any { it.date == d && !it.done } })
             RuleCheck(name, CheckStatus.VIOLATED, doubles.joinToString(listSep) { Reasons.day(it) })
