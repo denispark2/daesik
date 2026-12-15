@@ -35,7 +35,7 @@ class OrderTest {
     private val mine = base.copy(
         constraints = listOf(
             CountRule(Target(group = "헬스"), 5), CountRule(Target(group = "러닝"), 1), CountRule(swim, 2), CountRule(leg, 1, 1),
-            OrderRule(listOf(chest, back, leg)), ExcludeRule(leg, run, 1), ExcludeRule(swim, swim, 0),
+            OrderRule(listOf(chest, back, leg)), ExcludeRule(leg, run, 1),
         ),
         priority = listOf(run, leg, gym),
         fixed = listOf(WEDNESDAY, FRIDAY).map { FixedSession("SWIM_LESSON", it, t(19), 60, "강습") },
@@ -63,6 +63,7 @@ class OrderTest {
             assertTrue(p.unmet.isEmpty(), "${p.unmet} $why")
             assertTrue(p.checks.all { it.status == CheckStatus.OK }, "${p.checks} $why")
             assertEquals(2, p.sessions.count { it.activity == "SWIM_LESSON" }, why)
+            assertTrue(p.sessions.groupBy { it.date to mine.groupOf(it.activity) }.values.all { it.size == 1 }, why)
             // 순서: 하체는 주 1회를 채우면 건너뜀
             var at = parts.indexOf(last)
             var legs = 0
@@ -72,10 +73,12 @@ class OrderTest {
                 if (at == 2) legs++
                 assertEquals(parts[at], s.part, why)
             }
+            // 주중 2번은 어쩔 수 없을 때만: 일요일 헬스장 휴무 하루, 토·일 모두 비라 러닝이 평일로 밀리면 하루
+            val closed = RuleLogic(mine, emptyList()).offDay("GYM", w.plusDays(6)) != null
+            assertEquals((if (closed) 1 else 0) + (if (5 in c && 6 in c) 1 else 0), doubles(p), why)
             count[doubles(p)]++
         }
         println("순서 261가지 주중 2번 0/1/2일: ${count.toList()}, 가장 오래 ${slowest}ms")
-        assertEquals(0, count[2])
         assertTrue(slowest < 3_000, "${slowest}ms")
     }
 
@@ -111,11 +114,11 @@ class OrderTest {
 
     @Test
     fun `부위와 러닝을 섞은 순서 - 러닝 주 1회를 채우면 헬스끼리`() {
-        val r = mine.copy(constraints = mine.constraints.filterNot { it is OrderRule || it is ExcludeRule } + OrderRule(listOf(chest, back, run)), offDays = emptyList())
-            .let { it.copy(constraints = it.constraints.filterNot { c -> c is CountRule && c.target == leg }, priority = listOf(run, gym)) }
+        val r = mine.copy(constraints = mine.constraints.filterNot { it is OrderRule || it is ExcludeRule || (it is CountRule && it.target.group == "헬스") } + CountRule(Target(group = "헬스"), 4) + OrderRule(listOf(chest, back, run)), offDays = emptyList())
+            .let { it.copy(constraints = it.constraints.filterNot { c -> c is CountRule && c.target == leg }, priority = listOf(run, gym), fill = FillRules()) }
         val p = planWeek(PlanRequest(r, week, weather = wet(week)))
         assertTrue(p.unmet.isEmpty(), "${p.unmet}")
-        assertEquals(listOf("가슴·팔", "등", "RUN", "가슴·팔", "등", "가슴·팔"), line(p).filter { !it.fixed && it.activity != "FREE_SWIM" }.map { it.part ?: it.activity })
+        assertEquals(listOf("가슴·팔", "등", "RUN", "가슴·팔", "등"), line(p).filter { !it.fixed && it.activity != "FREE_SWIM" }.map { it.part ?: it.activity })
         assertClean(p)
     }
 
@@ -157,14 +160,30 @@ class OrderTest {
     }
 
     @Test
+    fun `같은 운동은 설정 없이도 하루 한 번만 - 다 못 넣으면 못 넣은 이유`() {
+        val r = base.copy(constraints = listOf(CountRule(Target(group = "헬스"), 3)), priority = listOf(gym), fill = FillRules(listOf("GYM"), extraUpToPerDay = 2))
+        val from = week.plusDays(5).atStartOfDay()
+        val p = planWeek(PlanRequest(r, week, weather = wet(week), replanFrom = from))
+        assertEquals(listOf(SATURDAY, SUNDAY), line(p).map { it.date.dayOfWeek }, "${line(p)}")
+        assertEquals(1, p.unmet.size)
+        assertClean(p)
+        // 이미 두 번 한 기록은 그대로 인정
+        val twice = listOf(10, 15).map { DoneRecord("GYM", week.plusDays(5).atTime(it, 0), 60) }
+        val q = planWeek(PlanRequest(r, week, weather = wet(week), done = twice, replanFrom = from.plusHours(18)))
+        assertEquals(3, q.sessions.size, "${line(q)}")
+        assertClean(q)
+    }
+
+    @Test
     fun `예전 규칙을 순서·쉬기로 옮김`() {
         val old = mine.copy(constraints = listOf(
             CountRule(Target(group = "헬스"), 5), CountRule(leg, 1, 1), AlternateRule("GYM", listOf("가슴·팔", "등")),
             GapRule(leg, 24), ExcludeRule(leg, run, 1), GapRule(run, 48),
+            GapRule(swim, 24), ExcludeRule(swim, Target(activity = "FREE_SWIM"), 0), ExcludeRule(ANY_WORKOUT, ANY_WORKOUT, 0),
         ))
         val new = old.simplified()
         assertEquals(
-            setOf(CountRule(Target(group = "헬스"), 5), CountRule(leg, 1, 1), ExcludeRule(leg, run, 1), OrderRule(listOf(chest, back, leg)), ExcludeRule(run, run, 1)),
+            setOf(CountRule(Target(group = "헬스"), 5), CountRule(leg, 1, 1), ExcludeRule(leg, run, 1), OrderRule(listOf(chest, back, leg)), ExcludeRule(run, run, 1), ExcludeRule(ANY_WORKOUT, ANY_WORKOUT, 0)),
             new.constraints.toSet(),
         )
         assertEquals(new, new.simplified())

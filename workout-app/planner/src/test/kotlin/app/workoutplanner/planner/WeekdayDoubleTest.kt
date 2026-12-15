@@ -36,6 +36,8 @@ class WeekdayDoubleTest {
         offDays = listOf(OffDay(gym, SUNDAY, listOf(2, 4))),
     )
 
+    private val open = rules.copy(offDays = emptyList()) // 같은 운동은 하루 한 번이라 헬스 5회면 일요일에도 헬스장이 열어야 주중 2번이 없음
+
     private fun wet(vararg days: Int) = (0 until 168).map { h -> WeatherHour(week.atStartOfDay().plusHours(h.toLong()), h / 24 in days, 5.0) }
     private fun doubles(p: WeekPlan) = p.sessions.groupBy { it.date }.count { (d, l) -> RuleLogic.isWeekday(d) && l.size > 1 }
     private fun assertGood(p: WeekPlan) {
@@ -46,29 +48,29 @@ class WeekdayDoubleTest {
 
     @Test
     fun `러닝을 주말로 옮기면 되는 주는 주중 2번이 없음`() {
-        val p = planWeek(PlanRequest(rules, week, wet()))
+        val p = planWeek(PlanRequest(open, week, wet(5)))
         assertGood(p)
         assertEquals(0, doubles(p), "${p.sessions}")
         assertEquals(SUNDAY, p.sessions.single { it.activity == "RUN" }.date.dayOfWeek)
     }
 
     @Test
-    fun `일요일에 비가 와서 어쩔 수 없으면 횟수를 지키고 주중 2번은 하루만`() {
-        val p = planWeek(PlanRequest(rules, week, wet(6)))
+    fun `일요일 헬스장 휴무라 어쩔 수 없으면 횟수를 지키고 주중 2번은 하루만`() {
+        val p = planWeek(PlanRequest(rules, week, wet()))
         assertGood(p)
         assertEquals(1, doubles(p), "${p.sessions}")
     }
 
     @Test
     fun `평일 2번을 0번으로 막아도 되는 계획을 찾음`() {
-        val p = planWeek(PlanRequest(rules.copy(day = rules.day.copy(weekdayDoubleMaxPerWeek = 0)), week, wet()))
+        val p = planWeek(PlanRequest(open.copy(day = rules.day.copy(weekdayDoubleMaxPerWeek = 0)), week, wet()))
         assertGood(p)
         assertEquals(0, doubles(p))
     }
 
     @Test
     fun `빈 시간 채우기로 주중 2번을 만들지 않음`() {
-        val p = planWeek(PlanRequest(rules.copy(fill = rules.fill.copy(extraUpToPerDay = 2)), week, wet()))
+        val p = planWeek(PlanRequest(open.copy(fill = rules.fill.copy(extraUpToPerDay = 2)), week, wet()))
         assertGood(p)
         assertEquals(0, doubles(p), "${p.sessions}")
     }
@@ -78,15 +80,15 @@ class WeekdayDoubleTest {
         val cases = listOf(intArrayOf()) + (0..6).map { intArrayOf(it) } + (0..6).flatMap { a -> (a + 1..6).map { intArrayOf(a, it) } }
         val count = IntArray(3)
         var slowest = 0L
-        for (off in listOf(rules, rules.copy(offDays = emptyList()))) for (c in cases) {
+        for (off in listOf(rules, open)) for (c in cases) {
             val t0 = System.nanoTime()
             val p = planWeek(PlanRequest(off, week, wet(*c)))
             slowest = maxOf(slowest, (System.nanoTime() - t0) / 1_000_000)
             assertGood(p)
+            assertEquals((if (off === rules) 1 else 0) + (if (5 in c && 6 in c) 1 else 0), doubles(p), "${c.toList()} ${p.sessions}")
             count[doubles(p)]++
         }
         println("주중 2번 0/1/2일: ${count.toList()}, 가장 오래 ${slowest}ms")
-        assertEquals(0, count[2])
         assertTrue(slowest < 3_000, "${slowest}ms")
     }
 }

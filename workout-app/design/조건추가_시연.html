@@ -78,6 +78,7 @@ h1{font-size:28px;font-weight:800;letter-spacing:-.03em}
       <p class="sec">순서</p>
       <div id="order"></div>
       <p class="sec">쉬기</p>
+      <p class="hint">같은 운동은 원래 하루 한 번만 넣어</p>
       <div id="list"></div>
       <button class="link" id="add">+ 쉬기 추가</button>
       <p class="sec">운동 사이</p>
@@ -106,18 +107,23 @@ const STEPS=['헬스','헬스 가슴·팔','헬스 등','헬스 하체','러닝'
 const ANY='모든 운동';
 const WORK=[ANY,'헬스','헬스 하체','헬스 가슴·팔','헬스 등','러닝','수영'];
 const SAME='또 같은 운동';
-let saved={order:['헬스 가슴·팔','헬스 등','헬스 하체'],rest:[{a:'헬스 하체',d:1,b:'러닝'},{a:'수영',d:0,b:'수영'}],gap:180,max:2};
+let saved={order:['헬스 가슴·팔','헬스 등','헬스 하체'],rest:[{a:'헬스 하체',d:1,b:'러닝'}],gap:180,max:2};
 let now=copy(saved), mode='', cur=null, at=-1, timer;
 
 const hm=m=>m?[m>=60?Math.floor(m/60)+'시간':'',m%60?m%60+'분':''].filter(Boolean).join(' '):'';
 const sayGap=m=>m?`${hm(m)} 이상 쉬기`:'안 쉬어도 됨';
 const short=x=>x.replace(/^헬스 /,'');
 const sayOrder=p=>p.every(x=>x.startsWith('헬스 '))?'헬스 '+p.map(short).join(' → '):p.join(' → ');
-const sayRest=r=>r.a===ANY&&r.b===ANY?(r.d?'하루 걸러 운동하기 (운동한 다음 날은 쉬기)':'하루에 운동 하나만'):r.a===r.b?(r.d?`${short(r.a)} 이틀 연속 안 하기`:`${short(r.a)} 하루 한 번만`):`${short(r.a)} 한 날${r.d?'과 다음 날':''}은 ${short(r.b)} 안 하기`;
+const sayRest=r=>r.a===ANY&&r.b===ANY?(r.d?'하루 걸러 운동하기 (운동한 다음 날은 쉬기)':'하루에 운동 하나만'):r.a===r.b?`${short(r.a)} 이틀 연속 안 하기`:`${short(r.a)} 한 날${r.d?'과 다음 날':''}은 ${short(r.b)} 안 하기`;
+
+// 같은 운동 하루 한 번만은 앱 기본이라 따로 안 정함
+const kind=x=>x.split(' ')[0];
+const once=r=>!r.d&&r.a!==ANY&&kind(r.a)===kind(r.b);
 
 function bad(){
  if(mode==='gap')return '';
  if(mode==='order')return cur.length<2?'2개 이상 골라 줘':'';
+ if(once(cur))return '같은 운동은 원래 하루 한 번만 넣어. 「다음 날까지」나 다른 운동을 골라 줘';
  return now.rest.some((x,i)=>i!==at&&x.a===cur.a&&x.b===cur.b)?'이미 있는 쉬기야. 목록에서 그 줄을 눌러 고쳐 줘':'';
 }
 const chip=(set,v,on,label=v)=>`<button class="chip ${on?'on':''}" aria-pressed="${on}" data-set="${set}" data-v="${esc(v)}">${esc(label)}</button>`;
@@ -140,7 +146,7 @@ function say(){
  if(b)return `<p>${b}</p>`;
  if(mode==='gap')return `<p>${sayGap(cur)}</p><div class="ex">하루에 운동이 2개면 앞 운동이 끝나고 이만큼 쉰 뒤에 다음 운동을 넣어</div>`;
  if(mode==='order')return `<p>${esc(sayOrder(cur))}</p><div class="ex">끝까지 가면 처음부터 다시. 날씨나 쉬기에 걸리거나 주 횟수를 다 채운 운동은 건너뛰어</div>`;
- return `<p>${esc(sayRest(cur))}</p>`+(cur.a==='수영'&&cur.b==='수영'&&!cur.d?'<div class="ex">수영 강습이 있는 날엔 자유수영을 안 넣어</div>':'')+(cur.a===ANY&&cur.b===ANY&&cur.d?'<div class="ex">운동하는 날에 몇 개까지 할지는 「하루 최대」로 정해. 수영 강습 같은 고정 일정은 그대로 둬</div>':'');
+ return `<p>${esc(sayRest(cur))}</p>`+(cur.a===ANY&&cur.b===ANY&&cur.d?'<div class="ex">운동하는 날에 몇 개까지 할지는 「하루 최대」로 정해. 수영 강습 같은 고정 일정은 그대로 둬</div>':'');
 }
 function dialog(){
  $('dim').hidden=false; $('del').hidden=mode==='gap'||(mode==='order'?!now.order.length:at<0);
@@ -166,7 +172,7 @@ function open_(m,c,i=-1){mode=m;cur=c;at=i;dialog();$('body').scrollTop=0}
 function shut(){$('dim').hidden=true;draw()}
 $('order').onclick=e=>{if(e.target.closest('button'))open_('order',copy(now.order))};
 $('gap').onclick=()=>open_('gap',now.gap);
-$('add').onclick=()=>open_('rest',{a:'헬스',d:0,b:'헬스'});
+$('add').onclick=()=>open_('rest',{a:'헬스',d:1,b:'헬스'});
 $('list').onclick=e=>{const b=e.target.closest('[data-edit]');if(b)open_('rest',copy(now.rest[+b.dataset.edit]),+b.dataset.edit)};
 $('dm').onclick=()=>{now.max--;draw()}; $('dp').onclick=()=>{now.max++;draw()};
 $('body').onclick=e=>{

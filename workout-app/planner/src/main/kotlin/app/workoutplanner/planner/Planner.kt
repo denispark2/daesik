@@ -193,11 +193,15 @@ internal class Planner(private val req: PlanRequest) {
         val items = if (byOrder) wanted.map { if (it.part in cycles[it.activity].orEmpty()) it.copy(part = null) else it } else wanted
         val cache = items.distinct().associateWith { candidates(it.activity, it.part) }
         val slotDays = cache.values.flatten().map { it.session.date }.toSet()
+        val freeDays = cache.entries.groupBy({ r.groupOf(it.key.activity) }, { it.value }).mapValues { (_, l) -> l.flatten().map { it.session.date }.toSet() }
         fun dfs(i: Int, placed: List<PlannedSession>): List<PlannedSession>? {
             if (i == items.size) return placed.takeIf { partsFit(it) }
             if (++nodes > NODE_LIMIT) return null
             // 남은 날에 들어갈 자리가 남은 운동 수보다 적으면 더 볼 필요 없음 (12/04: 주 중간에 짤 때 느림)
             if (items.size - i > capacity(slotDays, placed)) return null
+            // 같은 운동은 하루 한 번 → 그 운동을 아직 안 한 날보다 많이 남았으면 안 됨
+            val left = items.subList(i, items.size).groupingBy { r.groupOf(it.activity) }.eachCount()
+            if (left.any { (g, n) -> n > freeDays.getValue(g).count { d -> (done + placed).none { it.date == d && r.groupOf(it.activity) == g } } }) return null
             val item = items[i]
             // 같은 운동은 시간순으로만 (중복 탐색 줄임). 사이 간격 규칙이 있는 운동은 서로 멀리 두려고 순서 제한 없음
             val prevSame = if (spreadRules(item).isNotEmpty()) null
@@ -329,6 +333,7 @@ internal class Planner(private val req: PlanRequest) {
     private fun ruleWord(v: String): String = when (v) {
         "하루 최대" -> tr("하루 최대 ${r.day.maxSessions}개", "the daily limit of ${r.day.maxSessions}")
         "간격" -> r.day.minGapMinutes.let { m -> if (m % 60 == 0) tr("운동 사이 ${m / 60}시간", "${m / 60}h between workouts") else tr("운동 사이 ${m}분", "${m} min between workouts") }
+        "같은 운동" -> tr("같은 운동 하루 한 번만", "one of each workout a day")
         "평일 2개" -> tr("평일 하루 2개는 주 ${r.day.weekdayDoubleMaxPerWeek}번까지", "2 workouts on a weekday at most ${r.day.weekdayDoubleMaxPerWeek}× a week")
         else -> v
     }
@@ -497,6 +502,8 @@ internal class Planner(private val req: PlanRequest) {
         val sameDay = all.filter { it.date == s.date }
         run {
             if (sameDay.size >= r.day.maxSessions) return "하루 최대"
+            // 같은 운동은 하루 한 번만: 설정이 아니라 앱 기본 (12/15 사용자 결정). 강습·자유수영처럼 묶음이 같으면 같은 운동
+            if (sameDay.any { r.groupOf(it.activity) == r.groupOf(s.activity) }) return "같은 운동"
             for (o in sameDay) {
                 val gap = r.day.minGapMinutes.toLong()
                 val okGap = if (o.start <= s.start) !s.start.isBefore(o.end.plusMinutes(gap))

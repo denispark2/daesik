@@ -200,7 +200,9 @@ class PlannerTest {
         println(p.toMarkdown(changed))
         assertTrue(p.checks.none { it.status == CheckStatus.VIOLATED }, p.toMarkdown(changed))
         assertTrue(p.sessions.filter { !it.done }.all { it.start >= from })
-        assertTrue(p.count("헬스") >= 6)
+        // 같은 운동은 하루 한 번 → 남은 날로는 6회가 안 되면 되는 만큼 넣고 이유를 남김
+        assertEquals(5, p.count("헬스"))
+        assertTrue(p.unmet.any { it.rule.startsWith("헬스") })
         assertTrue(p.reasons.any { it.startsWith("추가:") })
     }
 

@@ -25,6 +25,7 @@ internal class Checker(
         add(weather())
         add(fixed())
         add(dayMax())
+        add(oncePerDay())
         add(gap())
         add(weekdayDoubles())
         add(availability())
@@ -115,6 +116,13 @@ internal class Checker(
         // 실제로 한 기록만 있는 날은 몇 개든 '못 지킴'이 아님 (12/13 사용자 결정: 조건은 계획 짤 때만)
         val bad = days.filter { d -> week.count { it.date == d } > r.day.maxSessions && week.any { it.date == d && !it.done } }.map { Reasons.day(it) }
         return check(tr("하루 최대 ${r.day.maxSessions}개", "Up to ${plural(r.day.maxSessions, "workout")} per day"), bad, tr("지킴", "Met"))
+    }
+
+    /** 같은 운동은 하루 한 번만 (앱 기본). 이미 한 기록·고정 일정끼리 겹친 건 안 셈 */
+    private fun oncePerDay(): RuleCheck {
+        val bad = week.groupBy { it.date to r.groupOf(it.activity) }.filter { (_, l) -> l.size > 1 && l.any { !settled(it) } }
+            .map { (k, l) -> "${Reasons.day(k.first)} ${Reasons.what(l.first())}" }
+        return check(tr("같은 운동은 하루 한 번만", "Each workout once a day"), bad, tr("지킴", "Met"))
     }
 
     private fun gap(): RuleCheck {

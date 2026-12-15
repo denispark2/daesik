@@ -49,6 +49,7 @@ import app.workoutplanner.planner.OffDay
 import app.workoutplanner.planner.OrderRule
 import app.workoutplanner.planner.Summaries
 import app.workoutplanner.planner.order
+import app.workoutplanner.planner.builtIn
 import app.workoutplanner.planner.sameTarget
 import app.workoutplanner.planner.withOrder
 import app.workoutplanner.planner.groups
@@ -243,6 +244,7 @@ internal fun RuleEditor(rules: Rules, onChange: (Rules) -> Unit) {
     if (order == null) LinkText(tr("+ 순서 정하기", "+ Set order")) { ordering = true }
     else RuleRow(rules.describe(order), tr("수정", "Edit")) { ordering = true }
     Ask(tr("쉬기", "Rest"))
+    Hint(tr("같은 운동은 원래 하루 한 번만 넣어요", "Each workout is planned once a day at most"))
     rules.constraints.withIndex().filter { it.value is ExcludeRule }.forEachIndexed { n, (i, c) ->
         if (n > 0) HorizontalDivider(color = C.line)
         RuleRow(rules.describe(c), tr("수정", "Edit")) { editing = i to c as ExcludeRule }
@@ -334,7 +336,8 @@ private fun RestDialog(rules: Rules, at: Int, initial: ExcludeRule?, onSave: (Ex
     val name = { t: Target -> if (t == ANY_WORKOUT) tr("모든 운동", "Any workout") else rules.label(t) }
     var a by remember { mutableStateOf(initial?.first?.let(::known) ?: choices.getOrElse(1) { ANY_WORKOUT }) }
     var b by remember { mutableStateOf(initial?.then?.let(::known) ?: a) }
-    var days by remember { mutableStateOf(initial?.days ?: 0) }
+    var days by remember { mutableStateOf(initial?.days ?: 1) }
+    val builtIn = rules.builtIn(ExcludeRule(a, b, days)) // 같은 운동 하루 한 번만은 앱 기본
     val taken = rules.constraints.withIndex().any { (i, c) -> i != at && c is ExcludeRule && rules.sameTarget(c.first, a) && rules.sameTarget(c.then, b) }
     AlertDialog(
         onDismissRequest = onClose,
@@ -353,10 +356,10 @@ private fun RestDialog(rules: Rules, at: Int, initial: ExcludeRule?, onSave: (Ex
                 }) { days = it }
                 Ask(tr("이 운동은 안 하기", "Don't schedule"))
                 Chips(listOf(a) + choices.filter { it != a && it != ANY_WORKOUT }, b, { if (it == ANY_WORKOUT) name(it) else if (it == a) tr("또 같은 운동", "Same workout") else name(it) }) { b = it }
-                Why(if (taken) tr("이미 있는 쉬기예요. 목록에서 그 줄을 눌러 고쳐 주세요", "You already have this rule. Tap it in the list to edit") else restText(rules, ExcludeRule(a, b, days)))
+                Why(if (builtIn) tr("같은 운동은 원래 하루 한 번만 넣어요. 「다음 날까지」나 다른 운동을 골라 주세요", "Each workout is already once a day. Choose Next day too or a different workout") else if (taken) tr("이미 있는 쉬기예요. 목록에서 그 줄을 눌러 고쳐 주세요", "You already have this rule. Tap it in the list to edit") else restText(rules, ExcludeRule(a, b, days)))
             }
         },
-        confirmButton = { TextButton({ onSave(ExcludeRule(a, b, days)) }, enabled = !taken) { Text(tr("저장", "Save")) } },
+        confirmButton = { TextButton({ onSave(ExcludeRule(a, b, days)) }, enabled = !taken && !builtIn) { Text(tr("저장", "Save")) } },
         dismissButton = {
             Row {
                 onDelete?.let { TextButton(it) { Text(tr("삭제", "Delete"), color = C.miss) } }

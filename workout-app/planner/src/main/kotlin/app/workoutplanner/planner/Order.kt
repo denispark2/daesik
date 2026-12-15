@@ -36,9 +36,16 @@ fun Rules.withPartCount(t: Target, n: Int): Rules {
 /** 같은 뜻의 대상인지 (러닝 묶음과 러닝 운동처럼 적힌 모양만 다른 것도) */
 fun Rules.sameTarget(a: Target, b: Target) = a == b || (a != ANY_WORKOUT && b != ANY_WORKOUT && label(a) == label(b))
 
+/** 같은 운동 하루 한 번만은 앱 기본이라 따로 안 적어도 되는 쉬기인지 (수영 → 그날만 → 또 수영, 하체 → 그날만 → 등) */
+fun Rules.builtIn(x: ExcludeRule): Boolean {
+    fun group(t: Target) = t.group ?: t.activity?.let(::groupOf)
+    return x.days == 0 && group(x.first) != null && group(x.first) == group(x.then)
+}
+
 /**
  * 예전 규칙을 새 모양으로: 부위 번갈아 하기 → 순서 (횟수를 정한 부위, 예: 하체도 뒤에 붙임),
- * 사이 간격 N시간 → 순서에 든 부위면 뺌(순서로 해결), 아니면 같은 운동 쉬기. 이미 새 모양이면 그대로.
+ * 사이 간격 N시간 → 순서에 든 부위면 뺌(순서로 해결), 아니면 같은 운동 쉬기,
+ * 앱 기본(같은 운동 하루 한 번만)과 같은 쉬기는 뺌. 이미 새 모양이면 그대로.
  */
 fun Rules.simplified(): Rules {
     var r = this
@@ -55,5 +62,6 @@ fun Rules.simplified(): Rules {
             r.excludeRules.none { it.first == c.target && it.then == c.target } -> out += ExcludeRule(c.target, c.target, ((c.hours + 12) / 24 - 1).coerceIn(0, 3))
         }
     }
+    out.removeAll { it is ExcludeRule && r.builtIn(it) }
     return if (out == r.constraints) r else r.copy(constraints = out)
 }
