@@ -80,7 +80,14 @@
 클로드에게: "workout-app/HANDOFF.md 읽고 집에서 업데이트하기부터 하자"
 
 ### 1. 받아서 설치
-1. 집 PC `C:\dev\daesik` 에서 `git pull`. `workout-app\local.properties` 에 `review.url=…/exec` 줄이 없으면 추가 (없으면 「후기 쓰기」 보내기가 꺼져 있음)
+> **12/15 이후 처음 한 번만 (daesik 기록을 새로 썼음):** `git pull` 하지 말 것. 예전 기록이 합쳐져서 다시 올라갈 수 있음. 집 PC `C:\dev\daesik` 에서 순서대로:
+> 1. `git status` → 바뀐 파일이 없고 "ahead"(안 올린 커밋)도 없어야 함. 있으면 멈추고 그 파일부터 다른 곳에 복사
+> 2. `git fetch`
+> 3. `git reset --hard origin/main` (`local.properties` 는 그대로 남음)
+>
+> 다음부터는 평소처럼 `git pull`.
+
+1. 집 PC `C:\dev\daesik` 에서 `git pull` (처음 한 번은 위 순서로). `workout-app\local.properties` 에 `review.url=…/exec` 줄이 없으면 추가 (없으면 「후기 쓰기」 보내기가 꺼져 있음)
 2. `workout-app` 폴더에서 APK 만들기 (PowerShell):
    - `$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"` (안드로이드 스튜디오를 다른 곳에 깔았으면 그 경로)
    - `.\gradlew.bat :app:assembleDebug`
