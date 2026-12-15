@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>내 설정 시연 (12/15 앱 코드 기준)</title>
+<style>
+:root{--bg:#F6F7F3;--card:#fff;--ink:#202E28;--sub:#56665D;--sub2:#66736B;--line:#E0E6DE;--edge:#D9E1D6;--ok:#235D48;--okSoft:#E9EFE5;--soft:#F0F2EC;--mint:#E8F1E3;--miss:#B93A32}
+*{box-sizing:border-box;margin:0}
+body{background:#E4E8E0;color:var(--ink);font:14px/1.45 "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px 0;word-break:keep-all;overflow-wrap:anywhere}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;text-align:left}
+button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+.cap{font-size:12px;color:var(--sub);text-align:center;max-width:390px;padding:0 16px}
+.phone{position:relative;width:390px;max-width:100%;height:min(844px,calc(100vh - 100px));min-height:520px;border-radius:28px;overflow:hidden;box-shadow:0 12px 40px #173e3226;display:flex;flex-direction:column;background:radial-gradient(105% 45% at 98% 0%,var(--mint),var(--bg) 55%)}
+#scr{flex:1;overflow-y:auto;scrollbar-width:none;padding:24px 25px}
+h1{font-size:32px;font-weight:800;letter-spacing:-.06em;line-height:1.17;padding-top:10px}
+h1.s{font-size:28px;letter-spacing:-.035em}
+.subt{font-size:13px;color:var(--sub);margin:8px 0 16px}
+.goal{display:block;width:100%;padding:14px;border-radius:13px;border:1px solid #C8DCCB;background:linear-gradient(123deg,#F2F7EF 6%,#E7F1E7 57%,#DCECDF);margin-bottom:4px}
+.head{display:flex;align-items:center;font-weight:800;font-size:14px}
+.head span{margin-left:auto;font-size:12px;font-weight:600;color:var(--ok)}
+.goal .head{font-size:15px}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 14px;margin-top:12px;font-size:12px;color:var(--sub)}
+.nums p{display:flex;align-items:center;gap:4px;font-size:11px;margin-top:2px}
+.nums b{font-size:26px;font-weight:800;color:var(--ok);line-height:1.3}
+.gp{font-size:12px;font-weight:600;color:var(--ok);margin-top:12px}
+.set{border-bottom:1px solid var(--line)}
+.sb{display:flex;align-items:center;width:100%;padding:13px 0}
+.sb>div{flex:1;min-width:0}
+.small{font-size:12px;color:var(--sub);margin-top:6px;white-space:pre-line}
+.med{font-size:12px;font-weight:500;margin-top:8px}
+.tm{display:flex;font-size:14px;margin-top:12px}.tm span{flex:1;font-size:13px;color:var(--sub)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:14px 16px}
+.ed{margin:12px 0 13px}.sb+.ed{margin-top:0}
+.ask{font-weight:600;margin:12px 0 6px}
+.hint{font-size:12px;color:var(--sub);margin:8px 0 4px}
+.why{font-size:12px;background:var(--soft);border-radius:11px;padding:12px;margin-top:10px;white-space:pre-line}
+.row{display:flex;width:100%;align-items:center;gap:8px;padding:12px 0;font-size:13.5px}
+.row>:first-child{flex:1;min-width:0}.row .e{font-size:12px;color:var(--sub);white-space:nowrap}
+hr{border:0;border-top:1px solid var(--line)}
+.act{display:flex;width:100%;align-items:center;padding:8px 0}.act>div{flex:1}
+.act b{font-size:15px;font-weight:500}.act i{display:inline-block;width:8px;height:8px;border-radius:9px;margin-right:8px;vertical-align:1px}.act p{font-size:12px;color:var(--sub);padding-left:16px}.act .e{font-size:12px;color:var(--sub)}
+.step{display:flex;align-items:center;padding:6px 0}.step>span{flex:1}
+.step b{width:76px;text-align:center;font-weight:600}
+.rd{width:36px;height:36px;border-radius:99px;background:var(--soft);text-align:center;font-weight:700;font-size:16px}
+.x{border-radius:99px;background:var(--soft);font-weight:700;padding:4px 10px;min-height:32px}
+.field{display:flex;align-items:center;flex:1;min-width:0;background:var(--soft);border:1px solid var(--edge);border-radius:11px;padding:11px 12px;font-size:16px}
+.field span{flex:1;white-space:nowrap}
+.rng{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:16px}
+.ra{font-size:15px;font-weight:500;color:var(--ok);padding:10px}.ra.g{color:var(--sub)}
+.bt{display:flex;align-items:center;margin-top:4px}.bt>:last-child{margin-left:auto}
+.link{color:var(--ok);font-weight:500;font-size:13px;padding:10px 0}
+.link.c{display:block;margin:0 auto;font-size:12px;color:var(--sub)}
+.pill{display:block;width:100%;min-height:42px;border-radius:9px;background:var(--ok);color:#fff;font-weight:700;text-align:center;margin-top:8px;padding:9px 12px}
+.pill:disabled{background:#202e281f;color:#202e2861}
+.pill.gh{background:#fff;color:var(--ok);border:1px solid var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;background:#fff;border:1px solid var(--edge);border-radius:11px;padding:11px 12px;color:var(--sub);line-height:1.3}
+.chip.on{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:700}
+input,textarea{width:100%;border:1px solid var(--edge);border-radius:6px;padding:13px 14px;background:#fff;font-size:16px;margin-top:6px}
+label{display:block;font-size:12px;color:var(--sub);margin-top:8px}
+label input{color:var(--ink)}
+textarea{min-height:140px;resize:none}
+.nav{display:flex;background:#fff;border-top:1px solid var(--edge);padding:0 12px}
+.nav button{flex:1;min-height:56px;padding:9px 0 6px;text-align:center;font-size:11px;font-weight:500;color:var(--sub2)}
+.nav svg{display:block;margin:0 auto 4px}.nav .on{color:var(--ok)}
+.dim{position:absolute;inset:0;background:#00000066;display:flex;align-items:center;justify-content:center;padding:20px;z-index:2}
+.dlg{width:100%;max-height:100%;background:#fff;border-radius:28px;display:flex;flex-direction:column;padding:24px 24px 18px}
+.dlg h2{font-size:18px;font-weight:700}
+#db{overflow-y:auto;margin-top:12px;min-height:0}
+.err{font-size:12px;color:var(--miss);min-height:18px;margin-top:8px}
+.ft{display:flex;justify-content:flex-end;gap:6px;margin-top:10px}
+.ft button{padding:10px 12px;font-weight:600;color:var(--ok)}.ft button:disabled{color:#202e2861}.ft .del{color:var(--miss)}
+.wheels{display:flex;gap:8px}
+.wh{position:relative;flex:1;min-width:0}
+.wh::before{content:"";position:absolute;left:0;right:0;top:calc(50% - 22px);height:44px;border-radius:11px;background:var(--okSoft)}
+.wl{position:relative;height:100%;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;overscroll-behavior:contain}
+.wl::-webkit-scrollbar{display:none}
+.wl div{height:44px;line-height:44px;text-align:center;scroll-snap-align:center;font-size:16px;color:var(--sub);white-space:nowrap;cursor:pointer}
+.wl .on{font-size:20px;font-weight:700;color:var(--ok)}
+.star{font-size:36px;line-height:1.2;color:var(--edge);padding:4px}.star.on{color:var(--ok)}
+.toast{position:absolute;left:18px;right:18px;bottom:72px;background:#173E32;color:#fff;border-radius:11px;padding:12px 14px;font-size:13px;z-index:3}
+.gap{display:grid;gap:14px}.gap>.pill{margin-top:0}
+h3{font-size:17px;font-weight:800;letter-spacing:-.035em}.pv{font-size:12px;color:var(--sub);margin-top:8px;white-space:pre-line}
+[hidden]{display:none!important}
+@media(max-width:430px){body{padding:0;gap:0}.cap{display:none}.phone{width:100%;height:100vh;height:100dvh;border-radius:0}}
+</style>
+</head>
+<body>
+<main class="phone"><div id="scr"></div><nav class="nav" id="nav"></nav><div class="dim" id="dim" hidden></div><div class="toast" id="toast" role="status" hidden></div></main>
+<p class="cap">2026-12-15 앱 코드 기준 시연. 적힌 값은 예시고, 저장해도 실제 앱은 안 바뀜.</p>
+<script>
+const PRIVACY=[["건강 기록","허용하면 Health Connect에서 운동 기록(종류, 제목, 메모, 세부 동작, 시작·끝 시각)과 잠 기록(잔 시간)을 읽기만 해요.\n• 운동: 계획한 운동을 했는지 확인하고, 남은 계획을 맞춰요\n• 잠: 평소보다 적게 잔 날 쉬기를 권해요\n• 백그라운드 읽기: 앱을 열지 않아도 운동이 끝난 뒤 기록을 확인해요\n건강 기록은 폰 안에서만 쓰고, 개발자나 다른 회사에 보내거나 광고에 쓰지 않아요."],["위치","허용하면 대략적인 위치를 받아 폰에 저장하고, 날씨를 받을 때 소수점 둘째 자리(약 1km)로 줄여 Open-Meteo에 보내요. 지역 이름을 보여 주려고 폰의 주소 찾기 기능(보통 Google)에도 물어봐요. 위치를 허용하지 않아도 앱을 쓸 수 있어요."],["후기","「후기 쓰기」로 보낼 때만 별점, 쓴 글, 이름(쓴 경우), 앱·안드로이드 버전, 언어를 개발자의 Google 시트로 보내고, 개발자의 카카오톡으로 별점·글·이름을 알려요. 건강 기록과 위치는 보내지 않아요."],["보관과 삭제","설정, 계획, 운동 기록은 폰의 앱 저장 공간에 있고 앱을 지우면 같이 지워져요. 폰의 Google 백업을 켜 두었다면 내 Google 계정에 백업될 수 있고, 폰의 백업 설정에서 끄거나 지울 수 있어요. 직접 내보낸 파일은 저장한 곳에서 지워 주세요.\n건강 권한은 Health Connect에서, 위치 권한은 폰 설정에서 언제든 끌 수 있어요. 보낸 후기는 개발자에게 지워 달라고 하면 지워요."],["보안","날씨와 후기는 암호화된 연결(HTTPS)로만 주고받아요. 회원가입, 광고, 사용 추적은 없어요."],["문의","앱의 「후기 쓰기」나 구글 플레이 앱 페이지에 있는 개발자 이메일로 보내 주세요."]];
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),copy=o=>JSON.parse(JSON.stringify(o));
+const D=['월','화','수','목','금','토','일'],NTH=['첫째','둘째','셋째','넷째','다섯째'];
+const ico=(p,w,s)=>`<svg width="${w}" height="${w}" viewBox="0 0 ${s} ${s}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const CHEV=`<i style="color:#66736B;display:flex">${ico('<path d="M6.75 4.5L11.25 9L6.75 13.5"/>',18,18)}</i>`,PLUS=`<i style="color:var(--ok);display:flex">${ico('<path d="M10 4.17V15.83M4.17 10H15.83"/>',20,20)}</i>`,DOWN=ico('<path d="M4 6L8 10L12 6"/>',16,16);
+const TABS=[['오늘','<path d="M3.5 10.4L12 3.7L20.5 10.4V19.9H3.5Z"/><path d="M9.2 19.9V13.7H14.8V19.9"/>'],['플랜','<path d="M6 5.8H18A2.5 2.5 0 0 1 20.5 8.3V18.3A2.5 2.5 0 0 1 18 20.8H6A2.5 2.5 0 0 1 3.5 18.3V8.3A2.5 2.5 0 0 1 6 5.8Z"/><path d="M7.4 3.5V8.2M16.6 3.5V8.2M3.5 10.7H20.5M8.5 14.8H10.1M13.9 14.8H15.5"/>'],['기록','<path d="M6.5 3.5H17.5A3 3 0 0 1 20.5 6.5V17.5A3 3 0 0 1 17.5 20.5H6.5A3 3 0 0 1 3.5 17.5V6.5A3 3 0 0 1 6.5 3.5Z"/><path d="M7.6 15.8V12.5M12 15.8V8.3M16.4 15.8V10.4"/>'],['내 설정','<path d="M4 7.4H6.8M12.3 7.4H20M4 16.6H11.8M17.3 16.6H20"/><circle cx="9.6" cy="7.4" r="2.7"/><circle cx="14.6" cy="16.6" r="2.7"/>']];
+const HT='근력 운동,웨이트,맨몸 운동,인터벌(HIIT),달리기,러닝머신,수영(실내),수영(실외),자전거,실내 자전거,등산,요가,필라테스,스트레칭,일립티컬,로잉머신,계단 오르기,댄스,복싱,무술,배드민턴,테니스,탁구,축구,농구,골프,기타 운동'.split(',');
+const A=(id,name,group,min,out,types,parts=[])=>({id,name,group,min,out,types,parts});
+const PRE=[A('GYM','헬스','',60,false,['근력 운동','웨이트']),A('RUN','러닝','',60,true,['달리기','러닝머신']),A('FREE_SWIM','자유수영','수영',60,false,['수영(실내)','수영(실외)']),A('SWIM_LESSON','수영 강습','수영',60,false,[]),A('HIKE','등산','',180,true,['등산']),A('YOGA','요가','',60,false,['요가']),A('PILATES','필라테스','',60,false,['필라테스']),A('BIKE','자전거','',60,true,['자전거'])];
+const GP=['가슴·팔','등','하체'],ANY='*';
+// 대상: '*' 모든 운동 / 'g:묶음' / 'a:운동id' / 'p:운동id:부위'
+let saved={acts:[{...PRE[0],parts:GP},...PRE.slice(1,5)],goals:{헬스:5,러닝:1,수영:2},pc:{'p:GYM:하체':1},
+ times:[{days:[0,1,2,3,4],w:[[1080,1260]]},{days:[5,6],w:[[540,1140]]}],
+ fixed:[{a:'SWIM_LESSON',day:2,s:1140,m:60},{a:'SWIM_LESSON',day:4,s:1140,m:60}],off:[],
+ order:GP.map(p=>'p:GYM:'+p),rest:[{a:'p:GYM:하체',b:'a:RUN',d:1}],max:2,gap:120,
+ w:{rain:'절대 안 함',dust:'',t:null}};
+let r=copy(saved),open_='',page='',dlg=null,H=[],timer,rv={n:0,t:'',name:'',sent:false};
+const act=id=>r.acts.find(a=>a.id===id)||{name:id,parts:[]},grp=a=>a.group||a.name,groups=()=>[...new Set(r.acts.map(grp))];
+const label=t=>{if(t===ANY)return '모든 운동';const[k,a,p]=t.split(':');return k==='g'?a:act(a).name+(p?' '+p:'')},short=t=>t.split(':')[2]||label(t);
+const canon=t=>{if(t[0]!=='a')return t;const g=grp(act(t.slice(2)));return r.acts.filter(a=>grp(a)===g).length===1?'g:'+g:t},same=(a,b)=>canon(a)===canon(b);
+const tgrp=t=>t===ANY?null:t[0]==='g'?t.slice(2):grp(act(t.split(':')[1]));
+const hm=t=>String(t/60|0).padStart(2,'0')+':'+String(t%60).padStart(2,'0'),dur=m=>[m>=60?(m/60|0)+'시간':'',m%60||!m?m%60+'분':''].filter(Boolean).join(' ');
+const days=d=>{const s=[...d].sort().join('');return s==='0123456'?'매일':s==='01234'?'평일':s==='56'?'주말':[...s].map(i=>D[i]).join('·')};
+const orderText=o=>o.every(t=>t[0]==='p')&&new Set(o.map(t=>t.split(':')[1])).size===1?act(o[0].split(':')[1]).name+' '+o.map(short).join(' → '):o.map(label).join(' → ');
+const sameRest=(x,n)=>!same(x.a,x.b)?null:x.a===ANY?(x.d?'하루 걸러 운동하기 (운동한 다음 날은 쉬기)':'하루에 운동 하나만'):x.d?n+' 이틀 연속 안 하기':n+' 하루 한 번만';
+const restText=x=>sameRest(x,label(x.a))||`${label(x.a)} ${x.d?'한 날·다음 날':'한 날'} ${label(x.b)} 안 함`;
+const restSum=x=>sameRest(x,short(x.a))||`${short(x.a)} 운동 ${x.d?'당일과 다음 날은':'당일은'} ${short(x.b)} 쉬기`;
+const md=d=>{const x=new Date(d);return `${x.getMonth()+1}월 ${x.getDate()}일`};
+const offText=o=>label(o.t)+' · '+(o.from?(o.to===o.from?md(o.from):md(o.from)+' ~ '+md(o.to)):o.nth.length?`매월 ${[...o.nth].sort().map(i=>NTH[i]).join('·')} ${D[o.day]}요일`:`매주 ${D[o.day]}요일`);
+const outText=w=>[w.rain&&'비·눈 '+w.rain,w.dust&&'미세먼지 '+w.dust,w.t&&`기온 ${w.t[0]} – ${w.t[1]}℃`].filter(Boolean).join(' · ')||'정한 조건이 없어요';
+const fixedText=()=>{const g={};r.fixed.forEach(f=>(g[f.a+'|'+f.s]??=[]).push(f));return Object.values(g).map(l=>`${days(l.map(f=>f.day))} ${hm(l[0].s)} ${act(l[0].a).name}`).join(' · ')||'등록된 일정이 없어요'};
+const over=(a,b)=>a[0]<b[1]&&b[0]<a[1];
+
+// 누르는 것: k(함수) → data-k
+const k=f=>`data-k="${H.push(f)-1}"`,btn=(c,t,f,x='')=>`<button class="${c}" ${k(f)} ${x}>${t}</button>`;
+const ask=t=>`<p class="ask">${t}</p>`,hint=t=>`<p class="hint">${t}</p>`,why=t=>`<div class="why">${esc(t)}</div>`;
+const chips=(l,on,f,n=x=>x)=>`<div class="chips">${l.map(x=>btn('chip'+(on(x)?' on':''),esc(n(x)),()=>f(x),`aria-pressed="${on(x)}"`)).join('')}</div>`;
+const stepper=(n,v,u,f)=>`<div class="step"><span>${esc(n)}</span>${btn('rd','−',()=>f(Math.max(0,v-1)),`aria-label="${esc(n)} 줄이기"`)}<b>${v}${u}</b>${btn('rd','+',()=>f(v+1),`aria-label="${esc(n)} 늘리기"`)}</div>`;
+const field=(n,t,f,st='')=>btn('field',`<span>${t}</span>${DOWN}`,f,`aria-label="${esc(n)} ${t}" style="${st}"`);
+const row=(t,e,f)=>btn('row',`<span>${esc(t)}</span><span class="e">${e}</span>`,f),xrow=(t,f)=>`<div class="row" style="padding:6px 0"><span>${esc(t)}</span>${btn('x','✕',f,`aria-label="${esc(t)} 빼기"`)}</div>`;
+
+function colorOf(a){const c={RUN:'#8D5D42',GYM:'#496A59',FREE_SWIM:'#3D6283',SWIM_LESSON:'#3D6283'}[a.id];if(c)return c;let h=0;for(const x of a.name)h=(h*31+x.charCodeAt(0))|0;return ['#5E7F2F','#B07A10','#1B8585','#806038','#4C68C0','#A04A93'][((h%6)+6)%6]}
+const sumAct=a=>[a.out?'실외':'실내',a.min+'분',a.parts.length&&a.parts.join('·')+' 따로 셈'].filter(Boolean).join(' · ');
+const E={
+ '운동 목표':()=>(r.acts.length?'':hint('아직 고른 운동이 없어요. 내가 하는 운동만 넣어 주세요'))
+  +r.acts.map((a,i)=>(i?'<hr>':'')+btn('act',`<div><b><i style="background:${colorOf(a)}"></i>${esc(a.name)}</b><p>${esc(sumAct(a))}</p></div><span class="e">수정</span>`,()=>show('act',{...copy(a),old:a.id,more:false}))).join('')
+  +(PRE.some(p=>!r.acts.some(a=>a.id===p.id))?btn('pill gh','목록에서 고르기',()=>show('pick',{on:[]})):'')+btn('pill gh','+ 직접 추가',()=>show('act',{...A('','','',0,null,[]),old:null,more:false}))
+  +ask('주에 몇 번 이상')+groups().map(g=>stepper(g,r.goals[g]||0,'회',v=>r.goals[g]=Math.min(7,v))).join('')
+  +(r.acts.some(a=>a.parts.length)?ask('부위는 주에 몇 번 (0 = 정하지 않음)'):'')
+  +r.acts.flatMap(a=>a.parts.map(p=>`p:${a.id}:${p}`)).map(t=>stepper(label(t),r.pc[t]||0,'회',v=>r.pc[t]=Math.min(7,v))).join(''),
+ '가능한 시간':()=>r.times.map((a,i)=>{const n=days(a.days),we=a.days.every(d=>d>4),ideas=(we?[[540,1140],[1200,1320],[360,480]]:[[1080,1260],[360,480],[720,780]]).concat([...Array(17)].map((_,h)=>[360+h*60,420+h*60])),nx=ideas.find(c=>!a.w.some(w=>over(w,c)));
+  return (i?'<hr style="margin:8px 0 18px">':'')+`<b style="font-size:16px">${n}</b>`+(a.w.length?'':'<p style="color:var(--sub);margin-top:10px">운동 안 해요</p>')
+  +a.w.map(w=>`<div class="rng">${field(n+' 시작 시각',hm(w[0]),()=>show('time',{title:n+' 시작 시각',v:w[0],step:30,bad:v=>v>1380?'시작은 23:00까지 맞출 수 있어요':'',done:v=>{if(w[1]<=v)w[1]=Math.min(v+60,1410);w[0]=v}}))}–${field(n+' 끝 시각',hm(w[1]),()=>show('time',{title:n+' 끝 시각',v:w[1],step:30,bad:v=>v<=w[0]?`끝은 시작(${hm(w[0])})보다 늦어야 해요`:'',done:v=>w[1]=v}))}</div>`).join('')
+  +`<div class="bt">${nx?btn('ra','+&nbsp; 시간 추가',()=>a.w.push([...nx])):'<span></span>'}${a.w.length?btn('ra g','빼기',()=>a.w.pop()):'<span></span>'}</div>`}).join(''),
+ '고정 일정':()=>(r.fixed.length?'':hint('고정 일정이 없어요 (예: 수영 강습)'))+r.fixed.map((f,i)=>xrow(`${D[f.day]} ${hm(f.s)} ${act(f.a).name} (${f.m}분)`,()=>r.fixed.splice(i,1))).join('')
+  +btn('pill gh','+ 고정 일정 추가',()=>{const a=r.acts.find(a=>a.id==='SWIM_LESSON')||r.acts[0];show('fixed',{a:a?.id,on:[],s:1200,m:a?.min||60})}),
+ '못 하는 날':()=>(r.off.length?'':hint('못 하는 날이 없어요 (예: 헬스장 휴무, 출장)'))+r.off.map((o,i)=>xrow(offText(o),()=>r.off.splice(i,1))).join('')
+  +btn('pill gh','+ 못 하는 날 추가',()=>{const n=new Date();n.setHours(0,0,0,0);const g=groups();show('off',{t:g.includes('헬스')?'g:헬스':g[0]?'g:'+g[0]:ANY,date:false,day:(n.getDay()+6)%7,nth:[],from:+n,to:+n,now:+n})}),
+ '운동 규칙':()=>(r.acts.length?ask('순서')+(r.order.length?row(orderText(r.order),'수정',()=>show('order',{l:[...r.order],own:''})):btn('link','+ 순서 정하기',()=>show('order',{l:[],own:''})))
+  +ask('쉬기')+hint('같은 운동은 원래 하루 한 번만 넣어요')+r.rest.map((x,i)=>(i?'<hr>':'')+row(restText(x),'수정',()=>show('rest',{...x,a:known(x.a),b:known(x.b),at:i}))).join('')
+  +btn('link','+ 쉬기 추가',()=>{const g=groups()[0],t=g?'g:'+g:ANY;show('rest',{a:t,b:t,d:1,at:-1})}):hint('먼저 운동을 추가해 주세요'))
+  +ask('하루')+stepper('하루 최대',r.max,'개',v=>r.max=v)
+  +`<div class="step"><span>운동 사이</span>${field('운동 사이',dur(r.gap),()=>show('dur',{title:'운동 사이',v:r.gap,lo:0,hi:720,done:v=>r.gap=v}),'flex:0 0 148px')}</div>`,
+ '실외 운동 조건':()=>{const w=r.w,c=p=>chips(['절대 안 함','가능하면 피함'],x=>w[p]===x,x=>w[p]=w[p]===x?'':x);
+  return hint('실외 운동 전체에 적용돼요. 안 고른 조건은 신경 쓰지 않아요')+ask('비·눈')+c('rain')+ask('미세먼지 나쁨 이상')+c('dust')+ask('기온')
+  +(w.t?`<div class="rng" style="margin-top:4px">${field('최저 기온',w.t[0]+'℃',()=>show('num',{title:'최저 기온',v:w.t[0],lo:-20,hi:39,done:v=>w.t=[v,w.t[1]>v?w.t[1]:Math.min(v+5,40)]}))}–${field('최고 기온',w.t[1]+'℃',()=>show('num',{title:'최고 기온',v:w.t[1],lo:w.t[0]+1,hi:40,done:v=>w.t[1]=v}))}</div><div class="bt"><span class="small" style="margin:0">이 기온일 때만 넣어요</span>${btn('ra g','빼기',()=>w.t=null)}</div>`:btn('ra','+&nbsp; 기온 범위 추가',()=>w.t=[5,28]))
+  +([w.rain,w.dust].includes('가능하면 피함')?why('가능하면 피함 = 다른 시간이 있으면 피하고, 없으면 가장 덜 나쁜 시간에 넣고 이유를 알려줘요.'):'')
+  +'<hr style="margin:14px 0 8px">'+ask('날씨 예보')+`<div class="step" style="font-size:13px"><span>위치</span><b style="width:auto;font-size:12px;font-weight:500;color:var(--ok)">서울특별시</b></div>`
+  +hint('앱을 열 때, 매일 아침 5시 반쯤, 실외 운동 3시간 전·1시간 전에 받아요. 날씨에 걸리면 남은 계획을 바로 바꾸고 알려 줘요. 비·눈과 기온은 7일 뒤까지, 미세먼지는 4일 뒤쯤까지예요')
+  +btn('pill gh','날씨 지금 받기',()=>toast('시연이라 실제 날씨는 안 받아요'))+btn('pill gh','위치 다시 받기',()=>toast('앱에서는 여기서 위치를 다시 받아요'))+'<p class="link" style="font-size:11px;color:var(--sub)">Weather data by Open-Meteo.com (CC BY 4.0) · 미세먼지 CAMS</p>'},
+};
+const restChoices=()=>[ANY,...groups().map(g=>'g:'+g),...r.acts.flatMap(a=>a.parts.map(p=>`p:${a.id}:${p}`))],known=t=>restChoices().find(x=>same(x,t))||t;
+function S(t,sum,icon){const o=open_===t,f=()=>{open_=o?'':t};
+ return `<section class="set">${btn('sb',`<div><div class="head">${t}${o?'<span>접기</span>':icon?'':'<span>수정</span>'}</div>${sum}</div>${o||!icon?'':icon}`,f,`aria-expanded="${o}"`)}${o?`<div class="card ed">${E[t]()}</div>`:''}</section>`}
+function main(){
+ const ch=JSON.stringify(r)!==JSON.stringify(saved),o=open_==='운동 목표',goals=groups().filter(g=>r.goals[g]),ps=Object.keys(r.pc).filter(t=>r.pc[t]);
+ const bad=!r.acts.length?'운동을 하나 이상 넣어 주세요':r.times.every(a=>!a.w.length)?'운동할 시간을 하나 이상 넣어 주세요':r.times.some(a=>a.w.some((x,i)=>a.w.slice(i+1).some(y=>over(x,y))))?'가능한 시간이 서로 겹쳐요':'';
+ return `<h1>내 설정</h1><p class="subt">${ch?'아직 저장 안 했어요. 아래 저장 버튼을 눌러야 반영돼요':'나에게 맞는 운동 리듬'}</p>`
+ +btn('goal',`<div class="head">운동 목표<span>${o?'접기':'수정'}</span></div>${goals.length?`<div class="nums">${goals.map(g=>`<div>${esc(g)}<p><b>${r.goals[g]}</b>회 / 주</p></div>`).join('')}</div>`:'<p class="small">주 횟수를 정하지 않았어요</p>'}${ps.map(t=>`<p class="gp">${esc(act(t.split(':')[1]).name)} 중 ${esc(short(t))}는 주 ${r.pc[t]}회</p>`).join('')}`,()=>{open_=o?'':'운동 목표'},`aria-expanded="${o}"`)
+ +(o?`<div class="card ed">${E['운동 목표']()}</div>`:'')
+ +S('가능한 시간',r.times.filter(a=>a.w.length).map(a=>`<div class="tm"><span>${days(a.days)}</span>${[...a.w].sort((x,y)=>x[0]-y[0]).map(w=>hm(w[0])+' – '+hm(w[1])).join(', ')}</div>`).join('')||'<p class="small">정한 시간이 없어요</p>')
+ +S('고정 일정',`<p class="small">${esc(fixedText())}</p>`,r.fixed.length?CHEV:PLUS)
+ +S('못 하는 날',`<p class="small">${esc(r.off.map(offText).join('\n')||'헬스장 휴무, 출장처럼 운동을 못 하는 날')}</p>`,r.off.length?CHEV:PLUS)
+ +S('운동 규칙',(r.order.length?`<p class="med">순서: ${esc(orderText(r.order))}</p>`:'')+r.rest.map(x=>`<p class="med">${esc(restSum(x))}</p>`).join('')+`<p class="small" style="margin-top:9px">하루 최대 ${r.max}개 · 운동 사이 ${dur(r.gap)}\n평일은 되도록 하루 1개</p>`)
+ +S('실외 운동 조건',`<p class="med">${outText(r.w)}</p><p class="small">날씨 예보: 12월 15일 12:00에 받았어요</p>`)
+ +(ch?`<div style="margin-top:14px">${bad?`<p style="font-size:13px;font-weight:500;color:var(--miss)">${bad}</p>`:''}${btn('pill','저장하고 다시 짜기',()=>{saved=copy(r);open_='';toast('저장했어요. 앱에서는 계획을 다시 짜고 플랜 탭으로 가요')},bad?'disabled':'')}${btn('pill gh','바꾼 것 취소',()=>{r=copy(saved)})}</div>`:'')
+ +btn('pill gh','후기 쓰기',()=>go('review'),'style="margin-top:22px"')+btn('pill gh','기록 내보내기·가져오기',()=>go('backup'))
+ +btn('link c','처음 질문 다시 하기',()=>toast('앱에서는 첫 질문 화면으로 가요'))+btn('link c','개인정보처리방침',()=>go('privacy'));
+}
+const back=()=>go('');
+const P={
+ review:()=>'<h1>후기 쓰기</h1><p class="subt">써 주신 후기는 앱 만드는 사람만 봐요</p>'+(rv.sent?'<div class="card"><h3>고마워요! 후기 잘 받았어요</h3>'+hint('더 나은 운동 플래너를 만드는 데 쓸게요')+'</div>'+btn('pill','돌아가기',back)
+  :`<div class="card">${ask('앱은 어땠어요?')}<div>${[1,2,3,4,5].map(n=>btn('star'+(n<=rv.n?' on':''),n<=rv.n?'★':'☆',()=>rv.n=n,`aria-label="별 ${n}개"`)).join('')}</div>${hint(rv.n?`별 ${rv.n}개`:'별을 눌러 점수를 골라 주세요')}${ask('좋았던 점, 불편했던 점')}<textarea data-rv="t" aria-label="좋았던 점, 불편했던 점" placeholder="예: 비 오는 날 계획이 알아서 바뀌어서 편했어요">${esc(rv.t)}</textarea>${ask('이름 (안 써도 돼요)')}<input data-rv="name" aria-label="이름" value="${esc(rv.name)}"></div>`
+  +btn('pill','후기 보내기',()=>{rv.sent=true;toast('시연이라 실제로는 안 보냈어요')},(rv.n?'':'disabled ')+'style="margin-top:18px"')+btn('pill gh','취소',back)),
+ backup:()=>'<h1>기록 옮기기</h1><p class="subt">폰을 바꾸거나 앱을 다시 깔기 전에 저장해 두세요</p><div class="gap"><div class="card"><h3>내보내기</h3>'+hint('설정, 이번 주 계획, 지금까지 한 운동을 파일 하나로 저장해요. 파일에 운동 기록이 들어 있으니 다른 사람에게 보내지 마세요')+btn('pill','파일로 저장',()=>toast('앱에서는 저장할 곳을 고르는 창이 떠요'))
+  +'</div><div class="card"><h3>가져오기</h3>'+hint('저장해 둔 파일로 바꿔요. 지금 이 폰에 있는 설정과 기록은 없어져요')+btn('pill gh','파일에서 가져오기',()=>show('sure',{}))+'</div>'+btn('pill gh','돌아가기',back)+'</div>',
+ privacy:()=>'<h1 class="s">개인정보처리방침</h1><p class="subt">2026년 12월 15일부터</p><div class="gap" style="gap:10px">'+PRIVACY.map(([t,b])=>`<div class="card"><h3>${esc(t)}</h3><p class="pv">${esc(b)}</p></div>`).join('')+btn('pill gh','돌아가기',back)+'</div>',
+};
+function go(p){page=p;rv={n:0,t:'',name:'',sent:false};render();$('scr').scrollTop=0}
+
+// 다이얼
+let W=[];
+const wheel=(n,l,v,txt,cb,rows=3)=>{W.push({l,v,cb});return `<div class="wh" style="height:${rows*44}px"><div class="wl" tabindex="0" role="group" aria-label="${n}" style="padding:${(rows>>1)*44}px 0">${l.map(x=>`<div>${txt(x)}</div>`).join('')}</div></div>`};
+const range=(a,b)=>[...Array(b-a+1)].map((_,i)=>a+i),opts=(step,now)=>[...new Set(range(0,Math.ceil(60/step)-1).map(i=>i*step).concat(now))].sort((a,b)=>a-b);
+const timeW=(key,step,rows)=>`<div class="wheels">${wheel('시',range(0,23),dlg[key]/60|0,h=>h+'시',h=>dlg[key]=h*60+dlg[key]%60,rows)}${wheel('분',opts(step,dlg[key]%60),dlg[key]%60,m=>String(m).padStart(2,'0')+'분',m=>dlg[key]=(dlg[key]/60|0)*60+m,rows)}</div>`;
+const durW=(key,hi,rows)=>`<div class="wheels">${wheel('시간',range(0,hi/60|0),dlg[key]/60|0,h=>h+'시간',h=>dlg[key]=h*60+dlg[key]%60,rows)}${wheel('분',opts(5,dlg[key]%60),dlg[key]%60,m=>m+'분',m=>dlg[key]=(dlg[key]/60|0)*60+m,rows)}</div>`;
+const durBad=(v,lo,hi)=>v<lo||v>hi?`${dur(lo)}~${dur(hi)} 사이로 맞춰 주세요`:'';
+const dates=()=>range(0,180).map(i=>{const x=new Date(dlg.now);x.setDate(x.getDate()+i);return +x}),dtx=d=>{const x=new Date(d);return `${x.getMonth()+1}/${x.getDate()} ${D[(x.getDay()+6)%7]}`};
+const tog=(l,x)=>{const i=l.indexOf(x);i<0?l.push(x):l.splice(i,1)};
+
+// 창: t 제목, b 내용, bad 이유(확인 막음), off 확인 막음, say 안내, ok 버튼, save 저장(문장을 돌려주면 안 닫고 보여줌), del 삭제
+const G={
+ time:{t:d=>d.title,b:d=>timeW('v',d.step,5),bad:d=>d.bad(d.v),ok:'확인',save:d=>{d.done(d.v)}},
+ dur:{t:d=>d.title,b:d=>durW('v',d.hi,5),bad:d=>durBad(d.v,d.lo,d.hi),ok:'확인',save:d=>{d.done(d.v)}},
+ num:{t:d=>d.title,b:d=>`<div class="wheels">${wheel(d.title,range(d.lo,d.hi),d.v,x=>x+'℃',x=>d.v=x,5)}</div>`,ok:'확인',save:d=>{d.done(d.v)}},
+ pick:{t:()=>'내가 하는 운동',b:d=>chips(PRE.filter(p=>!r.acts.some(a=>a.id===p.id)),p=>d.on.includes(p.id),p=>tog(d.on,p.id),p=>p.name),off:d=>!d.on.length,ok:'추가',save:d=>{PRE.filter(p=>d.on.includes(p.id)).forEach(add)}},
+ act:{t:d=>d.old?'운동 수정':'운동 직접 추가',b:d=>{const cu=!PRE.some(p=>p.id===d.id),hp=()=>ask('삼성헬스 운동 종류')+hint("고른 종류로 기록되면 이 운동을 한 걸로 자동 연동해요. 모르면 '기타 운동'. 안 고르면 기록 제목이 이름과 같을 때만 연동돼요")+chips(HT,x=>d.types.includes(x),x=>tog(d.types,x));
+   const gs=[...new Set(r.acts.filter(a=>a.id!==d.old).map(grp))];d.ptx??=d.parts.join(', ');
+   return `<label>운동 이름<input data-f="name" value="${esc(d.name)}"></label>${ask('실내 / 실외')}${chips([false,true],x=>d.out===x,x=>d.out=x,x=>x?'실외 (날씨 확인)':'실내')}${ask('1회 소요 시간')}${durW('min',600)}<p class="err" data-dur></p>${cu?hp():''}<div style="margin-top:8px">${chips([1],()=>d.more,()=>d.more=!d.more,()=>(d.more?'✓ ':'')+(cu?'자세히 (묶음·부위)':'자세히 (묶음·부위·삼성헬스 종류)'))}</div>`
+   +(d.more?`<label>묶음 (비우면 이름과 같음, 예: 수영)<input data-f="group" value="${esc(d.group)}"></label>${gs.length?hint('있는 묶음에 넣기 (주 횟수·삼성헬스 기록은 묶음으로 셈)')+chips(gs,x=>d.group===x,x=>d.group=d.group===x?'':x):''}<label>나눠서 셀 부위 (쉼표로, 예: 하체)<input data-f="ptx" value="${esc(d.ptx)}"></label>${cu?'':hp()}`:'')},
+  ok:'저장',save:d=>{const n=d.name.trim();if(!n)return '이름을 적어 주세요';if(r.acts.some(a=>a.id!==d.old&&a.name===n))return '같은 이름의 운동이 있어요';if(d.out===null)return '실내인지 실외인지 골라 주세요';if(d.min<10||d.min>600)return '1회 소요 시간을 맞춰 주세요';
+   let i=1;while(r.acts.some(a=>a.id==='custom_'+i))i++;const a=A(d.old||'custom_'+i,n,d.group.trim()===n?'':d.group.trim(),d.min,d.out,d.types,[...new Set(d.ptx.split(',').map(x=>x.trim().replace(/:/g,'')).filter(Boolean))]);
+   if(!d.old){add(a);return}
+   const og=grp(act(d.old)),ng=grp(a);r.acts=r.acts.map(x=>x.id===d.old?a:x);
+   if(og!==ng&&!groups().includes(og)){if(r.goals[og]&&!(ng in r.goals))r.goals[ng]=r.goals[og];const m=t=>t==='g:'+og?'g:'+ng:t;r.rest.forEach(x=>{x.a=m(x.a);x.b=m(x.b)});r.off.forEach(o=>o.t=m(o.t))}
+   clean()},
+  del:d=>d.old&&(()=>{r.acts=r.acts.filter(a=>a.id!==d.old);clean()})},
+ order:{t:()=>'운동 순서',b:d=>{const l=d.l,whole=l.includes('a:GYM');
+   const all=r.acts.filter(a=>!['SWIM_LESSON','HIKE'].includes(a.id)).flatMap(a=>{const w='a:'+a.id,p=[...new Set(a.parts.concat(a.id==='GYM'?GP:[]))].map(x=>`p:${a.id}:${x}`);return l.includes(w)?[]:l.some(t=>t.split(':')[1]===a.id)?p:[w,...p]}).filter(t=>!l.includes(t));
+   const mv=(i,n)=>()=>{if(l[i+n]!==undefined)l.splice(i+n,0,l.splice(i,1)[0])};
+   return (l.length?'':hint('할 순서대로 눌러 주세요')+hint('비어 있어요'))+l.map((t,i)=>`<div class="row" style="padding:4px 0;gap:6px"><span>${i+1}. ${esc(label(t))}</span>${btn('x','↑',mv(i,-1),'aria-label="위로"')}${btn('x','↓',mv(i,1),'aria-label="아래로"')}${btn('x','✕',()=>l.splice(i,1),'aria-label="빼기"')}</div>`).join('')
+   +(all.length?hint('추가')+chips(all,()=>false,t=>l.push(t),t=>'+ '+label(t)):'')
+   +(r.acts.some(a=>a.id==='GYM')&&!whole?`<div style="display:flex;align-items:end;gap:10px"><label style="flex:1">헬스 부위 직접 쓰기 (예: 어깨)<input data-f="own" maxlength="12" value="${esc(d.own)}"></label>${btn('link','넣기',()=>{const t='p:GYM:'+d.own.trim().replace(/:/g,'');if(t!=='p:GYM:'&&!l.includes(t))l.push(t);d.own=''},'style="padding-bottom:16px"')}</div>`:'')},
+  say:d=>d.l.length<2?'2개 이상 골라 주세요':orderText(d.l)+'\n끝까지 가면 처음부터 다시 돌아요. 날씨나 쉬기에 걸리거나 주 횟수를 다 채운 운동은 건너뛰어요',off:d=>d.l.length<2,ok:'저장',
+  save:d=>{r.order=d.l;r.acts.forEach(a=>a.parts=[...new Set(a.parts.concat(d.l.filter(t=>t.startsWith(`p:${a.id}:`)).map(short)))])},del:()=>r.order.length&&(()=>{r.order=[]})},
+ rest:{t:()=>'쉬기',b:d=>{const c=restChoices();return ask('이 운동을 하면')+chips(c,x=>x===d.a,x=>{if(d.a===d.b)d.b=x;d.a=x},label)+ask('언제까지')+chips([0,1],x=>x===d.d,x=>d.d=x,x=>x?'다음 날까지':'그날만')+ask('이 운동은 안 하기')+chips([d.a,...c.filter(x=>x!==d.a&&x!==ANY)],x=>x===d.b,x=>d.b=x,x=>x===ANY?'모든 운동':x===d.a?'또 같은 운동':label(x))},
+  no:d=>!d.d&&tgrp(d.a)&&tgrp(d.a)===tgrp(d.b)?'같은 운동은 원래 하루 한 번만 넣어요. 「다음 날까지」나 다른 운동을 골라 주세요':r.rest.some((x,i)=>i!==d.at&&same(x.a,d.a)&&same(x.b,d.b))?'이미 있는 쉬기예요. 목록에서 그 줄을 눌러 고쳐 주세요':'',
+  say:d=>G.rest.no(d)||restText(d)+(d.a===ANY&&d.b===ANY&&d.d?'\n운동하는 날에 몇 개까지 할지는 「하루 최대」로 정해요. 수영 강습 같은 고정 일정은 그대로 둬요':''),off:d=>!!G.rest.no(d),ok:'저장',
+  save:d=>{const x={a:d.a,b:d.b,d:d.d};if(d.at<0)r.rest.push(x);else r.rest[d.at]=x},del:d=>d.at>=0&&(()=>r.rest.splice(d.at,1))},
+ fixed:{t:()=>'고정 일정 추가',b:d=>!d.a?hint('먼저 운동을 추가해 주세요'):ask('운동')+chips(r.acts,a=>a.id===d.a,a=>{d.a=a.id;d.m=a.min},a=>a.name)+ask('요일')+chips(range(0,6),x=>d.on.includes(x),x=>tog(d.on,x),x=>D[x])+ask('시작')+timeW('s',5)+ask('길이 (준비 포함)')+durW('m',600)+'<p class="err" data-dur></p>'+hint('고정 일정은 운동 가능 시간 밖이어도, 다른 조건보다 먼저 넣어요 (휴관·예외 일정이면 빼요)'),
+  off:d=>d.a&&(d.m<10||d.m>600),ok:'추가',save:d=>{if(!d.a)return;for(const day of [...d.on].sort()){const o=r.fixed.find(f=>f.day===day&&d.s<f.s+f.m+r.gap&&f.s<d.s+d.m+r.gap);if(o){const n=act(o.a).name,c=n.charCodeAt(n.length-1)-44032;return `${D[day]} ${hm(o.s)} ${n}${c>=0&&c<11172&&c%28?'과':'와'} 운동 사이 간격(${r.gap%60?r.gap+'분':r.gap/60+'시간'} 이상)을 지켜야 해요`}}
+   [...d.on].sort().forEach(day=>r.fixed.push({a:d.a,day,s:d.s,m:d.m}))}},
+ off:{t:()=>'못 하는 날 추가',b:d=>ask('무엇을')+chips([ANY,...groups().map(g=>'g:'+g)],x=>x===d.t,x=>d.t=x,label)+ask('언제')+chips([false,true],x=>x===d.date,x=>d.date=x,x=>x?'날짜로':'매주·매월 반복')
+  +(d.date?`<div class="wheels" style="margin-top:8px">${wheel('시작',dates(),d.from,dtx,x=>{d.from=x;if(d.to<x)d.to=x;d.re=true},5)}${wheel('끝',dates().filter(x=>x>=d.from),Math.max(d.from,d.to),dtx,x=>d.to=x,5)}</div>`
+   :ask('요일')+chips(range(0,6),x=>x===d.day,x=>d.day=x,x=>D[x])+ask('몇째 주 (안 고르면 매주)')+chips(range(0,4),x=>d.nth.includes(x),x=>tog(d.nth,x),x=>NTH[x]))+hint('이날엔 계획에 안 넣어요. 실제로 한 운동은 그대로 기록돼요'),
+  sum:d=>offText(G.off.mk(d)),mk:d=>d.date?{t:d.t,from:d.from,to:Math.max(d.from,d.to)}:{t:d.t,day:d.day,nth:[...d.nth]},ok:'추가',save:d=>{r.off.push(G.off.mk(d))}},
+ sure:{t:()=>'지금 기록을 바꿀까요?',b:()=>'<p>이 폰의 설정과 기록이 파일 내용으로 바뀌고, 되돌릴 수 없어요. 남겨 두려면 먼저 내보내기를 하세요</p>',ok:'파일 고르기',cancel:'취소',save:()=>toast('앱에서는 파일을 고르는 창이 떠요')},
+};
+function add(p){const a=copy(p);r.acts.push(a);if(a.id!=='HIKE'&&!(grp(a) in r.goals))r.goals[grp(a)]={러닝:1,수영:2}[grp(a)]||2}
+function clean(){const g=groups(),ok=t=>{if(t===ANY)return true;const[kind,id,p]=t.split(':');return kind==='g'?g.includes(id):r.acts.some(a=>a.id===id&&(!p||a.parts.includes(p)))};
+ for(const x in r.goals)if(!g.includes(x))delete r.goals[x];for(const x in r.pc)if(!ok(x))delete r.pc[x];r.order=r.order.filter(ok);if(r.order.length<2)r.order=[];r.rest=r.rest.filter(x=>ok(x.a)&&ok(x.b));r.off=r.off.filter(o=>ok(o.t));r.fixed=r.fixed.filter(f=>r.acts.some(a=>a.id===f.a))}
+
+let last;
+function show(type,s){last=document.activeElement?.dataset?.k;dlg={type,...s};draw(true)}
+function shut(){dlg=null;render();if(last!=null)document.querySelector(`#scr [data-k="${last}"]`)?.focus({preventScroll:true})}
+function info(){const d=dlg,g=G[d.type],b=g.bad?.(d)||'';if($('dw'))$('dw').textContent=g.say(d);if($('ds'))$('ds').textContent=g.sum(d);
+ $('de').textContent=b||d.err||'';$('dok').disabled=!!(b||g.off?.(d));const u=document.querySelector('[data-dur]');if(u)u.textContent=durBad(d.type==='act'?d.min:d.m,10,600)}
+function draw(top){
+ const d=dlg,g=G[d.type],st=top?0:$('db')?.scrollTop||0;W=[];
+ const body=g.b(d),del=g.del?.(d);
+ $('dim').innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt"><h2 id="dt">${esc(g.t(d))}</h2><div id="db">${body}${g.say?'<div class="why" id="dw"></div>':''}</div>${g.sum?'<p id="ds" style="font-weight:600;color:var(--ok);margin-top:12px"></p>':''}<p class="err" id="de" role="alert"></p><div class="ft">${del?btn('del','삭제',()=>{del();shut()}):''}${btn('',g.cancel||'닫기',shut)}${btn('',g.ok,()=>{const e=g.save(d);if(typeof e==='string')d.err=e;else shut()},'id="dok"')}</div></div>`;
+ $('dim').hidden=false;
+ document.querySelectorAll('.wl').forEach((el,i)=>{const w=W[i],mark=n=>[...el.children].forEach((c,j)=>c.className=j===n?'on':'');let n=Math.max(0,w.l.indexOf(w.v));el.scrollTop=n*44;mark(n);
+  el.onscroll=()=>{if(dlg!==d)return;const m=Math.max(0,Math.min(w.l.length-1,Math.round(el.scrollTop/44)));if(m===n)return;n=m;mark(n);d.err='';w.cb(w.l[n]);info()};
+  el.onscrollend=()=>{if(dlg===d&&d.re){d.re=false;draw()}};
+  el.onclick=e=>{const j=[...el.children].indexOf(e.target);if(j>=0)el.scrollTo({top:j*44,behavior:'smooth'})};
+  el.onkeydown=e=>{const s={ArrowDown:1,ArrowUp:-1}[e.key];if(s){e.preventDefault();el.scrollTop=(n+s)*44}}});
+ info();$('db').scrollTop=st;
+ if(top)$('dim').querySelector('#db button,#db input,#db .wl,.ft button')?.focus({preventScroll:true});
+}
+function render(){const st=$('scr').scrollTop;H=[];$('scr').innerHTML=page?P[page]():main();$('scr').scrollTop=st;
+ $('nav').innerHTML=TABS.map(([n,p],i)=>btn(i===3?'on':'',ico(p,23,24)+n,()=>i===3?go(''):toast('이 시연은 내 설정 화면만 있어요'),i===3?'aria-current="page"':'')).join('');$('dim').hidden=!dlg;if(!dlg)$('dim').innerHTML=''}
+function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,2600)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b||b.disabled)return;const i=b.dataset.k,was=dlg;if(dlg)dlg.err='';H[i]();
+ if(dlg&&dlg===was)draw();else if(!dlg&&!was){render();document.querySelector(`#scr [data-k="${i}"]`)?.focus({preventScroll:true})}});
+document.addEventListener('input',e=>{const f=e.target.dataset;if(f.f)dlg[f.f]=e.target.value;if(f.rv)rv[f.rv]=e.target.value});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(dlg)shut();else if(page)go('')}});
+render();
+</script>
+</body>
+</html>
