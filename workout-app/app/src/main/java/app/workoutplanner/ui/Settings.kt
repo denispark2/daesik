@@ -80,7 +80,7 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
     Column {
         GoalPanel(draft, open == GOALS, { toggle(GOALS) }) {
             ActivityListEditor(draft, { draft = it })
-            Ask(tr("주에 몇 번 이상", "Weekly minimum"))
+            Ask(if (draft.fill.used) tr("주에 몇 번 이상", "Weekly minimum") else tr("주에 몇 번", "Times per week"))
             draft.groups.forEach { g ->
                 val t = Target(group = g)
                 val rule = draft.countRules.firstOrNull { it.target == t }

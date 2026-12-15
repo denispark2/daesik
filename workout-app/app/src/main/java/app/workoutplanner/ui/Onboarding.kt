@@ -52,6 +52,8 @@ import app.workoutplanner.planner.countRules
 import app.workoutplanner.planner.groups
 import app.workoutplanner.planner.label
 import app.workoutplanner.planner.shownName
+import app.workoutplanner.planner.FillRules
+import app.workoutplanner.planner.minimumRules
 import app.workoutplanner.planner.tr
 import app.workoutplanner.planner.withMinimum
 import java.time.DayOfWeek
@@ -62,10 +64,13 @@ private val WEEKDAYS = DayOfWeek.entries - WEEKEND.toSet()
 /** 질문 답. old = 질문을 다시 하는 거면 지금 규칙 (그대로 채워 둠). 처음이면 운동은 비어 있고 (12/08: 앱이 운동을 정하지 않음) 나머지만 기본값 */
 private class Answers(old: Rules?) {
     /** 운동 목록 + 규칙·순서 (질문하면서 바로 고침) */
-    var draft by mutableStateOf(old ?: Rules(availability = emptyList(), activities = emptyList()))
+    var draft by mutableStateOf(old ?: Rules(availability = emptyList(), activities = emptyList(), fill = FillRules.EXACT))
     private fun times(old: Rules?, day: DayOfWeek, first: TimeWindow) = if (old == null) listOf(first) else old.availability.firstOrNull { day in it.days }?.windows.orEmpty()
     var weekday by mutableStateOf(times(old, DayOfWeek.MONDAY, TimeChoices.weekday))
     var weekend by mutableStateOf(times(old, DayOfWeek.SATURDAY, TimeChoices.weekend))
+    /** 정한 횟수만큼만 넣는데 횟수가 하나도 없으면 계획이 비어 버림 */
+    val countProblem get() = if (!draft.fill.used && draft.minimumRules.isEmpty() && draft.activities.any { it.id !in Catalog.recordOnly })
+        tr("한 운동은 횟수를 정해 주세요", "Set how often for at least one workout") else null
     /** 시간 답이 이상하면 이유 (다음으로 못 넘어감) */
     val timeProblem get() = when {
         weekday.isEmpty() && weekend.isEmpty() -> tr("운동할 시간을 하나 이상 넣어 주세요", "Add at least one available time")
@@ -97,7 +102,7 @@ fun Onboarding(model: WorkoutModel, onDone: (Rules) -> Unit) {
     var step by rememberSaveable { mutableIntStateOf(0) }
     val steps: List<Pair<String, @Composable () -> Unit>> = listOfNotNull(
         tr("어떤 운동을 하나요?", "Choose your workouts") to { StepActivities(a) },
-        tr("주에 몇 번 이상 할까요?", "How often per week?") to { StepCounts(a) },
+        tr("주에 몇 번 할까요?", "How often per week?") to { StepCounts(a) },
         tr("언제 운동할 수 있나요?", "When can you work out?") to { StepTimes(a) },
         tr("하루에 몇 개까지, 얼마나 쉬고?", "Daily limit and rest time") to { StepDay(a) },
         // 운동 규칙·고정 일정·넣는 순서는 질문에서 뺌 (12/04 사용자 결정): 기본값으로 두고 '내 설정'에서 고침
@@ -118,6 +123,7 @@ fun Onboarding(model: WorkoutModel, onDone: (Rules) -> Unit) {
         Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val problem = when {
                 step == 0 && a.draft.activities.isEmpty() -> tr("운동을 하나 이상 골라 주세요", "Select at least one workout")
+                step == STEP_COUNTS -> a.countProblem
                 step == STEP_TIMES -> a.timeProblem
                 else -> null
             }
@@ -136,6 +142,7 @@ fun Onboarding(model: WorkoutModel, onDone: (Rules) -> Unit) {
 
 /** 큰 흐름: 운동 선택(1~2) → 가능한 시간(3) → 세부 조건(4~) → 계획 확인 */
 private fun stageOf(step: Int) = when { step <= 1 -> 0; step == STEP_TIMES -> 1; else -> 2 }
+private const val STEP_COUNTS = 1
 private const val STEP_TIMES = 2
 
 @Composable
@@ -168,8 +175,8 @@ private fun StepCounts(a: Answers) {
     val r = a.draft
     r.groups.forEach { g ->
         val t = Target(group = g)
-        Ask(tr("$g (주 최소, 0 = 정하지 않음)", "${shownName(g)} (weekly minimum)"))
-        Chips((0..7).toList(), r.countRules.firstOrNull { it.target == t }?.min ?: 0, { if (it == 0) tr("정하지 않음", "Not set") else tr("${it}회", "$it×") }) {
+        Ask(if (r.fill.used) tr("$g (주 최소)", "${shownName(g)} (weekly minimum)") else tr("$g (주 횟수)", "${shownName(g)} (per week)"))
+        Chips((0..7).toList(), r.countRules.firstOrNull { it.target == t }?.min ?: 0, { if (it == 0) (if (r.fill.used) tr("정하지 않음", "Not set") else tr("안 넣기", "None")) else tr("${it}회", "$it×") }) {
             a.draft = a.draft.withMinimum(t, it)
         }
     }

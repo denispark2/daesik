@@ -175,6 +175,23 @@ class OrderTest {
     }
 
     @Test
+    fun `새 사용자는 고른 횟수만큼만 - 빈 날을 안 채움, 예전에 저장된 규칙은 그대로 채움`() {
+        fun plan(fill: FillRules, vararg n: Pair<String, Int>) = planWeek(PlanRequest(base.copy(
+            constraints = n.map { (g, c) -> CountRule(Target(group = g), c) }, priority = listOf(run, gym, Target(activity = "FREE_SWIM")),
+            fill = fill.copy(extraOrder = listOf("RUN", "GYM", "FREE_SWIM")), weather = WeatherRules.NONE,
+        ), week))
+        assertEquals(listOf("헬스", "헬스"), line(plan(FillRules.EXACT, "헬스" to 2)).map { it.name })
+        val p = plan(FillRules.EXACT, "헬스" to 5, "러닝" to 2, "수영" to 2)
+        assertEquals(mapOf("헬스" to 5, "러닝" to 2, "자유수영" to 2), p.sessions.groupingBy { it.name }.eachCount())
+        assertTrue(doubles(p) == 0 && p.unmet.isEmpty(), "${line(p)}")
+        assertEquals(7, plan(FillRules(), "헬스" to 2).sessions.size)
+        // 저장했다 읽어도 그대로, 값이 없는 예전 저장본은 채움
+        val r = base.copy(fill = FillRules.EXACT)
+        assertEquals(r, PlanJson.json.decodeFromString(Rules.serializer(), PlanJson.json.encodeToString(Rules.serializer(), r)))
+        assertTrue(PlanJson.json.decodeFromString(FillRules.serializer(), "{}").used)
+    }
+
+    @Test
     fun `예전 규칙을 순서·쉬기로 옮김`() {
         val old = mine.copy(constraints = listOf(
             CountRule(Target(group = "헬스"), 5), CountRule(leg, 1, 1), AlternateRule("GYM", listOf("가슴·팔", "등")),

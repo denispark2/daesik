@@ -240,7 +240,15 @@ data class FillRules(
     val extraOrder: List<String> = emptyList(),
     /** 빈 시간 채우기는 하루 운동이 이 개수가 될 때까지만 (1 = 운동 없는 날만 채움) */
     val extraUpToPerDay: Int = 1,
-)
+) {
+    /** 빈 날을 채우는지. 안 채우면 정한 주 횟수만큼만 넣음 */
+    val used get() = extraUpToPerDay > 0
+
+    companion object {
+        /** 새 사용자 (12/15 사용자 결정): 고른 횟수만큼만. 예전에 저장된 규칙은 값이 없어 1 그대로 */
+        val EXACT = FillRules(extraUpToPerDay = 0)
+    }
+}
 
 @Serializable
 data class Rules(
