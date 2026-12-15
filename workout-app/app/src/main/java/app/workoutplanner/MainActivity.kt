@@ -10,8 +10,12 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import app.workoutplanner.data.WorkoutModel
 import app.workoutplanner.reminder.Reminders
+import app.workoutplanner.ui.PrivacyPage
 import app.workoutplanner.ui.WorkoutApp
 import app.workoutplanner.ui.WorkoutTheme
 import app.workoutplanner.weather.WeatherAlarm
@@ -19,6 +23,8 @@ import app.workoutplanner.weather.WeatherAlarm
 class MainActivity : ComponentActivity() {
     private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
     private lateinit var model: WorkoutModel
+    /** Health Connect 권한 화면에서 "왜 쓰나요"를 눌러 열었음 → 개인정보 설명만 보여 주고, 닫으면 그 화면으로 돌아감 */
+    private var rationale by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,14 +32,17 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT), SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
         Reminders.ensureChannel(this)
         WeatherAlarm.schedule(this)
-        if (Build.VERSION.SDK_INT >= 33) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        rationale = intent?.action in RATIONALE
+        if (Build.VERSION.SDK_INT >= 33 && !rationale) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
         model = WorkoutModel(applicationContext)
-        setContent { WorkoutTheme { WorkoutApp(model) } }
+        setContent { WorkoutTheme { if (rationale) PrivacyPage { finish() } else WorkoutApp(model) } }
         if (savedInstanceState == null) handle(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
+        rationale = intent.action in RATIONALE
         handle(intent)
     }
 
@@ -57,5 +66,10 @@ class MainActivity : ComponentActivity() {
         intent.action = null
         androidx.core.app.NotificationManagerCompat.from(this).cancel(key.hashCode())
         if (action == Reminders.ACTION_REPLAN) model.replanAfterCheck(key) else model.enterFor(key)
+    }
+
+    private companion object {
+        /** 안드로이드 13 이하, 14 이상 */
+        val RATIONALE = setOf("androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE", "android.intent.action.VIEW_PERMISSION_USAGE")
     }
 }

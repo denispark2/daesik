@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import app.workoutplanner.planner.Backup
 import app.workoutplanner.planner.PlanJson
 import app.workoutplanner.planner.PlannedSession
 import app.workoutplanner.planner.Rules
@@ -167,6 +168,26 @@ class Store(context: Context) {
 
     suspend fun adviceSeen(): Set<String> = ds.data.first()[K.ADVICE].orEmpty()
     suspend fun addAdviceSeen(key: String) = ds.edit { it[K.ADVICE] = it[K.ADVICE].orEmpty() + key }
+
+    /** 내보내기 파일 내용. 규칙이 없으면(첫 질문 전) null */
+    suspend fun backup(at: String): Backup? {
+        val p = ds.data.first()
+        return Backup(
+            exportedAt = at, rules = p[K.RULES] ?: return null, plan = p[K.PLAN], history = p[K.HISTORY],
+            checked = p[K.CHECKED].orEmpty(), upgrades = p[K.UPGRADES].orEmpty(), adviceSeen = p[K.ADVICE].orEmpty(),
+        )
+    }
+
+    /** 가져온 파일로 통째로 바꿈 (한 번에 저장). 이 폰의 위치·날씨·걸어 둔 알림 번호는 그대로 둠 */
+    suspend fun restore(b: Backup) = ds.edit { p ->
+        p[K.RULES] = b.rules
+        if (b.plan == null) p.remove(K.PLAN) else p[K.PLAN] = b.plan!!
+        if (b.history == null) p.remove(K.HISTORY) else p[K.HISTORY] = b.history!!
+        p[K.CHECKED] = b.checked
+        p[K.UPGRADES] = b.upgrades
+        p[K.ADVICE] = b.adviceSeen
+        listOf(K.REPLAN, K.BEFORE, K.PENDING, K.CHANGES, K.STARTED).forEach { p.remove(it) }
+    }
 
     suspend fun hasRules(): Boolean = ds.data.first()[K.RULES] != null
 }

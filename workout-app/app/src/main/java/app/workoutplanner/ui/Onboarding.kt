@@ -101,7 +101,7 @@ fun Onboarding(model: WorkoutModel, onDone: (Rules) -> Unit) {
     val a = remember { Answers(if (again) model.rules else null) }
     var step by rememberSaveable { mutableIntStateOf(0) }
     val steps: List<Pair<String, @Composable () -> Unit>> = listOfNotNull(
-        tr("어떤 운동을 하나요?", "Choose your workouts") to { StepActivities(a) },
+        tr("어떤 운동을 하나요?", "Choose your workouts") to { StepActivities(a, model) },
         tr("주에 몇 번 할까요?", "How often per week?") to { StepCounts(a) },
         tr("언제 운동할 수 있나요?", "When can you work out?") to { StepTimes(a) },
         tr("하루에 몇 개까지, 얼마나 쉬고?", "Daily limit and rest time") to { StepDay(a) },
@@ -161,13 +161,14 @@ private fun Flow(now: Int) {
 // ---------- 질문들 ----------
 
 @Composable
-private fun StepActivities(a: Answers) {
+private fun StepActivities(a: Answers, model: WorkoutModel) {
     ActivityListEditor(
         a.draft, { a.draft = it },
         add = { r, d -> Catalog.add(r, d) }, remove = { r, id -> Catalog.remove(r, id) },
         presets = Catalog.presets.filter { it.id !in Catalog.fixedOnly },
     )
     Hint(tr("눌러서 고치거나 빼요. 수영 강습처럼 정해진 시간에 하는 운동은 '내 설정' → 고정 일정에서 넣어요", "Tap to edit or remove. Add lessons and classes later in Settings → Fixed workouts"))
+    if (!model.hasRules) ImportLink(model)
 }
 
 @Composable

@@ -66,7 +66,11 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
     var open by rememberSaveable { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
     var review by rememberSaveable { mutableStateOf(false) }
+    var backup by rememberSaveable { mutableStateOf(false) }
+    var privacy by rememberSaveable { mutableStateOf(false) }
     if (review) { ReviewScreen { review = false }; return }
+    if (backup) { BackupScreen(model) { backup = false; model.backupNote = null }; return }
+    if (privacy) { PrivacyScreen { privacy = false }; return }
     val changed = draft != model.rules
     val problem = when {
         draft.activities.isEmpty() -> tr("운동을 하나 이상 넣어 주세요", "Add at least one workout")
@@ -145,8 +149,10 @@ internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
             Pill(tr("바꾼 것 취소", "Discard changes"), { draft = model.rules }, ghost = true)
         }
         Pill(tr("후기 쓰기", "Write a review"), { review = true }, ghost = true, modifier = Modifier.padding(top = 22.dp))
+        Pill(tr("기록 내보내기·가져오기", "Back up or restore data"), { backup = true }, ghost = true)
         // 12/13 사용자 결정: JSON 편집·rules.json 가져오기·달성 화면 미리보기·예외 일정 표시(JSON 전용)는 화면에서 뺌 (숨김 버튼도 안 만듦)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LinkText(tr("처음 질문 다시 하기", "Redo setup"), 12, C.sub) { model.restartOnboarding() } }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LinkText(tr("개인정보처리방침", "Privacy policy"), 12, C.sub) { privacy = true } }
     }
 
 }

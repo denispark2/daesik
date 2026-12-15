@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import android.net.Uri
+import app.workoutplanner.planner.Backup
 import app.workoutplanner.planner.Condition
 import app.workoutplanner.planner.CountRule
 import app.workoutplanner.planner.SleepAdvice
@@ -318,6 +320,45 @@ class WorkoutModel(private val context: Context) {
         val out = lock.withLock { WeatherSync.refresh(context, force) }
         weatherNote = out.message
         load(sync = false)
+    }
+
+    /** 기록 내보내기·가져오기 결과 문장 (화면을 닫으면 지움) */
+    var backupNote: String? by mutableStateOf(null)
+
+    /** 규칙·계획·기록을 고른 파일로 저장 */
+    fun exportTo(uri: Uri) = scope.launch {
+        backupNote = null
+        val ok = withContext(Dispatchers.IO) {
+            runCatching {
+                val text = store.backup(LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES).toString())!!.toJson()
+                context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            }.isSuccess
+        }
+        backupNote = if (ok) tr("기록을 파일로 저장했어요", "Your data was saved to the file") else tr("파일을 저장하지 못했어요. 다른 위치를 골라 주세요", "Couldn't save the file. Try another location")
+    }
+
+    /** 고른 파일의 기록으로 바꿈. 이 앱 파일이 아니거나 깨졌으면 아무것도 안 바꿈 */
+    fun importFrom(uri: Uri) = scope.launch {
+        if (working != null) return@launch
+        backupNote = null
+        val b = withContext(Dispatchers.IO) {
+            runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()?.let { Backup.read(it) }
+        }
+        if (b == null) {
+            backupNote = tr("운동 계획에서 내보낸 파일이 아니에요. 지금 기록은 그대로예요", "That isn't a Workout Planner backup. Nothing was changed")
+            return@launch
+        }
+        lock.withLock {
+            store.restore(b)
+            val snap = store.read()
+            rules = snap.rules ?: return@withLock
+            askingAgain = false
+            // 이번 주 계획이면 이 폰에 알림을 새로 걺. 지난주 것이면 load 가 이번 주를 새로 짬
+            plan = snap.plan?.takeIf { it.weekStart == thisWeek() }?.let { commit(it) }
+        }
+        load()
+        backupNote = tr("기록을 가져왔어요", "Your data was restored")
+        refresh(force = false)
     }
 
     /** 첫 실행 질문 끝 → 규칙 저장 + 첫 주 계획. */
