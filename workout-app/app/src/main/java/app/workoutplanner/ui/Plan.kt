@@ -65,7 +65,8 @@ import java.time.temporal.ChronoUnit
 internal fun PlanScreen(model: WorkoutModel, toSettings: () -> Unit) {
     val plan = model.plan ?: return
     val now = rememberNow()
-    var picked by rememberSaveable(plan.weekStart.toString()) {
+    // 날이 바뀌면 다시 오늘부터
+    var picked by rememberSaveable(plan.weekStart.toString(), now.toLocalDate().toString()) {
         mutableIntStateOf(ChronoUnit.DAYS.between(plan.weekStart, now.toLocalDate()).toInt().coerceIn(0, 6))
     }
     var weeksAgo by rememberSaveable(plan.weekStart.toString()) { mutableIntStateOf(0) }

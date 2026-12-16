@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,8 +62,8 @@ import java.time.LocalDateTime
  * 운동 목표 / 가능한 시간 / 고정 일정 / 운동 규칙(순서·쉬기) / 실외 운동 조건. 넣는 순서·기록 보정은 화면에서 뺌 (12/15, 저장된 값은 그대로 씀).
  */
 @Composable
-internal fun SettingsScreen(model: WorkoutModel, toPlan: () -> Unit) {
-    var draft by remember(model.rules) { mutableStateOf(model.rules) }
+internal fun SettingsScreen(model: WorkoutModel, editing: MutableState<Rules>, toPlan: () -> Unit) {
+    var draft by editing
     var open by rememberSaveable { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
     var review by rememberSaveable { mutableStateOf(false) }

@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -76,7 +78,11 @@ private fun Modifier.paper() = drawBehind {
 
 @Composable
 fun WorkoutApp(model: WorkoutModel) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    // 하단 버튼 또는 옆으로 밀어서 넘김 (12/16). 버튼은 바로, 밀면 손가락을 따라 넘어감
+    val pager = rememberPagerState { TABS.size }
+    val go = { i: Int -> pager.requestScrollToPage(i) }
+    // 고치던 설정은 다른 탭으로 밀었다 돌아와도 남음 (저장하거나 취소할 때까지)
+    val draft = remember(model.rules) { mutableStateOf(model.rules) }
     // 질문 끝나면 날씨용 위치 권한 (대략 위치) → 허용하면 위치 한 번 받고 날씨 받아 다시 짬
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) model.locateAndRefreshWeather()
@@ -87,7 +93,7 @@ fun WorkoutApp(model: WorkoutModel) {
             Box(Modifier.fillMaxSize()) {
                 Onboarding(model) {
                     if (model.working != null) return@Onboarding // 계산 중에 또 누름
-                    model.finishOnboarding(it); tab = 0
+                    model.finishOnboarding(it); go(0)
                     if (model.location == null) askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                 }
                 model.working?.let { Working(it) }
@@ -96,24 +102,27 @@ fun WorkoutApp(model: WorkoutModel) {
         }
         false -> Unit
     }
-    model.requestedTab?.let { tab = it; model.requestedTab = null }
+    LaunchedEffect(model.requestedTab) { model.requestedTab?.let { go(it); model.requestedTab = null } }
     Box(Modifier.fillMaxSize().paper()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Column(Modifier.weight(1f).verticalScroll(remember(tab) { ScrollState(0) }).padding(horizontal = 25.dp)) {
-                when (tab) {
-                    0 -> TodayScreen(model, toRecords = { tab = 2 }) { tab = WorkoutModel.TAB_PLAN }
-                    WorkoutModel.TAB_PLAN -> PlanScreen(model) { tab = WorkoutModel.TAB_SETTINGS }
-                    2 -> RecordScreen(model) { tab = 0 }
-                    else -> SettingsScreen(model) { tab = WorkoutModel.TAB_PLAN }
+            HorizontalPager(pager, Modifier.weight(1f)) { page ->
+                // 다른 탭에 갔다 오면 맨 위부터
+                Column(Modifier.fillMaxSize().verticalScroll(remember { ScrollState(0) }).padding(horizontal = 25.dp)) {
+                    when (page) {
+                        0 -> TodayScreen(model, toRecords = { go(2) }) { go(WorkoutModel.TAB_PLAN) }
+                        WorkoutModel.TAB_PLAN -> PlanScreen(model) { go(WorkoutModel.TAB_SETTINGS) }
+                        2 -> RecordScreen(model) { go(0) }
+                        else -> SettingsScreen(model, draft) { go(WorkoutModel.TAB_PLAN) }
+                    }
+                    Spacer(Modifier.height(24.dp))
                 }
-                Spacer(Modifier.height(24.dp))
             }
             HorizontalDivider(color = C.edge)
             Row(Modifier.fillMaxWidth().background(C.card).navigationBarsPadding().padding(horizontal = 12.dp)) {
                 TABS.forEachIndexed { i, (name, icon) ->
-                    val on = i == tab
+                    val on = i == pager.currentPage
                     Column(
-                        Modifier.weight(1f).heightIn(min = 56.dp).selectable(on, role = Role.Tab) { tab = i }.padding(top = 9.dp, bottom = 6.dp),
+                        Modifier.weight(1f).heightIn(min = 56.dp).selectable(on, role = Role.Tab) { go(i) }.padding(top = 9.dp, bottom = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Glyph(icon, if (on) C.ok else C.sub2)
