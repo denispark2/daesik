@@ -1,0 +1,54 @@
+package app.workoutplanner
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import app.workoutplanner.data.*
+import app.workoutplanner.planner.*
+import app.workoutplanner.ui.*
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import kotlinx.coroutines.runBlocking
+import org.junit.*
+import org.junit.runner.RunWith
+import org.robolectric.*
+import org.robolectric.annotation.*
+import java.time.*
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "ko-rKR-w432dp-h768dp-400dpi")
+class ShotTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private fun t(h: Int) = LocalTime.of(h, 0)
+    private fun shot(n: String) { rule.waitForIdle(); Thread.sleep(900); Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2)); rule.mainClock.advanceTimeBy(2000); rule.waitForIdle(); captureScreenRoboImage("${System.getenv("SHOT_DIR")}/$n.png") }
+    private fun texts(tag: String) = println("OUT $tag " + rule.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes().flatMap { it.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() } }.joinToString(" | ") { it.text.replace("\n", "/") })
+    @Test fun main() {
+        val ctx = RuntimeEnvironment.getApplication()
+        Shadows.shadowOf(ctx).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val rules = listOf("GYM", "RUN", "FREE_SWIM").fold(Rules(availability = emptyList(), activities = emptyList(), fill = FillRules.EXACT)) { r, id -> Catalog.add(r, Catalog.presets.first { it.id == id }) }
+            .copy(availability = listOf(DayWindows(DayOfWeek.entries.take(5), listOf(TimeWindow(t(18), t(22)))), DayWindows(DayOfWeek.entries.drop(5), listOf(TimeWindow(t(9), t(19))))))
+            .let { r0 -> r0.copy(constraints = r0.constraints.map { if (it is CountRule && it.target.group == "러닝") it.copy(min = 2) else it }) }
+        val week = PlanOps.thisWeek(); val now = LocalDateTime.now()
+        val hours = (0L until 192L).map { week.atStartOfDay().plusHours(it) }.map { WeatherHour(it, false, 10.0) }
+        val p = planWeek(PlanRequest(rules, week, hours, replanFrom = week.atStartOfDay()))
+        val plan = p.copy(sessions = p.sessions.map { if (it.date < now.toLocalDate()) it.copy(done = true) else it })
+        println("OUT plan " + plan.sessions.joinToString { Reasons.at(it) + Reasons.what(it) + it.done })
+        runBlocking { val s = Store(ctx); s.writeRules(rules); s.writePlan(plan); s.markUpgraded("1210"); s.markUpgraded("1211b")
+            s.writeWeather(WeatherCache(now.withSecond(0).withNano(0).toString(), hours))
+            s.writeHistory((1L..2L).flatMap { w -> listOf(rules.session("GYM", week.minusWeeks(w).atTime(18, 30), 60, done = true), rules.session("RUN", week.minusWeeks(w).plusDays(2).atTime(18, 40), 50, done = true), rules.session("FREE_SWIM", week.minusWeeks(w).plusDays(5).atTime(10, 0), 60, done = true)) }) }
+        val m = WorkoutModel(ctx)
+        rule.activity.runOnUiThread {
+            rule.activity.enableEdgeToEdge()
+        }
+        rule.setContent { WorkoutTheme { WorkoutApp(m) } }
+        rule.runOnUiThread { androidx.core.view.ViewCompat.dispatchApplyWindowInsets(rule.activity.window.decorView, androidx.core.view.WindowInsetsCompat.Builder().setInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars(), androidx.core.graphics.Insets.of(0, 60, 0, 0)).build()) }
+        var n = 0; while ((m.plan == null || m.needsOnboarding != false) && n++ < 200) { Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(50); rule.waitForIdle() }
+        Thread.sleep(1500)
+        shot("1_today"); texts("today")
+        rule.onAllNodesWithText("플랜").onLast().performClick(); shot("2_plan"); texts("plan")
+        rule.onNodeWithText("주간 전체").performClick(); shot("2b_week")
+        rule.onAllNodesWithText("기록").onLast().performClick(); shot("3_record"); texts("rec")
+        rule.onAllNodesWithText("내 설정").onLast().performClick(); shot("4_settings"); texts("set")
+        rule.onAllNodesWithText("운동 규칙").onFirst().performScrollTo().performClick(); rule.waitForIdle(); shot("4b_rules"); texts("rules")
+    }
+}
