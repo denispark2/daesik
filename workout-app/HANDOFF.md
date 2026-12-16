@@ -2,6 +2,8 @@
 
 다른 컴퓨터에서 이어서 만들 때 이 파일부터 읽기. 클로드에게도 "workout-app/HANDOFF.md 읽고 이어서 하자"라고 시작하면 됨.
 
+> **공개하면 안 되는 자료(후기 링크, 개인 운동 조건·기록, 앱 조사, 작업 규칙)** → 비공개 저장소 [private-project](https://github.com/denispark2/private-project) `운동앱/` (12/16, 쓰는 법은 그 안의 README). 이제 회사 PC에만 있는 앱 자료는 없음. 새로 생기면 여기나 거기에 꼭 올리기.
+
 > **스토어 등록을 이어서 할 때 → [`스토어등록_집에서하기.md`](스토어등록_집에서하기.md)** (12/15, 집에서 할 일 1~8단계 + 콘솔에 붙여 넣을 글 초안)
 
 > **2026-12-15 스토어 준비 (가장 최신):** 앱 아이콘, 개인정보처리방침 화면, 건강 권한 설명, 「기록 내보내기·가져오기」, 배포용 서명 설정을 넣음. 빌드·테스트만 했고 **폰 확인 전**. 남은 일은 [`플레이스토어조사.md`](플레이스토어조사.md) 「준비할 것 정리」. 건강 기록을 읽는 종류나 밖으로 보내는 것이 바뀌면 `ui/Privacy.kt` 와 `privacy/index.html` 둘 다 고치고 `gh-pages` 브랜치(https://denispark2.github.io/daesik/)에도 올릴 것.
@@ -195,10 +197,10 @@
 3. 터미널: `.\gradlew :planner:test` → 통과 확인
 4. 에뮬레이터: Windows 기능에서 **Windows 하이퍼바이저 플랫폼** 켜고 재부팅 → Device Manager에서 가상 기기 만들기 → 실행
 
-## 5. 개인 규칙·데이터 (저장소에 없음)
+## 5. 개인 규칙·데이터 (비공개 저장소 private-project `운동앱/data/workout/`)
 - 실제 개인 규칙·일정·삼성헬스 기록은 공개 저장소에 안 올림. `data/`는 gitignore
 - `PersonalRulesTest`는 `../data/workout/planner/` 파일이 있을 때만 돌고, 없으면 건너뜀 (실패 아님)
-- 다른 컴퓨터에서도 개인 규칙으로 테스트하려면 이 컴퓨터의 `data/workout/` 폴더를 USB 등으로 직접 옮겨서 저장소 루트의 `data/workout/`에 넣기
+- 다른 컴퓨터에서도 개인 규칙으로 테스트하려면 private-project의 `운동앱/data/workout/` 폴더를 저장소 루트의 `data/workout/`에 넣기
   - `conditions.md` = 규칙 원본 (클로드에게 먼저 읽게 하기)
   - `planner/` = 개인 규칙 테스트 파일
 
