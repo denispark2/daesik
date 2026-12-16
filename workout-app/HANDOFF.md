@@ -24,7 +24,7 @@
 
 ## 후기 받는 시트 만들기 (2026-12-14)
 
-> **12/15 연결 끝:** 시트 "운동 플래너 후기", 스크립트 배포, 카톡 연결까지 다 됐음 (시험 후기가 시트에 들어오고 '카톡 알림' 칸에 "보냄"). 아래 1~3과 「카톡 알림 켜기」는 다시 하지 말 것. **남은 건 4~6뿐:** 집 PC `local.properties` 에 `review.url=` 한 줄(주소는 깃허브에 안 적음, 회사 PC `local.properties` 에 있음) → APK 다시 빌드 → 덮어 설치.
+> **12/15 연결 끝:** 시트 "운동 플래너 후기", 스크립트 배포, 카톡 연결까지 다 됐음 (시험 후기가 시트에 들어오고 '카톡 알림' 칸에 "보냄"). 아래 1~3과 「카톡 알림 켜기」는 다시 하지 말 것. **남은 건 4~6뿐:** 집 PC `local.properties` 에 `review.url=` 한 줄(주소는 공개 저장소라 안 적음. 집에서 찾는 법 = [`스토어등록_집에서하기.md`](스토어등록_집에서하기.md) 1단계 「후기 링크 넣기」) → APK 다시 빌드 → 덮어 설치.
 > 스크립트는 시트 주인과 다른 구글 계정으로 돌아감 → 시트 공유에서 그 계정의 편집 권한을 빼면 후기가 안 들어옴.
 
 앱은 받는 주소를 `local.properties` 의 `review.url` 에서 읽음 (깃허브에 안 올라감). 주소가 없으면 후기 화면에 "아직 후기 받는 곳이 연결 안 됐어요"가 뜨고 보내기 버튼이 꺼져 있음.
@@ -89,7 +89,7 @@
 >
 > 다음부터는 평소처럼 `git pull`.
 
-1. 집 PC `C:\dev\daesik` 에서 `git pull` (처음 한 번은 위 순서로). `workout-app\local.properties` 에 `review.url=…/exec` 줄이 없으면 추가 (없으면 「후기 쓰기」 보내기가 꺼져 있음)
+1. 집 PC `C:\dev\daesik` 에서 `git pull` (처음 한 번은 위 순서로). `workout-app\local.properties` 에 `review.url=…/exec` 줄이 없으면 추가 (없으면 「후기 쓰기」 보내기가 꺼져 있음. 주소 찾는 법 = [`스토어등록_집에서하기.md`](스토어등록_집에서하기.md) 1단계)
 2. `workout-app` 폴더에서 APK 만들기 (PowerShell):
    - `$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"` (안드로이드 스튜디오를 다른 곳에 깔았으면 그 경로)
    - `.\gradlew.bat :app:assembleDebug`
