@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">운동 계획</string>
+    <string name="widget_small">다음 운동</string>
+    <string name="widget_small_about">다음 운동과 이번 주 횟수를 보여줘요</string>
+    <string name="widget_wide">다음 운동과 목표</string>
+    <string name="widget_wide_about">다음 운동을 바로 시작하고 이번 주 목표를 봐요</string>
 </resources>

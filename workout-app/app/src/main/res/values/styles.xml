@@ -1,0 +1,18 @@
+<resources>
+    <!-- 위젯 글자. fontFamily 를 안 정해야 폰에 설정된 글씨체로 나옴 (안드로이드는 위젯에 앱 글씨체를 못 쓰게 함) -->
+    <style name="WidgetLine">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:fallbackLineSpacing">false</item>
+        <item name="android:maxLines">1</item>
+    </style>
+    <style name="WidgetTitle" parent="WidgetLine">
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:layout_marginBottom">4dp</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:textColor">@color/widget_text</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+</resources>

@@ -1,3 +1,13 @@
 <resources>
     <color name="ic_launcher_background">#232F3F</color>
+    <!-- 홈 화면 위젯 (밝은 초록, 폰이 어두운 모드여도 같음) -->
+    <color name="widget_green">#E2F7E4</color>
+    <color name="widget_white">#FFFFFF</color>
+    <color name="widget_strong">#1B7F45</color>
+    <color name="widget_text">#17331F</color>
+    <color name="widget_sub">#456050</color>
+    <color name="widget_text_white">#26282C</color>
+    <color name="widget_sub_white">#5C6068</color>
+    <color name="widget_track_green">#BFE6C5</color>
+    <color name="widget_track_white">#E3EFE5</color>
 </resources>

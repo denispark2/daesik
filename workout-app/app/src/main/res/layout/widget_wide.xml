@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 4×2 위젯: 왼쪽 다음 운동 + 버튼, 오른쪽 이번 주 목표 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:baselineAligned="false"
+    android:forceDarkAllowed="false"
+    android:orientation="horizontal">
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="168"
+        android:background="@drawable/widget_bg_left"
+        android:orientation="vertical">
+        <LinearLayout
+            android:id="@+id/w_text"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView android:id="@+id/w_label" style="@style/WidgetLine" android:textColor="@color/widget_sub" />
+            <TextView android:id="@+id/w_title" style="@style/WidgetTitle" />
+            <TextView android:id="@+id/w_detail" style="@style/WidgetLine" android:maxLines="2" android:textColor="@color/widget_sub" />
+        </LinearLayout>
+        <!-- 누르는 자리는 버튼보다 넓게 (아래·옆 여백까지) -->
+        <FrameLayout
+            android:id="@+id/w_button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <TextView
+                android:id="@+id/w_button_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/widget_button"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="9dp"
+                android:textColor="@color/widget_white"
+                android:textStyle="bold" />
+        </FrameLayout>
+    </LinearLayout>
+    <LinearLayout
+        android:id="@+id/w_right"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="150"
+        android:background="@drawable/widget_bg_right"
+        android:orientation="vertical">
+        <TextView android:id="@+id/w_week_label" style="@style/WidgetLine" android:textColor="@color/widget_sub_white" />
+        <TextView android:id="@+id/w_count" style="@style/WidgetLine" android:textColor="@color/widget_strong" android:textStyle="bold" />
+        <ProgressBar
+            android:id="@+id/w_bar"
+            style="@android:style/Widget.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="6dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="5dp"
+            android:max="100"
+            android:progressDrawable="@drawable/widget_bar_white" />
+        <LinearLayout
+            android:id="@+id/w_goals"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </LinearLayout>
+</LinearLayout>

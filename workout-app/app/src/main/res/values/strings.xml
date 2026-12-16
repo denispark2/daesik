@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">Workout Planner</string>
+    <string name="widget_small">Next workout</string>
+    <string name="widget_small_about">Your next workout and weekly progress</string>
+    <string name="widget_wide">Next workout &amp; goals</string>
+    <string name="widget_wide_about">Start your next workout and see your weekly goals</string>
 </resources>

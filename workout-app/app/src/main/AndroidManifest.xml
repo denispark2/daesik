@@ -54,6 +54,20 @@
         <receiver android:name=".reminder.ActionReceiver" android:exported="false" />
         <receiver android:name=".weather.WeatherReceiver" android:exported="false" />
         <receiver android:name=".weather.WeatherCheckReceiver" android:exported="false" />
+        <!-- 홈 화면 위젯 (12/16): 2×2, 4×2 -->
+        <receiver android:name=".widget.SmallWidget" android:exported="false" android:label="@string/widget_small">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_small" />
+        </receiver>
+        <receiver android:name=".widget.WideWidget" android:exported="false" android:label="@string/widget_wide">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_wide" />
+        </receiver>
+        <receiver android:name=".widget.WidgetAlarm" android:exported="false" />
         <receiver android:name=".reminder.BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

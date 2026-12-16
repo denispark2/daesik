@@ -1,0 +1,4 @@
+<resources>
+    <!-- 안드로이드 12부터는 폰이 정한 위젯 모서리 -->
+    <dimen name="widget_corner">@android:dimen/system_app_widget_background_radius</dimen>
+</resources>

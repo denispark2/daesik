@@ -1,0 +1,131 @@
+package app.workoutplanner
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.View
+import android.view.View.MeasureSpec.EXACTLY
+import android.view.View.MeasureSpec.makeMeasureSpec
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import app.workoutplanner.data.*
+import app.workoutplanner.planner.*
+import app.workoutplanner.widget.*
+import kotlinx.coroutines.runBlocking
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import org.robolectric.*
+import org.robolectric.annotation.*
+import java.io.File
+import java.time.*
+
+/** 홈 화면 위젯: 상태별 그림, 글자 잘림, 버튼, 저장할 때 새로 그리기 (screens.ps1 -Widgets) */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "ko-rKR-w432dp-h768dp-400dpi")
+class WidgetTest {
+    private val ctx: Context get() = RuntimeEnvironment.getApplication()
+    private val today = LocalDate.now()
+    private val week = PlanOps.thisWeek()
+    private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
+    private fun texts(v: View) = all(v).filter { it.isShown2() }.filterIsInstance<TextView>().map { it.text.toString() }.filter { it.isNotEmpty() }
+    private fun View.isShown2(): Boolean = visibility == View.VISIBLE && ((parent as? View)?.isShown2() ?: true)
+
+    private fun rules() = listOf("GYM", "RUN", "FREE_SWIM").fold(Rules(availability = emptyList(), activities = emptyList(), fill = FillRules.EXACT)) { r, id -> Catalog.add(r, Catalog.presets.first { it.id == id }) }
+        .copy(availability = listOf(DayWindows(DayOfWeek.entries.toList(), listOf(TimeWindow(LocalTime.of(6, 0), LocalTime.of(22, 0))))))
+
+    private fun draw(name: String, i: WidgetInfo, wide: Boolean, w: Float, h: Float, problems: MutableList<String>) {
+        val d = ctx.resources.displayMetrics.density
+        val v = WidgetViews.view(ctx, i, wide, w, h).apply(ctx, FrameLayout(ctx))
+        val (pw, ph) = (w * d).toInt() to (h * d).toInt()
+        v.measure(makeMeasureSpec(pw, EXACTLY), makeMeasureSpec(ph, EXACTLY)); v.layout(0, 0, pw, ph)
+        // 글자가 칸 밖으로 나가거나 세로로 잘리는지
+        all(v).filter { it.isShown2() }.filterIsInstance<TextView>().filter { it.text.isNotEmpty() }.forEach { t ->
+            var y = 0; var p: View = t; while (p !== v) { y += p.top; p = p.parent as View }
+            if (y + t.height > ph || t.layout == null || t.height < t.layout.height) problems += "$name '${t.text}' bottom=${y + t.height}/$ph h=${t.height}/${t.layout?.height}"
+            var c: View = t; while (c !== v) { val q = c.parent as ViewGroup; if (c.bottom > q.height) problems += "$name '${t.text}' out of parent ${c.bottom}/${q.height}"; c = q }
+        }
+        val b = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888); v.draw(Canvas(b))
+        File(System.getenv("SHOT_DIR"), "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun states(): Map<String, WidgetInfo> {
+        val r = rules()
+        val wed = week.plusDays(2)
+        val gym = r.session("GYM", wed.atTime(18, 0), 60); val run = r.session("RUN", wed.atTime(18, 0), 50); val part = gym.copy(part = "가슴·팔")
+        val done = listOf(r.session("GYM", week.atTime(18, 0), 60, done = true), r.session("RUN", week.plusDays(1).atTime(18, 0), 60, done = true))
+        val later = r.session("FREE_SWIM", week.plusDays(5).atTime(10, 0), 60)
+        fun w(h: Int, s: List<PlannedSession>, rr: Rules = r, started: String? = null, pending: LocalDate? = null, checked: Set<String> = emptySet()) =
+            WidgetInfo.of(rr, WeekPlan(week, s, emptyList(), emptyList(), emptyList()), checked, started, wed.atTime(18, 2), pending, wed.atTime(h, 5), PlanOps::key)
+        val long = run.copy(name = "친구들이랑 하는 배드민턴 동호회 모임")
+        val many = r.copy(constraints = r.constraints + listOf("GYM", "RUN", "FREE_SWIM").map { CountRule(Target(activity = it), 2) })
+        return mapOf(
+            "next" to w(9, done + gym + later), "running" to w(18, done + gym + later, started = PlanOps.key(gym)), "over" to w(20, done + run + later),
+            "done" to w(20, done + gym.copy(done = true) + later), "rest" to w(9, done + later), "pending" to w(9, done + gym, pending = week),
+            "passed" to w(20, done + gym + later, checked = setOf(PlanOps.key(gym))), "part" to w(9, done + part), "long" to w(9, done + long),
+            "nogoal" to w(9, done + gym, r.copy(constraints = emptyList())), "many" to w(9, done + gym, many),
+            "new" to WidgetInfo.of(null, null, emptySet(), null, null, null, LocalDateTime.now(), PlanOps::key),
+            "newweek" to WidgetInfo.of(r, null, emptySet(), null, null, null, LocalDateTime.now(), PlanOps::key),
+        )
+    }
+
+    private fun pictures(tag: String) {
+        val bad = mutableListOf<String>()
+        states().forEach { (n, i) ->
+            draw("${tag}A_$n", i, false, 158f, 158f, bad); draw("${tag}B_$n", i, true, 318f, 158f, bad)
+            for ((w, h) in listOf(140f to 140f, 180f to 210f)) draw("${tag}A_${n}_${w.toInt()}x${h.toInt()}", i, false, w, h, bad)
+            for ((w, h) in listOf(280f to 140f, 380f to 210f)) draw("${tag}B_${n}_${w.toInt()}x${h.toInt()}", i, true, w, h, bad)
+        }
+        assertTrue(bad.joinToString("\n"), bad.isEmpty())
+    }
+    @Test fun korean() = pictures("ko_")
+    @Test @Config(qualifiers = "en-rUS-w432dp-h768dp-400dpi") fun english() = pictures("en_")
+    @Test fun bigText() { RuntimeEnvironment.setFontScale(1.5f); pictures("big_") }
+
+    private fun idle(until: () -> Boolean) { var n = 0; while (!until() && n++ < 200) { Shadows.shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(30) }; assertTrue(until()) }
+
+    /** 저장하면 위젯이 바로 바뀌고, 버튼을 누르면 앱이 그 운동을 시작함 */
+    @Test fun refreshAndStart() = refresh(WideWidget::class.java, R.layout.widget_wide)
+    @Test @Config(sdk = [28]) fun refreshAndStart9() = refresh(WideWidget::class.java, R.layout.widget_wide)
+
+    private fun refresh(cls: Class<out PlanWidget>, layout: Int) {
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val m = Shadows.shadowOf(AppWidgetManager.getInstance(ctx))
+        val id = m.createWidget(cls, R.layout.widget_loading)
+        idle { texts(m.getViewFor(id)).contains("계획 만들기") }
+        val r = rules()
+        // 오늘 23:30 에 끝나는 칸 (시험하는 시각이 언제든 아직 안 끝남)
+        val s = r.session("GYM", today.atTime(22, 30), 60)
+        val plan = WeekPlan(week, listOf(s), emptyList(), emptyList(), emptyList())
+        runBlocking { Store(ctx).apply { markUpgraded("1210"); markUpgraded("1211b"); writeRules(r); writePlan(plan) } }
+        assertTrue(texts(m.getViewFor(id)).toString(), texts(m.getViewFor(id)).containsAll(listOf("다음 운동", "헬스", "운동 시작", "0%")))
+        assertNotNull(Shadows.shadowOf(ctx.getSystemService(android.app.AlarmManager::class.java)).scheduledAlarms.firstOrNull { it.operation?.let { p -> Shadows.shadowOf(p).savedIntent.component } == ComponentName(ctx, WidgetAlarm::class.java) })
+
+        val app = Shadows.shadowOf(RuntimeEnvironment.getApplication()); while (app.nextStartedActivity != null) Unit
+        m.getViewFor(id).findViewById<View>(R.id.w_label).rootView.let { m.getViewFor(id).findViewById<View>(android.R.id.background).performClick() }
+        assertNull("위젯 바탕은 앱만 열기", app.nextStartedActivity.action)
+        m.getViewFor(id).findViewById<View>(R.id.w_button).performClick()
+        val open: Intent = app.nextStartedActivity
+        assertEquals(Widgets.ACTION_START, open.action)
+
+        // 최근 앱에서 다시 연 것은 시작 안 함
+        Robolectric.buildActivity(MainActivity::class.java, Intent(open).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)).create().start().resume()
+        repeat(40) { Shadows.shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(30) }
+        assertNull(runBlocking { Store(ctx).read() }.started)
+        val a = Robolectric.buildActivity(MainActivity::class.java, Intent(open)).create().start().resume()
+        idle { runBlocking { Store(ctx).read() }.started?.key == PlanOps.key(s) }
+        idle { "운동 중" in texts(m.getViewFor(id)) }
+        a.pause().stop()
+
+        runBlocking { PlanOps.record(ctx, PlanOps.key(s), today.atTime(0, 5), 30) }
+        println("OUT after record " + texts(m.getViewFor(id)))
+        assertTrue("오늘 운동 완료!" in texts(m.getViewFor(id)))
+        // 위젯이 없을 때도 저장이 됨
+        runBlocking { Store(ctx).writeStarted(null) }
+    }
+}

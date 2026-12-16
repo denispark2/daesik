@@ -1,0 +1,11 @@
+<!-- 채운 쪽 끝도 둥글게: clip 대신 scale -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape><solid android:color="@color/widget_track_green" /><corners android:radius="3dp" /></shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <scale android:scaleWidth="100%" android:scaleGravity="start|center_vertical">
+            <shape><solid android:color="@color/widget_strong" /><corners android:radius="3dp" /></shape>
+        </scale>
+    </item>
+</layer-list>

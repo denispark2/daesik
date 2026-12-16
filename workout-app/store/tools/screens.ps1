@@ -1,4 +1,6 @@
 # Draws the real app screens with sample data in a temp copy of the project (no emulator, project code untouched).
+# -Widgets: checks the home screen widgets instead and redraws their preview pictures (res/drawable*-nodpi/widget_preview_*.png)
+param([switch]$Widgets)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $tmp = Join-Path $env:TEMP 'workout-shots'
@@ -26,7 +28,8 @@ dependencies {
 $sc = "$wa\app\src\main\java\app\workoutplanner\ui\Screens.kt"
 [IO.File]::WriteAllText($sc, [IO.File]::ReadAllText($sc).Replace('.statusBarsPadding()', '.padding(top = 20.dp)'), $utf8)
 $td = "$wa\app\src\test\java\app\workoutplanner"; New-Item -ItemType Directory -Force $td | Out-Null
-Copy-Item "$PSScriptRoot\ShotTest.kt.txt" "$td\ShotTest.kt"
+$test = if ($Widgets) { 'WidgetTest' } else { 'ShotTest' }
+Copy-Item "$PSScriptRoot\$test.kt.txt" "$td\$test.kt"
 $env:SHOT_DIR = $shots.Replace('\', '/')
 if (-not $env:JAVA_HOME) { $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr' }
 Push-Location $wa
@@ -34,6 +37,16 @@ $ErrorActionPreference = 'Continue'
 try { & .\gradlew.bat :app:testDebugUnitTest; $code = $LASTEXITCODE } finally { Pop-Location }
 $ErrorActionPreference = 'Stop'
 if ($code -ne 0) { throw "build failed" }
+if ($Widgets) {
+    $res = "$root\app\src\main\res"
+    New-Item -ItemType Directory -Force "$res\drawable-ko-nodpi" | Out-Null
+    foreach ($p in @(@('ko', 'drawable-ko-nodpi'), @('en', 'drawable-nodpi'))) {
+        Copy-Item "$shots\$($p[0])_A_next.png" "$res\$($p[1])\widget_preview_small.png"
+        Copy-Item "$shots\$($p[0])_B_next.png" "$res\$($p[1])\widget_preview_wide.png"
+    }
+    "saved widget previews. All states: $shots"
+    return
+}
 Add-Type -AssemblyName System.Drawing
 $map = [ordered]@{ '1_today' = 'screen-1-today'; '2b_week' = 'screen-2-plan'; '3_record' = 'screen-3-record'; '4_settings' = 'screen-4-settings' }
 foreach ($k in $map.Keys) {

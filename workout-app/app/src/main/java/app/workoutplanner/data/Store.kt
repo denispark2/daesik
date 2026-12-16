@@ -2,6 +2,7 @@ package app.workoutplanner.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -17,6 +18,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import app.workoutplanner.planner.SessionChange
+import app.workoutplanner.widget.Widgets
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 
 /**
  * 다시 짠 기록 (다시 짜기 화면용): 언제·왜, 다시 짠 남은 계획, 이유 문장.
@@ -36,7 +41,10 @@ data class Replan(
 
 /** 「운동 시작」을 누른 칸 (key = PlanOps.key). at = 시작한 날짜·시각 (예전 저장값은 시각만) */
 @Serializable
-data class Started(val key: String, val at: String)
+data class Started(val key: String, val at: String) {
+    val time: LocalDateTime?
+        get() = runCatching { LocalDateTime.parse(at) }.getOrNull() ?: runCatching { LocalDate.now().atTime(LocalTime.parse(at)) }.getOrNull()
+}
 
 /**
  * 다시 짠 계획 (사용자가 [이걸로 바꾸기]를 누르기 전까지는 적용 안 함).
@@ -85,7 +93,8 @@ private val Context.workoutStore: DataStore<Preferences> by preferencesDataStore
 
 /** 규칙·계획·알림 번호를 DataStore 에 JSON 문자열로 저장. */
 class Store(context: Context) {
-    private val ds = context.applicationContext.workoutStore
+    private val app = context.applicationContext
+    private val ds = app.workoutStore
 
     private object K {
         val RULES = stringPreferencesKey("rules")
@@ -124,20 +133,26 @@ class Store(context: Context) {
         )
     }
 
-    suspend fun writeRules(rules: Rules) = ds.edit { it[K.RULES] = PlanJson.toJson(rules) }
+    /** 위젯에 보이는 것을 고침 → 홈 화면 위젯도 바로 새로 그림 */
+    private suspend fun shown(change: suspend (MutablePreferences) -> Unit) {
+        ds.edit(change)
+        Widgets.refresh(app)
+    }
 
-    suspend fun writePlan(plan: WeekPlan) = ds.edit { it[K.PLAN] = PlanJson.toJson(plan) }
+    suspend fun writeRules(rules: Rules) = shown { it[K.RULES] = PlanJson.toJson(rules) }
+
+    suspend fun writePlan(plan: WeekPlan) = shown { it[K.PLAN] = PlanJson.toJson(plan) }
 
     suspend fun writeReplan(replan: Replan) =
         ds.edit { it[K.REPLAN] = PlanJson.json.encodeToString(Replan.serializer(), replan) }
 
     suspend fun writeAlarms(codes: Set<Int>) = ds.edit { it[K.ALARMS] = codes.map(Int::toString).toSet() }
 
-    suspend fun addChecked(key: String) = ds.edit { it[K.CHECKED] = it[K.CHECKED].orEmpty() + key }
+    suspend fun addChecked(key: String) = shown { it[K.CHECKED] = it[K.CHECKED].orEmpty() + key }
 
-    suspend fun removeChecked(key: String) = ds.edit { it[K.CHECKED] = it[K.CHECKED].orEmpty() - key }
+    suspend fun removeChecked(key: String) = shown { it[K.CHECKED] = it[K.CHECKED].orEmpty() - key }
 
-    suspend fun writePending(p: PendingReplan?) = ds.edit {
+    suspend fun writePending(p: PendingReplan?) = shown {
         it.remove(K.BEFORE)
         if (p == null) it.remove(K.PENDING) else it[K.PENDING] = PlanJson.json.encodeToString(PendingReplan.serializer(), p)
     }
@@ -150,7 +165,7 @@ class Store(context: Context) {
 
     suspend fun writeChanges(c: List<SessionChange>) = ds.edit { it[K.CHANGES] = PlanJson.json.encodeToString(CHANGES, c) }
 
-    suspend fun writeStarted(s: Started?) = ds.edit {
+    suspend fun writeStarted(s: Started?) = shown {
         if (s == null) it.remove(K.STARTED) else it[K.STARTED] = PlanJson.json.encodeToString(Started.serializer(), s)
     }
 
@@ -179,7 +194,7 @@ class Store(context: Context) {
     }
 
     /** 가져온 파일로 통째로 바꿈 (한 번에 저장). 이 폰의 위치·날씨·걸어 둔 알림 번호는 그대로 둠 */
-    suspend fun restore(b: Backup) = ds.edit { p ->
+    suspend fun restore(b: Backup) = shown { p ->
         p[K.RULES] = b.rules
         if (b.plan == null) p.remove(K.PLAN) else p[K.PLAN] = b.plan!!
         if (b.history == null) p.remove(K.HISTORY) else p[K.HISTORY] = b.history!!

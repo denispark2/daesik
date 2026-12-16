@@ -458,6 +458,24 @@ class WorkoutModel(private val context: Context) {
         started = st
     }
 
+    /** 위젯 [운동 시작]. 오늘 아직 안 한 칸일 때만 (위젯이 옛 모습이면 앱만 열림) */
+    fun startFor(key: String) = scope.launch {
+        load()
+        val s = todo(key) ?: return@launch
+        requestedTab = TAB_TODAY
+        if (started?.key != key) start(s)
+    }
+
+    /** 위젯 [기록 확인] */
+    fun checkFor(key: String) = scope.launch {
+        load()
+        val s = todo(key) ?: return@launch
+        requestedTab = TAB_TODAY
+        checkRecord(s)
+    }
+
+    private fun todo(key: String) = plan?.sessions?.firstOrNull { PlanOps.key(it) == key && !it.done && it.date == LocalDate.now() && key !in checked }
+
     /** 「시작 취소」 — 시작 안 한 것으로. 계획·기록은 그대로 */
     fun cancelStart() = scope.launch {
         lock.withLock { store.writeStarted(null) }
@@ -466,9 +484,7 @@ class WorkoutModel(private val context: Context) {
 
     /** 「운동 시작」을 누른 시각 */
     val startedAt: LocalDateTime?
-        get() = started?.at?.let { at ->
-            runCatching { LocalDateTime.parse(at) }.getOrNull() ?: runCatching { LocalDate.now().atTime(LocalTime.parse(at)) }.getOrNull()
-        }
+        get() = started?.time
 
     /** 「운동 끝」 — 시작을 누른 때부터 지금까지를 기록. 삼성헬스 기록이 있으면(나중에 와도) 그 시각·시간으로 바뀜 */
     fun finish(s: PlannedSession) = scope.launch {
@@ -581,6 +597,7 @@ class WorkoutModel(private val context: Context) {
 
     companion object {
         /** 탭 번호: 오늘 0 / 플랜 1 / 기록 2 / 내 설정 3 */
+        const val TAB_TODAY = 0
         const val TAB_PLAN = 1
         const val TAB_SETTINGS = 3
     }

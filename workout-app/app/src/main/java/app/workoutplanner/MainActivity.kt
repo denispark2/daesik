@@ -19,6 +19,7 @@ import app.workoutplanner.ui.PrivacyPage
 import app.workoutplanner.ui.WorkoutApp
 import app.workoutplanner.ui.WorkoutTheme
 import app.workoutplanner.weather.WeatherAlarm
+import app.workoutplanner.widget.Widgets
 
 class MainActivity : ComponentActivity() {
     private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -52,6 +53,12 @@ class MainActivity : ComponentActivity() {
         model.reload()
     }
 
+    override fun onStop() {
+        super.onStop()
+        // 앱 언어를 바꿨거나 날이 바뀌었을 수 있음
+        Widgets.refreshLater(this)
+    }
+
     /** 알림 [다시 짜기] → 남은 계획 다시 짜고 '플랜' 탭에서 바꿀지 고르게 함. [직접 입력] → 입력 창. */
     private fun handle(intent: Intent?) {
         // 날씨 알림 → '플랜' 탭에서 다시 짠 계획 고르기
@@ -61,6 +68,14 @@ class MainActivity : ComponentActivity() {
             return
         }
         val action = intent?.action
+        // 위젯 버튼. 최근 앱 목록에서 다시 열면 같은 요청이 또 오므로 그때는 무시
+        if (action == Widgets.ACTION_START || action == Widgets.ACTION_CHECK) {
+            intent.action = null
+            val key = intent.getStringExtra(Reminders.EXTRA_KEY) ?: return
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+            if (action == Widgets.ACTION_START) model.startFor(key) else model.checkFor(key)
+            return
+        }
         if (action != Reminders.ACTION_REPLAN && action != Reminders.ACTION_MANUAL) return
         val key = intent.getStringExtra(Reminders.EXTRA_KEY) ?: return
         intent.action = null
