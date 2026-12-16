@@ -55,7 +55,7 @@ object PlanOps {
     ): WeekPlan = withContext(Dispatchers.Default) {
         val weather = snap.weather?.hours.orEmpty()
         val recent = mergeHistory(snap.history, snap.plan).filter { it.done && it.date < week && it.date >= week.minusDays(21) }
-        planWeek(PlanRequest(r, week, weather = weather, done = done, replanFrom = replanFrom, previous = previous, recent = recent, keep = keep))
+        planWeek(PlanRequest(Catalog.required(r), week, weather = weather, done = done, replanFrom = replanFrom, previous = previous, recent = recent, keep = keep))
     }
 
     /** 계획 저장 + 한 운동 모으기 + 알림 다시 걸기 (지난번 건 알림 번호는 저장소에서 읽음). */

@@ -163,6 +163,13 @@ class WorkoutModel(private val context: Context) {
             rules = up
             if (s.plan?.weekStart == thisWeek()) PlanOps.replan(context, LocalDateTime.now(), tr("운동 규칙이 순서·쉬기로 바뀜", "rules are now order and rest"), up, dropTodayFrom = null)
         }
+        // 12/16 횟수를 정한 운동은 모두 그 횟수부터 채움: 빠진 운동(자유수영 등)이 있던 폰은 남은 계획을 한 번 다시 짜서 고르게 함
+        if (!store.upgraded("1216required")) {
+            val s = store.read()
+            val r = s.rules
+            if (r != null && Catalog.required(r) != r && s.plan?.weekStart == thisWeek()) PlanOps.replan(context, LocalDateTime.now(), tr("정한 주 횟수를 모두 채우게 바뀜", "weekly goals are now all planned"), r, dropTodayFrom = null)
+            store.markUpgraded("1216required")
+        }
         // 앱을 새로 켰으면 저장된 계획부터 (맞추기 전후를 비교해야 같은 축하가 두 번 안 뜸)
         if (plan == null) store.read().let { s ->
             if (s.rules != null && s.plan?.weekStart == thisWeek()) {

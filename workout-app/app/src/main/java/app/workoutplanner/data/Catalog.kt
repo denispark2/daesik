@@ -19,6 +19,7 @@ import app.workoutplanner.planner.removeActivity
 import app.workoutplanner.planner.simplified
 import app.workoutplanner.planner.tr
 import app.workoutplanner.planner.upsertActivity
+import app.workoutplanner.planner.withRequired
 
 /**
  * 첫 실행 질문의 "운동 목록에서 고르기" 예시 운동. 고르면 규칙의 운동 목록에 복사됨 (그 뒤엔 사용자가 수정).
@@ -70,6 +71,9 @@ object Catalog {
 
     /** 고정 일정으로만 넣는 예시 운동 (우선순위·빈 시간 채우기에 기본으로 안 넣음). */
     val fixedOnly = setOf("SWIM_LESSON")
+
+    /** 횟수를 정한 운동이 모두 우선순위에 들어간 규칙 (계획 짤 때마다 씀. 강습·등산은 계획에 안 넣음) */
+    fun required(r: Rules): Rules = r.withRequired(fixedOnly + recordOnly)
 
     /** 직접 추가한 운동 id: 겹치지 않게 "custom_1", "custom_2" … */
     fun newId(taken: Collection<String>): String =

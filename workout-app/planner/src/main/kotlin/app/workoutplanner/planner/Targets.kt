@@ -98,6 +98,22 @@ fun Rules.withMinimum(t: Target, n: Int): Rules {
     }
 }
 
+/**
+ * 주 최소 횟수를 정했는데 우선순위에 칸이 없는 운동을 우선순위 맨 뒤에 넣음 (12/16 사용자 결정: 횟수를 정한 운동은 모두 그 횟수부터 채움).
+ * 칸이 없으면 빈 날 채우기로만 들어가서, 다른 운동이 날을 다 쓰면 모자랐음 (헬스 4·러닝 2·수영 2 → 수영 1회).
+ * 묶음 횟수는 그 묶음에서 계획할 수 있는 운동 하나로: 빈 시간 채우는 순서에 있는 것 먼저, 그다음 운동 목록 순서.
+ * skip = 계획에 안 넣는 운동 (고정 일정 전용·기록만). 부위 횟수는 withPartCount 가 칸을 같이 넣음
+ */
+fun Rules.withRequired(skip: Set<String> = emptySet()): Rules {
+    val able = (fill.extraOrder + activities.map { it.id }).distinct().filter { id -> id !in skip && activities.any { it.id == id } }
+    var slots = priority
+    minimumRules.map { it.target }.filter { it.part == null && it != ANY_WORKOUT }.forEach { t ->
+        val covered = slots.any { s -> s.part == null && (s.activity?.let { matches(t, it, null) } ?: (s.group != null && s.group == t.group)) }
+        if (!covered) able.firstOrNull { matches(t, it, null) }?.let { slots = slots + Target(activity = it) }
+    }
+    return if (slots == priority) this else copy(priority = slots)
+}
+
 /** 규칙 한 줄 설명 (화면용). */
 fun Rules.describe(c: Constraint): String = when (c) {
     is CountRule -> Reasons.countRule(this, c)
