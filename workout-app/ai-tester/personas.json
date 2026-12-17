@@ -1,0 +1,20 @@
+[
+  {
+    "id": "minji",
+    "platform": "android",
+    "profile": "29세 직장인. 운동 앱은 처음. 한국어로 씀. 긴 설명은 안 읽고, 막히면 금방 포기하려 함.",
+    "goal": "처음 질문에서 헬스 주 2회, 러닝 주 1회로 계획을 만들고, 플랜에 그 횟수가 다 들어갔는지 본 뒤, 이번 주 운동 하나를 한 것으로 직접 기록한다.",
+    "locale": "ko-KR",
+    "geo": [37.5665, 126.978],
+    "device": {"name": "Pixel 7, Android 14", "profile": "pixel_7", "android_api": 34, "font_scale": 1.0, "theme": "light"}
+  },
+  {
+    "id": "youngsu",
+    "platform": "android",
+    "profile": "63세 은퇴자. 한국어로 씀. 눈이 침침해 큰 글씨를 쓰고, 버튼을 하나하나 읽고 천천히 누름.",
+    "goal": "처음 질문에서 수영 주 2회로 계획을 만든 뒤, 내 설정에서 평일 가능한 시간을 바꾸고, 고정 일정을 하나 넣고, 저장하고 다시 짜기까지 한다.",
+    "locale": "ko-KR",
+    "geo": [37.5665, 126.978],
+    "device": {"name": "Pixel 5, Android 12, 150% font", "profile": "pixel_5", "android_api": 31, "font_scale": 1.5, "theme": "light"}
+  }
+]
