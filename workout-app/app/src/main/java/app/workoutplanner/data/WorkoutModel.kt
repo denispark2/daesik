@@ -25,6 +25,7 @@ import app.workoutplanner.planner.SessionChange
 import app.workoutplanner.planner.WeatherHour
 import app.workoutplanner.planner.listSep
 import app.workoutplanner.planner.mergeHistory
+import app.workoutplanner.planner.order
 import app.workoutplanner.planner.moveOptions
 import app.workoutplanner.planner.moveSession
 import app.workoutplanner.planner.shownName
@@ -169,6 +170,13 @@ class WorkoutModel(private val context: Context) {
             val r = s.rules
             if (r != null && Catalog.required(r) != r && s.plan?.weekStart == thisWeek()) PlanOps.replan(context, LocalDateTime.now(), tr("정한 주 횟수를 모두 채우게 바뀜", "weekly goals are now all planned"), r, dropTodayFrom = null)
             store.markUpgraded("1216required")
+        }
+        // 12/21 다른 운동으로 대신해도 못 한 부위를 안 건너뜀: 부위 순서를 쓰는 폰은 남은 계획을 한 번 다시 짜서 고르게 함
+        if (!store.upgraded("1221order")) {
+            val s = store.read()
+            val r = s.rules
+            if (r?.order?.steps?.any { it.part != null } == true && s.plan?.weekStart == thisWeek()) PlanOps.replan(context, LocalDateTime.now(), tr("못 한 헬스 부위를 안 건너뛰게 바뀜", "skipped body parts now come next"), r, dropTodayFrom = null)
+            store.markUpgraded("1221order")
         }
         // 앱을 새로 켰으면 저장된 계획부터 (맞추기 전후를 비교해야 같은 축하가 두 번 안 뜸)
         if (plan == null) store.read().let { s ->
