@@ -13,7 +13,14 @@
 | 폰 | 12/21에 바뀐 것은 **폰에 아직 없음**. 12/16 것도 깔았다는 기록이 없음. 집 PC에서 APK를 새로 만들어 깔아야 함 |
 | 12/15 저녁 집에서 한 것 | **깃허브에 올라온 게 없음** (집에서 올린 마지막 커밋 = 12/14 20:21 `81373bf`). **앱을 깔기만 했고 코드는 안 고침** (12/16 사용자 확인) → 합칠 집 코드 없음. 깐 버전이 정확히 어느 커밋인지는 1-1에서 확인 |
 | 스토어 | 계정·서명키·테스터 전. 순서는 [`스토어등록_집에서하기.md`](스토어등록_집에서하기.md) |
-| AI 테스터 | 12/17 설정과 순서만 준비. **아직 안 돌려 봄** → [`ai-tester/README.md`](ai-tester/README.md) |
+| AI 테스터 | 12/21 밤 집 PC에서 처음 돌리기 시작함 (가상 폰 2대). 결과 보는 법은 아래 「AI 테스터 결과 보기」 |
+
+### AI 테스터 결과 보기 (학원·회사 PC에서도 됨)
+1. 브라우저에서 깃허브에 `denispark2`로 로그인하고 [결과 정리](https://github.com/denispark2/workout-testers/blob/main/reports/2026-12-21/README.md)를 열기 (비공개 저장소라 로그인 안 하면 404)
+2. 클로드에게: **"workout-testers 저장소의 reports/2026-12-21 보고서를 스크린샷과 맞춰 보고, 진짜 버그만 골라서 알려 줘"**
+
+- 로그인했는데도 404면 집 PC에서 아직 결과를 안 올린 것. 다 돌았는지는 [실행 화면](https://github.com/denispark2/workout-testers/actions/runs/50809931795)에서 보임
+- 실행 화면에서 받는 결과 파일은 잠겨 있고 **여는 열쇠는 집 PC에만 있음** (`.mobile-agent-testers` 폴더). 다른 PC로 옮기거나 저장소에 올리지 말 것. 안 올라와 있으면 집에서 클로드에게: "workout-testers 실행 50809931795 결과 풀어서 reports/2026-12-21에 올려 줘". 잠긴 파일은 14일 뒤(2027-01-04쯤) 없어짐
 
 ### 폰에 깔린 버전 구별하기
 앱 버전 숫자는 계속 `0.1`이라 숫자로는 모름. 화면으로 구별:
@@ -197,7 +204,7 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 
 ## 5. 남은 일
 1. 위 1번(집에서 받기·설치)과 2번(폰 확인)
-2. 스토어에 올리기 전에 AI 테스터 한 번 돌리기 (가상 폰 2대, 한국어): [`ai-tester/README.md`](ai-tester/README.md) 1번부터. 삼성헬스·알림·위젯은 못 보므로 위 2번 폰 확인은 따로 해야 함
+2. AI 테스터 결과(위 0번)에서 스크린샷으로 확인된 버그만 골라 고치기. 삼성헬스·알림·위젯은 못 보므로 위 2번 폰 확인은 따로 해야 함
 3. 스토어 등록: [`스토어등록_집에서하기.md`](스토어등록_집에서하기.md)의 안 끝난 첫 단계부터
    - 정할 것: 패키지 이름(첫 파일을 올리면 못 바꿈), 앱 이름(폰에는 「운동 계획」, 후기 시트·카톡에는 「운동 플래너」), 공개할 이메일, 테스터 12명
 4. 스토어에 올리기 전에 지인 테스터에게 APK를 보낼 때도 최신 코드로 다시 빌드. 예전 테스터 APK(12/13·14)에는 그 뒤 고친 것이 없음
@@ -218,7 +225,7 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 | 테스트 | `.\gradlew.bat :planner:test` (속도 테스트는 APK 빌드와 같이 돌리면 걸릴 수 있음 → 따로) |
 | 스토어 화면 4장 | `powershell -ExecutionPolicy Bypass -File store\tools\screens.ps1` |
 | 위젯 상태별 확인·미리보기 | 위 명령 끝에 `-Widgets` |
-| AI 테스터 (집 PC `C:\dev\ai-testers`) | [`ai-tester/README.md`](ai-tester/README.md) 2번 |
+| AI 테스터 (집 PC `C:\dev\workout-testers`) | [`ai-tester/README.md`](ai-tester/README.md) 맨 위 「12/21에 실제로 한 것」 |
 | 대표 그림 / 아이콘 | `store\tools\feature.ps1` / `store\tools\icon.ps1` |
 
 - 저장소 경로에 한글이 있으면 앱 빌드가 막힘 → 집은 `C:\dev\daesik`
