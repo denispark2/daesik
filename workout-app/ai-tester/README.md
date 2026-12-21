@@ -15,7 +15,7 @@
 
 ## 12/21에 실제로 한 것 (아래 순서와 다른 점)
 
-- 저장소는 `ai-testers`가 아니라 **`denispark2/workout-testers`, 비공개**. 집 PC 폴더는 `C:\dev\workout-testers`. 깃허브 도구 설치, 로그인, 열쇠, 클로드 토큰 등록까지 끝나서 **1번은 다시 안 해도 됨**
+- 저장소는 `ai-testers`가 아니라 **`denispark2/workout-testers`, 비공개**. 집 PC 폴더는 `C:\dev\workout-testers`. 깃허브 도구 설치, 로그인, 열쇠까지 끝남. **클로드 토큰은 첫 실행에서 거절돼(401) 다시 등록해야 함**
 - 비공개라 깃허브 무료 실행 시간을 씀
 - 이 폴더의 테스터와 지시문을 못 보고 새로 만든 것으로 돌림: `minji`(어두운 화면), `youngsook`(66세, 안드로이드 11, 글씨 130%). 이 앱에는 어두운 화면이 없으니 그 지적은 버그가 아님
 - 다음에는 이 폴더의 `personas.json`과 `workout.md`를 `C:\dev\workout-testers`에 복사해서 돌리기 (1-5와 같은 방법, 폴더 이름만 바꿔서). 2번 명령은 그대로 씀
