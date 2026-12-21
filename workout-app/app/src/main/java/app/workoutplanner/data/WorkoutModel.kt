@@ -535,6 +535,15 @@ class WorkoutModel(private val context: Context) {
         load()
     }
 
+    /** 「부위 바꾸기」 — 실제로 한 부위로 고치고, 남은 헬스 부위를 다시 짜서 고르게 함 */
+    fun pickPart(s: PlannedSession, part: String) = scope.launch {
+        if (working != null || part == s.part) return@launch
+        lock.withLock { PlanOps.pickPart(context, PlanOps.key(s), part) }
+        load()
+        replanFrom(LocalDateTime.now(), tr("${Reasons.at(s)} ${shownName(s.name)} 부위 바꿈: $part", "${shownName(s.name)}, ${Reasons.at(s)}, changed to ${shownName(part)}"), rules, dropTodayFrom = null)
+        requestedTab = TAB_PLAN
+    }
+
     /** 알림 [직접 입력] */
     fun enterFor(key: String) = scope.launch {
         val s = lock.withLock { store.read().plan?.sessions?.firstOrNull { PlanOps.key(it) == key && !it.done } }

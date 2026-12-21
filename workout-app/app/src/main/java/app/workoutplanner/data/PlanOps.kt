@@ -255,6 +255,14 @@ object PlanOps {
         list + RecordMatcher.extra(activity, start, minutes, rules, part)
     }
 
+    /** 「부위 바꾸기」: 한 운동(삼성헬스 기록 포함)의 실제 부위를 고침. 지난주 기록이면 모아 둔 기록에서 */
+    suspend fun pickPart(ctx: Context, key: String, part: String) {
+        fun change(list: List<PlannedSession>) = list.map { if (it.done && key(it) == key) RecordMatcher.pickPart(it, part) else it }
+        val store = Store(ctx)
+        store.writeHistory(change(store.read().history))
+        edit(ctx) { _, list -> change(list) }
+    }
+
     /** '함' 취소 → 원래 계획 칸으로 (계획에 없던 운동은 없앰). 삼성헬스 기록은 삼성헬스에서 지워야 취소됨 */
     suspend fun undo(ctx: Context, key: String) {
         val store = Store(ctx)

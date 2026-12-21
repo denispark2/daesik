@@ -12,6 +12,10 @@ internal val Rules.partCycles: Map<String, List<String>>
     get() = order?.steps.orEmpty().mapNotNull { s -> s.activity?.let { a -> s.part?.let { a to it } } }
         .groupBy({ it.first }, { it.second }).filterValues { it.size > 1 }
 
+/** 순서나 주 횟수로 나눠 계획하는 부위 (순서대로). 없으면 빈 목록 → 「부위 바꾸기」를 안 보임 */
+fun Rules.plannedParts(activity: String): List<String> =
+    (order?.steps.orEmpty() + countRules.map { it.target }).filter { it.activity == activity }.mapNotNull { it.part }.distinct()
+
 /** 순서 바꾸기 (2개보다 적으면 지움). 순서에 새로 쓴 부위는 그 운동의 부위로도 넣음 */
 fun Rules.withOrder(steps: List<Target>): Rules {
     val used = steps.mapNotNull { it.activity }.toSet()

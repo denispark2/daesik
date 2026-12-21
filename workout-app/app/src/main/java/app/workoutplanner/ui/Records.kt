@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -34,8 +36,10 @@ import app.workoutplanner.health.HealthRecords
 import app.workoutplanner.health.HealthRecords.Link
 import app.workoutplanner.planner.ActivityDef
 import app.workoutplanner.planner.PlannedSession
+import app.workoutplanner.planner.plannedParts
 import app.workoutplanner.planner.shownName
 import app.workoutplanner.planner.tr
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
@@ -154,17 +158,27 @@ internal val SESSION_MINUTES = 10..MAX_MINUTES
 /** 운동 사이 간격 최대 (분) */
 internal const val MAX_GAP = 720
 
-/** 한 운동 아래: 어디서 온 기록인지 + 고치기·취소 (직접 입력한 것만) */
+/** 한 운동 아래: 어디서 온 기록인지 + 부위 바꾸기 + 고치기·취소 (직접 입력한 것만) */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DoneActions(model: WorkoutModel, s: PlannedSession, modifier: Modifier = Modifier) {
     var sure by remember(s) { mutableStateOf(false) }
+    var picking by remember(s) { mutableStateOf(false) }
+    // 부위를 나눠 계획하는 운동만, 최근 1주 기록까지 (그보다 앞은 계획에 거의 안 쓰임)
+    val parts = if (s.date < LocalDate.now().minusDays(7)) emptyList() else model.rules.plannedParts(s.activity)
+    if (picking) PartDialog(s, parts, { picking = false }) { picking = false; model.pickPart(s, it) }
     if (s.fromHealth) {
-        Text(tr("삼성헬스 기록 · 삼성헬스에서 지우면 같이 취소돼요", "From Samsung Health · Delete it there to remove it here"), fontSize = 12.sp, color = C.sub, modifier = modifier.padding(vertical = 8.dp))
+        Column(modifier) {
+            Text(tr("삼성헬스 기록 · 삼성헬스에서 지우면 같이 취소돼요", "From Samsung Health · Delete it there to remove it here"), fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(top = 8.dp, bottom = if (parts.isEmpty()) 8.dp else 0.dp))
+            if (parts.isNotEmpty()) LinkText(tr("부위 바꾸기", "Change body part"), 12) { picking = true }
+        }
         return
     }
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+    // 좁은 화면·큰 글씨면 다음 줄로
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(18.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         Text(tr("직접 입력", "Logged manually"), fontSize = 12.sp, color = C.sub)
         if (s.date >= (model.plan?.weekStart ?: s.date)) LinkText(tr("기록 수정", "Edit"), 12) { model.manual = ManualEntry(s) }
+        if (parts.isNotEmpty()) LinkText(tr("부위 바꾸기", "Body part"), 12) { picking = true }
         LinkText(tr("완료 취소", "Delete"), 12, C.miss) { sure = true }
     }
     if (sure) AlertDialog(
@@ -179,6 +193,22 @@ internal fun DoneActions(model: WorkoutModel, s: PlannedSession, modifier: Modif
         dismissButton = { TextButton({ sure = false }) { Text(tr("닫기", "Close")) } },
     )
 }
+
+/** 실제로 한 부위 고르기: 누르면 바로 고쳐짐 */
+@Composable
+private fun PartDialog(s: PlannedSession, parts: List<String>, onClose: () -> Unit, onPick: (String) -> Unit) = AlertDialog(
+    onDismissRequest = onClose,
+    containerColor = C.card,
+    title = { DialogTitle(tr("어느 부위를 했어요?", "Which body part did you train?")) },
+    text = {
+        Column {
+            Chips(parts, s.part, { shownName(it.orEmpty()) }) { p -> p?.let(onPick) }
+            Hint(tr("못 한 부위부터 남은 계획을 다시 짜요", "We'll replan the rest, starting with the part you skipped"))
+        }
+    },
+    confirmButton = {},
+    dismissButton = { TextButton(onClose) { Text(tr("닫기", "Close")) } },
+)
 
 /** 받침에 맞춰 '과/와' ("강습과", "헬스와") */
 internal fun withWa(word: String): String {

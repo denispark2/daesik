@@ -33,9 +33,13 @@ object RecordMatcher {
 
     /** 이 칸을 실제 기록으로 '함'. 이미 한 칸이면 기록만 바꿈. */
     fun done(s: PlannedSession, start: LocalDateTime, minutes: Int, rules: Rules, healthIds: List<String> = emptyList(), part: String? = null, type: String? = null) = s.copy(
-        start = start, minutes = minutes + rules.recordPaddingMinutes, done = true, part = part ?: s.part,
-        record = SessionRecord(minutes, healthIds, if (s.done) undone(s) else s, type),
+        start = start, minutes = minutes + rules.recordPaddingMinutes, done = true, part = s.record?.picked ?: part ?: s.part,
+        record = SessionRecord(minutes, healthIds, if (s.done) undone(s) else s, type, s.record?.picked),
     )
+
+    /** 「부위 바꾸기」 (12/21 사용자 결정): 한 운동의 실제 부위를 고침. 원래 계획 칸은 그대로 들고 있음 */
+    fun pickPart(s: PlannedSession, part: String) =
+        s.copy(part = part, record = (s.record ?: SessionRecord(s.shownMinutes, slot = undone(s))).copy(picked = part))
 
     /** '함' 취소 → 원래 계획 칸. null = 계획에 없던 운동이라 없앰 */
     fun undone(s: PlannedSession): PlannedSession? = if (s.record == null) s.copy(done = false) else s.record.slot
@@ -102,7 +106,11 @@ object RecordMatcher {
                 done(pick, b.start, b.minutes, rules, b.ids, type = b.type).copy(activity = b.activity, name = name(b), part = b.part, fixed = false, note = null)
             } else extra(b.activity, b.start, b.minutes, rules, part = b.part, healthIds = b.ids, type = b.type).copy(name = name(b))
         }
-        return (older + open + linked.filterNotNull()).sortedBy { it.start }
+        // 직접 고친 부위는 다시 맞춰도 그대로 (같은 삼성헬스 기록이고 운동 종류가 안 바뀌었을 때)
+        val result = linked.filterNotNull().map { s ->
+            s.record!!.healthIds.firstNotNullOfOrNull { id -> known[id]?.takeIf { it.activity == s.activity }?.record?.picked }?.let { pickPart(s, it) } ?: s
+        }
+        return (older + open + result).sortedBy { it.start }
     }
 
     /**

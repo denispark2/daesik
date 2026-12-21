@@ -384,30 +384,51 @@ internal class Planner(private val req: PlanRequest) {
         for ((activity, all) in cycles) {
             val parts = if (byOrder) all else all.filter { p -> r.countRules.none { it.target.part == p && r.matches(it.target, activity, p) } }
             if (parts.isEmpty()) continue
-            var last = lastInOrder(activity, parts)
+            val at = turns.getOrPut(activity to parts) { turnAfterDone(activity, parts) }.copy()
             for (i in out.indices.filter { out[it].activity == activity && it >= req.keep.size }.sortedBy { out[it].start }) {
                 if (out[i].part != null) continue
-                val from = last?.let { parts.indexOf(it) + 1 } ?: 0
-                val next = parts.indices.map { parts[(from + it) % parts.size] }.firstOrNull { p -> !full(activity, p, out) } ?: continue
+                val next = at.coming().firstOrNull { p -> !full(activity, p, out) } ?: continue
                 out[i] = out[i].copy(part = next)
-                last = next
+                at.go(next)
             }
         }
         return out
     }
 
-    /**
-     * 순서에서 마지막으로 한 부위. 주 횟수를 채우려고 차례보다 먼저 한 부위(하체)는 안 셈
-     * → 가슴·팔, (등 대신 다른 운동), 하체 다음은 가슴·팔이 아니라 못 한 등 (12/21 사용자 결정)
-     */
-    private fun lastInOrder(activity: String, parts: List<String>): String? {
-        var last: String? = null
-        (req.recent + done + req.keep).filter { it.activity == activity && it.part in parts }.sortedBy { it.start }.forEach { s ->
-            val early = last != null && s.part != parts[(parts.indexOf(last) + 1) % parts.size] &&
-                r.minimumRules.any { it.target.part == s.part && r.matches(it.target, s) }
-            if (!early) last = s.part
+    /** 부위 순서에서 지금 자리. ahead = 계획과 다르게 먼저 해 둔 부위 → 그 차례가 오면 한 번 건너뜀 */
+    private data class Turn(val parts: List<String>, var last: String? = null, var ahead: Set<String> = emptySet()) {
+        private fun after() = (last?.let { parts.indexOf(it) + 1 } ?: 0).let { from -> parts.indices.map { parts[(from + it) % parts.size] } }
+        /** 다음에 할 부위부터 차례대로. 먼저 해 둔 부위는 뒤로, 방금 한 부위는 맨 뒤 (같은 부위가 연달아 안 나오게) */
+        fun coming() = after().sortedBy { if (it == last) 2 else if (it in ahead) 1 else 0 }
+        /** part 를 함: 그 사이에 건너뛴 '먼저 해 둔 부위'는 이제 다 쓴 것 */
+        fun go(part: String) {
+            if (ahead.isNotEmpty()) ahead = ahead - after().let { it.take(it.indexOf(part) + 1) }.toSet()
+            last = part
         }
-        return last
+    }
+    private val turns = mutableMapOf<Pair<String, List<String>>, Turn>()
+
+    /**
+     * 지금까지 한 것으로 본 순서의 자리 (12/21 사용자 결정: 못 한 부위를 안 건너뜀).
+     * - 주 횟수를 채우려고 차례보다 먼저 한 부위(하체)는 안 셈 → 가슴·팔, (등 대신 다른 운동), 하체 다음은 못 한 등
+     * - 「부위 바꾸기」로 고친 것이 차례와 다르면 먼저 해 둔 것으로 봄 → 가슴·팔 날에 등을 했으면 다음은 가슴·팔, 그다음은 하체
+     */
+    private fun turnAfterDone(activity: String, parts: List<String>): Turn {
+        val at = Turn(parts)
+        (req.recent + done + req.keep).filter { it.activity == activity && it.part in parts }.sortedBy { it.start }.forEach { s ->
+            val part = s.part!!
+            val slot = s.record?.slot?.part
+            val swapped = s.record?.picked != null && part != slot
+            // 앞 기록이 없으면 원래 칸 부위가 차례였던 것으로 봄
+            if (at.last == null && swapped && slot in parts) at.last = parts[(parts.indexOf(slot) + parts.size - 1) % parts.size]
+            when {
+                at.last == null || part == at.coming().first() -> at.go(part)
+                swapped -> at.ahead += part
+                r.minimumRules.any { it.target.part == part && r.matches(it.target, s) } -> Unit
+                else -> at.go(part)
+            }
+        }
+        return at
     }
 
     /** 이 부위가 주 최대 횟수를 다 채웠는지 */
