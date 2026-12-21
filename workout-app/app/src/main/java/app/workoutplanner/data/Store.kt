@@ -86,6 +86,10 @@ data class Snapshot(
     val started: Started? = null,
     /** 지금까지 한 운동 (이번 달 기록·지난주 보기) */
     val history: List<PlannedSession> = emptyList(),
+    /** 「오늘은 쉬기」를 누른 날. 그날은 알림이 안 오고, 다시 짜도 그날에는 안 넣음 (12/21) */
+    val restDay: LocalDate? = null,
+    /** 운동 확인 알림을 마지막으로 보낸 날 (하루 한 번만) */
+    val askedDay: LocalDate? = null,
 )
 
 // 프로세스 안에서 하나만 (앱·BootReceiver 같이 씀)
@@ -109,6 +113,8 @@ class Store(context: Context) {
         val CHANGES = stringPreferencesKey("changes")
         val STARTED = stringPreferencesKey("started")
         val HISTORY = stringPreferencesKey("history")
+        val REST = stringPreferencesKey("rest_day")
+        val ASKED = stringPreferencesKey("asked_day")
         val UPGRADES = stringSetPreferencesKey("upgrades")
         /** 오늘 화면 권유 중 이미 답한 것 (잠: "sleep:날짜", 운동 시각: TimeAdvice.key) */
         val ADVICE = stringSetPreferencesKey("advice_seen")
@@ -130,6 +136,8 @@ class Store(context: Context) {
             changes = p[K.CHANGES]?.let { runCatching { j.decodeFromString(CHANGES, it) }.getOrNull() }.orEmpty(),
             started = p[K.STARTED]?.let { runCatching { j.decodeFromString(Started.serializer(), it) }.getOrNull() },
             history = p[K.HISTORY]?.let { runCatching { j.decodeFromString(SESSIONS, it) }.getOrNull() }.orEmpty(),
+            restDay = p[K.REST]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+            askedDay = p[K.ASKED]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
         )
     }
 
@@ -147,6 +155,10 @@ class Store(context: Context) {
         ds.edit { it[K.REPLAN] = PlanJson.json.encodeToString(Replan.serializer(), replan) }
 
     suspend fun writeAlarms(codes: Set<Int>) = ds.edit { it[K.ALARMS] = codes.map(Int::toString).toSet() }
+
+    suspend fun writeRestDay(d: LocalDate?) = ds.edit { if (d == null) it.remove(K.REST) else it[K.REST] = d.toString() }
+
+    suspend fun writeAskedDay(d: LocalDate) = ds.edit { it[K.ASKED] = d.toString() }
 
     suspend fun addChecked(key: String) = shown { it[K.CHECKED] = it[K.CHECKED].orEmpty() + key }
 
@@ -201,7 +213,7 @@ class Store(context: Context) {
         p[K.CHECKED] = b.checked
         p[K.UPGRADES] = b.upgrades
         p[K.ADVICE] = b.adviceSeen
-        listOf(K.REPLAN, K.BEFORE, K.PENDING, K.CHANGES, K.STARTED).forEach { p.remove(it) }
+        listOf(K.REPLAN, K.BEFORE, K.PENDING, K.CHANGES, K.STARTED, K.REST).forEach { p.remove(it) }
     }
 
     suspend fun hasRules(): Boolean = ds.data.first()[K.RULES] != null

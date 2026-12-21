@@ -171,7 +171,7 @@ private fun RecordDialog(model: WorkoutModel, ask: RecordAsk) = AlertDialog(
     confirmButton = { TextButton({ model.recordAsk = null; model.manual = ManualEntry(ask.session) }) { Text(tr("직접 입력", "Log manually")) } },
     dismissButton = {
         Row {
-            TextButton({ model.recordAsk = null; model.replanAfterCheck(PlanOps.key(ask.session)) }) { Text(tr("다시 짜기", "Replan")) }
+            TextButton({ model.recordAsk = null; model.replanAfterCheck(listOf(PlanOps.key(ask.session))) }) { Text(tr("다시 짜기", "Replan")) }
             TextButton({ model.recordAsk = null }) { Text(tr("닫기", "Close")) }
         }
     },

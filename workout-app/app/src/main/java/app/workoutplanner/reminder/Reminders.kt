@@ -22,19 +22,21 @@ import app.workoutplanner.planner.Reasons
 import app.workoutplanner.planner.RecordMatcher
 import app.workoutplanner.planner.Rules
 import app.workoutplanner.planner.def
+import app.workoutplanner.planner.listSep
 import app.workoutplanner.planner.tr
 import app.workoutplanner.weather.WeatherCheckReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 /**
- * 알람 세 종류: ① 운동 30분 전 알림 ② 계획 끝 + 지연 시간 뒤 삼성헬스 기록 확인 ③ 실외 운동 3시간·1시간 전 날씨 확인 (12/14).
+ * 알람 세 종류: ① 운동 30분 전 알림 ② 계획 끝 + 지연 시간 뒤 삼성헬스 기록 확인 (맞추기는 칸마다 조용히, 묻는 알림은 그날 마지막 운동 뒤 하루 한 번, 12/21) ③ 실외 운동 3시간·1시간 전 날씨 확인 (12/14).
  * 정확 알람 권한이 없으면 대략 시각(몇 분 오차)으로.
  */
 object Reminders {
@@ -53,6 +55,12 @@ object Reminders {
     /** 실외 운동 몇 시간 전에 날씨를 다시 볼지 (12/14 사용자 결정) */
     private val WEATHER_CHECK_HOURS = listOf(3L, 1L)
 
+    /** 운동 확인 알림 번호: 하루에 하나. key = "날짜T시각|운동" 또는 날짜 */
+    fun askId(key: String) = key.substringBefore('T').hashCode()
+
+    /** 운동 확인 알림이 물은 칸들 */
+    fun keys(extra: String) = extra.split('\n')
+
     fun ensureChannel(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, tr("운동 알림", "Workout reminders"), NotificationManager.IMPORTANCE_HIGH))
@@ -69,8 +77,8 @@ object Reminders {
         else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
 
-    /** 이전 알람 지우고 계획의 남은 칸마다 다시 걸기. 건 번호 목록을 돌려줌. */
-    fun schedule(ctx: Context, sessions: List<PlannedSession>, rules: Rules, old: Set<Int>): Set<Int> {
+    /** 이전 알람 지우고 계획의 남은 칸마다 다시 걸기. restDay(쉬기로 한 날) 칸은 하나도 안 걺. 건 번호 목록을 돌려줌. */
+    fun schedule(ctx: Context, sessions: List<PlannedSession>, rules: Rules, old: Set<Int>, restDay: LocalDate?): Set<Int> {
         val am = ctx.getSystemService(AlarmManager::class.java)
         old.forEach { c ->
             listOf(ReminderReceiver::class.java, CheckReceiver::class.java, WeatherCheckReceiver::class.java).forEach { cls ->
@@ -80,7 +88,8 @@ object Reminders {
         }
         val now = System.currentTimeMillis()
         val codes = mutableSetOf<Int>()
-        for (s in sessions.filter { !it.done }) {
+        val active = sessions.filter { it.date != restDay }
+        for (s in active.filter { !it.done }) {
             if (rules.reminderMinutesBefore > 0) {
                 val at = millis(s.start.minusMinutes(rules.reminderMinutesBefore.toLong()))
                 if (at > now) {
@@ -101,6 +110,8 @@ object Reminders {
                     codes += c
                 }
             }
+        }
+        for (s in RecordMatcher.toCheck(active)) {
             val due = millis(RecordMatcher.dueAt(s, rules))
             if (due > now) {
                 val i = Intent(ctx, CheckReceiver::class.java).putExtra(EXTRA_KEY, PlanOps.key(s))
@@ -152,8 +163,7 @@ object Reminders {
 
     /** "18:00 헬스 기록이 삼성헬스에 없어요…" [직접 입력] [다시 짜기] [넘기기] */
     fun ask(ctx: Context, key: String, question: String) {
-        if (!canNotify(ctx)) return
-        val id = key.hashCode()
+        val id = askId(key)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         fun open(a: String) = PendingIntent.getActivity(
             ctx, id, Intent(ctx, MainActivity::class.java).setAction(a).putExtra(EXTRA_KEY, key)
@@ -176,17 +186,17 @@ object Reminders {
 
     internal fun onAction(ctx: Context, intent: Intent, done: () -> Unit) {
         val key = intent.getStringExtra(EXTRA_KEY) ?: return done()
-        NotificationManagerCompat.from(ctx).cancel(key.hashCode())
+        NotificationManagerCompat.from(ctx).cancel(askId(key))
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                if (intent.action == ACTION_SKIP) PlanOps.lock.withLock { PlanOps.skip(ctx, key) }
+                if (intent.action == ACTION_SKIP) PlanOps.lock.withLock { keys(key).forEach { PlanOps.skip(ctx, it) } }
             } finally {
                 done()
             }
         }
     }
 
-    /** 계획 끝 + 지연 뒤: 삼성헬스 기록과 맞춰 보고, 했으면 조용히 '함', 아니면 물어봄. */
+    /** 계획 끝 + 지연 뒤: 삼성헬스 기록과 맞춰 보고, 했으면 조용히 '함'. 그날 마지막 운동까지 지났는데 안 한 칸이 있으면 한 번에 물어봄 (하루 한 번). */
     internal fun onCheck(ctx: Context, intent: Intent, done: () -> Unit) {
         val key = intent.getStringExtra(EXTRA_KEY) ?: return done()
         CoroutineScope(Dispatchers.IO).launch {
@@ -195,14 +205,18 @@ object Reminders {
                     val synced = PlanOps.sync(ctx)
                     val snap = Store(ctx).read()
                     val list = snap.plan?.sessions.orEmpty()
-                    val s = list.firstOrNull { PlanOps.key(it) == key && !it.done } ?: return@withLock
-                    // '운동 중'이면 아직 안 끝난 것 → 묻지 않음
-                    if (key in snap.checked || snap.started?.key == key) return@withLock
+                    val day = LocalDate.parse(key.substringBefore('T'))
+                    if (day == snap.restDay || day == snap.askedDay || !canNotify(ctx)) return@withLock
                     val rules = snap.rules ?: DefaultRules.rules
+                    // '운동 중'이면 아직 안 끝난 것 → 묻지 않음
+                    val missing = RecordMatcher.toAsk(list, day, LocalDateTime.now(), rules) { PlanOps.key(it) in snap.checked }
+                        .filter { PlanOps.key(it) != snap.started?.key }
+                    if (missing.isEmpty()) return@withLock
+                    Store(ctx).writeAskedDay(day)
                     ask(
-                        ctx, key,
-                        if (synced != null) RecordMatcher.question(s, list, rules)
-                        else tr("${s.start.format(HM)} ${Reasons.what(s)} 했어요? 삼성헬스 기록을 읽을 수 없어서 직접 입력해 주세요.", "${Reasons.what(s)} (${s.start.format(HM)}): can't read Samsung Health. If you did it, log it manually."),
+                        ctx, missing.joinToString("\n") { PlanOps.key(it) },
+                        if (synced != null) RecordMatcher.question(missing, list, rules)
+                        else tr("${missing.joinToString(listSep) { "${it.start.format(HM)} ${Reasons.what(it)}" }} 했어요? 삼성헬스 기록을 읽을 수 없어서 직접 입력해 주세요.", "${missing.joinToString(listSep) { "${Reasons.what(it)} (${it.start.format(HM)})" }}: can't read Samsung Health. If you did it, log it manually."),
                     )
                 }
             } finally {
@@ -243,7 +257,7 @@ class BootReceiver : BroadcastReceiver() {
                 val store = Store(context)
                 val snap = store.read()
                 val plan = snap.plan ?: return@launch
-                store.writeAlarms(Reminders.schedule(context, plan.sessions, snap.rules ?: DefaultRules.rules, snap.alarms))
+                store.writeAlarms(Reminders.schedule(context, plan.sessions, snap.rules ?: DefaultRules.rules, snap.alarms, snap.restDay))
                 app.workoutplanner.weather.WeatherAlarm.schedule(context)
             } finally {
                 pending.finish()

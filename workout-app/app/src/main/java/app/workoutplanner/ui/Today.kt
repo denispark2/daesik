@@ -256,6 +256,7 @@ private fun NextCard(model: WorkoutModel, s: PlannedSession, now: LocalDateTime,
             val note = when {
                 isRunning -> tr("${model.startedAt?.format(HM)}에 시작했어요", "Started at ${model.startedAt?.format(HM)}")
                 over -> tr("했으면 삼성헬스 기록을 확인하거나 직접 입력해요", "Done? Check Samsung Health or log it manually")
+                s.date == model.restDay -> tr("오늘은 쉬기로 해서 알림이 안 와요", "Resting today, so no reminders")
                 alarmOn && s.start.minusMinutes(before.toLong()) > now -> tr("시작 ${before}분 전 알림", "Reminder $before min before")
                 s.start > now && !alarmOn -> tr("알림이 꺼져 있어요. 종을 눌러 켜요", "Reminders are off. Tap the bell to turn them on")
                 s.start > now -> (ChronoUnit.MINUTES.between(now, s.start) + 1).let { tr("${it}분 뒤 시작이에요", "Starts in $it min") }

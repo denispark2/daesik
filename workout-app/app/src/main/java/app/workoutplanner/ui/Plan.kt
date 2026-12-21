@@ -161,7 +161,7 @@ internal fun SessionCard(model: WorkoutModel, s: PlannedSession, now: LocalDateT
                     Text((emojiOf(s.activity)?.let { "$it " } ?: "") + nameOf(s), fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = C.ink, letterSpacing = (-0.035).em, modifier = Modifier.weight(1f))
                     Chip(placeOf(model, s), C.ok, C.mint)
                 }
-                Text(tr("${s.shownMinutes}분", "${s.shownMinutes} min") + if (s.done) tr(" · 완료", " · Done") else if (before > 0 && s.start > now && !preview) tr(" · 시작 ${before}분 전 알림", " · Reminder $before min before") else "", fontSize = 12.sp, color = C.onHighlight)
+                Text(tr("${s.shownMinutes}분", "${s.shownMinutes} min") + if (s.done) tr(" · 완료", " · Done") else if (before > 0 && s.start > now && !preview && s.date != model.restDay) tr(" · 시작 ${before}분 전 알림", " · Reminder $before min before") else "", fontSize = 12.sp, color = C.onHighlight)
                 InsteadOf(s)
             }
         }

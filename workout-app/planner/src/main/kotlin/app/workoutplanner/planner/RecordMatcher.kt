@@ -105,6 +105,31 @@ object RecordMatcher {
         return (older + open + linked.filterNotNull()).sortedBy { it.start }
     }
 
+    /**
+     * 운동 확인 알림에서 물을 칸 (12/21 사용자 결정: 알림이 많음 → 하루 한 번만, 그날 마지막 운동 뒤에 모아서).
+     * 그날 아직 확인할 때가 안 된 칸이 남아 있으면 빈 목록 (그 칸의 확인 때 같이 물음). skip = 이미 답한 칸
+     */
+    fun toAsk(sessions: List<PlannedSession>, day: LocalDate, now: LocalDateTime, rules: Rules, skip: (PlannedSession) -> Boolean = { false }): List<PlannedSession> {
+        val left = sessions.filter { it.date == day && !skip(it) }
+        if (left.any { dueAt(it, rules) > now }) return emptyList()
+        return left.filter { !it.done }.sortedBy { it.start }
+    }
+
+    /** 확인 알람을 걸 칸: 안 한 칸 + 그날 안 한 칸이 있으면 한 칸도 (마지막 운동을 한 날에도 앞의 못 한 칸을 물어보게) */
+    fun toCheck(sessions: List<PlannedSession>): List<PlannedSession> {
+        val days = sessions.filter { !it.done }.map { it.date }.toSet()
+        return sessions.filter { it.date in days }
+    }
+
+    /** 여러 칸을 한 번에 물을 문장 */
+    fun question(missing: List<PlannedSession>, sessions: List<PlannedSession>, rules: Rules): String {
+        missing.singleOrNull()?.let { return question(it, sessions, rules) }
+        return tr(
+            missing.joinToString(listSep) { "${it.start.format(HM)} ${Reasons.what(it)}" } + " 기록이 삼성헬스에 없어요. 했으면 직접 입력하고, 안 했으면 다시 짜요.",
+            missing.joinToString(listSep) { "${Reasons.what(it)} (${it.start.format(HM)})" } + " aren't in Samsung Health. Log them manually if you did them, or replan if you didn't.",
+        )
+    }
+
     /** 맞춰 본 뒤에도 안 한 칸에 대해 물을 문장. 그 시간에 다른 운동 기록이 있으면 같이 알려줌 */
     fun question(s: PlannedSession, sessions: List<PlannedSession>, rules: Rules): String {
         val tol = rules.recordCheck.toleranceMinutes.toLong()

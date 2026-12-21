@@ -150,7 +150,7 @@ object WeatherSync {
             return@withContext Outcome(note)
         }
         val cause = blocked.firstOrNull()?.let { tr("${Reasons.at(it)} ${Reasons.what(it)} 시간에 날씨 나쁨", "bad weather for ${Reasons.what(it)}, ${Reasons.at(it)}") } ?: tr("날씨 예보 바뀜", "forecast changed")
-        val rp = PlanOps.replan(ctx, now, cause, rules, dropTodayFrom = null, onlyIfChanged = true)
+        val rp = PlanOps.replan(ctx, now, cause, rules, dropDay = null, onlyIfChanged = true)
             ?: return@withContext Outcome(tr("$note · 예보가 바뀌었지만 계획은 그대로", "$note · Forecast changed, no plan changes needed"))
         // 12/14: 날씨로 다시 짠 계획은 묻지 않고 바로 바꿈
         if (PlanOps.accept(ctx) != PlanOps.Accept.APPLIED) return@withContext Outcome(tr("$note · 예보가 바뀌어 다시 짠 계획이 있어요. '플랜' 탭에서 확인해 주세요", "$note · Forecast changed. Check the Plan tab"), replanned = true)

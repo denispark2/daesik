@@ -99,6 +99,9 @@ class WorkoutModel(private val context: Context) {
     /** '안 함'으로 정한 칸 (다시 짜기·넘기기, 다른 운동으로 대신함) */
     var checked: Set<String> by mutableStateOf(emptySet())
         private set
+    /** 「오늘은 쉬기」를 누른 날 (그날은 알림이 안 옴) */
+    var restDay: LocalDate? by mutableStateOf(null)
+        private set
     /** 삼성헬스 연결 상태 (null = 확인 중) */
     var health: HealthRecords.Link? by mutableStateOf(null)
         private set
@@ -150,7 +153,7 @@ class WorkoutModel(private val context: Context) {
                 rules = up
                 // 계획 규칙이 바뀌었을 때만 남은 계획을 다시 짜서 고르게 함 (기록 구분만 없앤 폰은 계획 그대로)
                 val planChanged = up.constraints != saved.constraints || up.priority != saved.priority || up.fixed != saved.fixed || up.fill != saved.fill
-                if (planChanged && store.read().plan != null) PlanOps.replan(context, LocalDateTime.now(), tr("주 운동 설정 바뀜", "main workouts updated"), up, dropTodayFrom = null)
+                if (planChanged && store.read().plan != null) PlanOps.replan(context, LocalDateTime.now(), tr("주 운동 설정 바뀜", "main workouts updated"), up, dropDay = null)
             }
             store.markUpgraded("1210")
             store.markUpgraded("1211b")
@@ -162,20 +165,20 @@ class WorkoutModel(private val context: Context) {
             if (up == saved) return@let
             store.writeRules(up)
             rules = up
-            if (s.plan?.weekStart == thisWeek()) PlanOps.replan(context, LocalDateTime.now(), tr("운동 규칙이 순서·쉬기로 바뀜", "rules are now order and rest"), up, dropTodayFrom = null)
+            if (s.plan?.weekStart == thisWeek()) PlanOps.replan(context, LocalDateTime.now(), tr("운동 규칙이 순서·쉬기로 바뀜", "rules are now order and rest"), up, dropDay = null)
         }
         // 12/16 횟수를 정한 운동은 모두 그 횟수부터 채움: 빠진 운동(자유수영 등)이 있던 폰은 남은 계획을 한 번 다시 짜서 고르게 함
         if (!store.upgraded("1216required")) {
             val s = store.read()
             val r = s.rules
-            if (r != null && Catalog.required(r) != r && s.plan?.weekStart == thisWeek()) PlanOps.replan(context, LocalDateTime.now(), tr("정한 주 횟수를 모두 채우게 바뀜", "weekly goals are now all planned"), r, dropTodayFrom = null)
+            if (r != null && Catalog.required(r) != r && s.plan?.weekStart == thisWeek()) PlanOps.replan(context, LocalDateTime.now(), tr("정한 주 횟수를 모두 채우게 바뀜", "weekly goals are now all planned"), r, dropDay = null)
             store.markUpgraded("1216required")
         }
         // 12/21 다른 운동으로 대신해도 못 한 부위를 안 건너뜀: 부위 순서를 쓰는 폰은 남은 계획을 한 번 다시 짜서 고르게 함
         if (!store.upgraded("1221order")) {
             val s = store.read()
             val r = s.rules
-            if (r?.order?.steps?.any { it.part != null } == true && s.plan?.weekStart == thisWeek()) PlanOps.replan(context, LocalDateTime.now(), tr("못 한 헬스 부위를 안 건너뛰게 바뀜", "skipped body parts now come next"), r, dropTodayFrom = null)
+            if (r?.order?.steps?.any { it.part != null } == true && s.plan?.weekStart == thisWeek()) PlanOps.replan(context, LocalDateTime.now(), tr("못 한 헬스 부위를 안 건너뛰게 바뀜", "skipped body parts now come next"), r, dropDay = null)
             store.markUpgraded("1221order")
         }
         // 앱을 새로 켰으면 저장된 계획부터 (맞추기 전후를 비교해야 같은 축하가 두 번 안 뜸)
@@ -212,6 +215,7 @@ class WorkoutModel(private val context: Context) {
         }
         val snap = store.read()
         checked = snap.checked
+        restDay = snap.restDay
         replan = snap.replan
         pending = snap.pending != null
         location = snap.location
@@ -277,8 +281,9 @@ class WorkoutModel(private val context: Context) {
         sleepAdvice = null
         lock.withLock {
             if (plan == null) return@withLock
+            restToday()
             val rp = busy(tr("계획 다시 짜는 중…", "Replanning…")) {
-                PlanOps.replan(context, LocalDate.now().plusDays(1).atStartOfDay(), tr("잠이 부족해 오늘 쉼", "resting after short sleep"), rules, dropTodayFrom = LocalDate.now(), keepFixed = true)
+                PlanOps.replan(context, LocalDate.now().plusDays(1).atStartOfDay(), tr("잠이 부족해 오늘 쉼", "resting after short sleep"), rules, dropDay = LocalDate.now(), keepFixedOnDrop = true)
             } ?: return@withLock
             replan = rp
             pending = true
@@ -404,11 +409,11 @@ class WorkoutModel(private val context: Context) {
     }
 
     /** 알림 [다시 짜기]: 그 칸은 안 한 걸로 두고 지금 이후를 다시 짬. 다시 짠 계획은 [이걸로 바꾸기] 전까지 안 씀. */
-    fun replanAfterCheck(key: String) = scope.launch {
+    fun replanAfterCheck(keys: List<String>) = scope.launch {
         load()
         val s = lock.withLock {
-            store.addChecked(key)
-            store.read().plan?.sessions?.firstOrNull { PlanOps.key(it) == key && !it.done }
+            keys.forEach { store.addChecked(it) }
+            store.read().plan?.sessions?.firstOrNull { PlanOps.key(it) in keys && !it.done }
         }
         val cause = if (s == null) tr("운동 기록 확인", "missed workout") else tr("${Reasons.at(s)} ${Reasons.what(s)} 안 함", "missed ${Reasons.what(s)}, ${Reasons.at(s)}")
         replanFrom(LocalDateTime.now(), cause, rules, dropTodayFrom = null)
@@ -560,6 +565,11 @@ class WorkoutModel(private val context: Context) {
         lock.withLock {
             val p = store.read().plan ?: return@withLock
             if (p.sessions.none { PlanOps.key(it) == PlanOps.key(s) && !it.done }) return@withLock
+            // 쉬는 날로 옮기면 그날 다시 운동하는 것
+            if (to.session.date == store.read().restDay) {
+                store.writeRestDay(null)
+                restDay = null
+            }
             plan = commit(moveSession(rules, p, s, to.session))
         }
     }
@@ -573,9 +583,17 @@ class WorkoutModel(private val context: Context) {
         }
     }
 
-    /** '오늘은 쉬기' — 오늘 남은 운동은 빼고 내일부터 다시 짬. */
+    /** 쉬기로 함: 오늘 알림부터 끔 (계획을 바꿀지는 그다음에 고름) */
+    private suspend fun restToday() {
+        val today = LocalDate.now()
+        PlanOps.rest(context, today)
+        restDay = today
+    }
+
+    /** '오늘은 쉬기' — 오늘 남은 운동은 빼고 내일부터 다시 짬. 오늘 알림은 누르자마자 끔 (12/21). */
     fun skipToday() = scope.launch {
         if (working != null) return@launch
+        lock.withLock { restToday() }
         replanFrom(LocalDate.now().plusDays(1).atStartOfDay(), tr("오늘 운동 못 함", "rest day today"), rules, dropTodayFrom = LocalDate.now())
     }
 

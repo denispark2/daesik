@@ -65,8 +65,20 @@ object PlanOps {
         // 주가 바뀌어 새 계획으로 덮기 전에 지난주 한 것도 모아 둠
         store.writeHistory(mergeHistory(mergeHistory(snap.history, snap.plan), p))
         store.writePlan(p)
-        store.writeAlarms(Reminders.schedule(ctx, p.sessions, rules, snap.alarms))
+        store.writeAlarms(Reminders.schedule(ctx, p.sessions, rules, snap.alarms, snap.restDay))
         return p
+    }
+
+    /**
+     * 「오늘은 쉬기」를 누름(day = 오늘) / 취소(null). 누르자마자 그날 알림을 모두 끔 — [이걸로 바꾸기]를 아직 안 골랐어도 (12/21 사용자 결정).
+     */
+    suspend fun rest(ctx: Context, day: LocalDate?) {
+        val store = Store(ctx)
+        store.writeRestDay(day)
+        val snap = store.read()
+        val plan = snap.plan ?: return
+        store.writeAlarms(Reminders.schedule(ctx, plan.sessions, snap.rules ?: DefaultRules.rules, snap.alarms, day))
+        if (day != null) NotificationManagerCompat.from(ctx).cancel(Reminders.askId(day.toString()))
     }
 
     /**
@@ -74,14 +86,20 @@ object PlanOps {
      * dropTodayFrom 이 있으면 그날 칸은 뺌 ('오늘은 못 해요').
      * 다시 짠 계획은 바로 쓰지 않고 '고르는 중'으로 저장 → [이걸로 바꾸기](accept) / [지금 계획 유지](keep).
      * keepFixed: dropTodayFrom 이어도 그날 아직 안 끝난 고정 일정(수영 강습 등)은 남김 (12/14 잠 부족 쉬기 권유)
+     * 오늘 쉬기로 했으면 다른 이유(날씨·설정 등)로 다시 짜도 오늘은 비워 둠 (12/21).
      * onlyIfChanged: 남은 칸이 하나도 안 바뀌면 저장 안 하고 null (날씨 확인용).
      */
     suspend fun replan(
-        ctx: Context, from: LocalDateTime, cause: String, rules: Rules?, dropTodayFrom: LocalDate?,
-        onlyIfChanged: Boolean = false, keepFixed: Boolean = false,
+        ctx: Context, askedFrom: LocalDateTime, cause: String, rules: Rules?, dropDay: LocalDate?,
+        onlyIfChanged: Boolean = false, keepFixedOnDrop: Boolean = false,
     ): Replan? {
         val store = Store(ctx)
         val snap = store.read()
+        val resting = snap.restDay?.takeIf { dropDay == null && it == LocalDate.now() }
+        val dropTodayFrom = dropDay ?: resting
+        val from = if (resting == null) askedFrom else maxOf(askedFrom, resting.plusDays(1).atStartOfDay())
+        // 쉬기를 아직 고르는 중이면 그때 정한 대로, 이미 바꿨으면 남아 있는 오늘 고정 일정은 그대로
+        val keepFixed = if (resting == null) keepFixedOnDrop else snap.pending?.takeIf { it.dropTodayFrom == resting.toString() }?.keepFixed ?: true
         val old = snap.plan ?: return null
         val r = rules ?: snap.rules ?: return null
         val previous = old.sessions.filter { !it.done }
@@ -136,7 +154,7 @@ object PlanOps {
         val current = snap.plan
         if (current != null && PlanJson.toJson(current) != PlanJson.toJson(p.base)) {
             val from = maxOf(LocalDateTime.parse(p.from), LocalDateTime.now())
-            replan(ctx, from, rp?.cause ?: tr("다시 짜기", "replan"), r, p.dropTodayFrom?.let(LocalDate::parse), keepFixed = p.keepFixed)
+            replan(ctx, from, rp?.cause ?: tr("다시 짜기", "replan"), r, p.dropTodayFrom?.let(LocalDate::parse), keepFixedOnDrop = p.keepFixed)
             return Accept.REPLANNED_AGAIN
         }
         commit(ctx, p.proposed, r)
@@ -151,8 +169,12 @@ object PlanOps {
     /** [지금 계획 유지]. 다시 짠 계획은 버림. */
     suspend fun keep(ctx: Context) {
         val store = Store(ctx)
-        val rp = store.read().replan
+        val snap = store.read()
+        val rp = snap.replan
         store.writePending(null)
+        // 쉬기를 고르다 그만둠: 오늘 뺄 운동이 지금 계획에 그대로 있음 → 쉬기를 취소하고 알림을 다시 걺
+        val day = snap.restDay
+        if (day != null && snap.pending?.let { p -> p.base.sessions.any { !it.done && it.date == day && it !in p.proposed.sessions } } == true) rest(ctx, null)
         rp?.let { if (it.decision == null) store.writeReplan(it.copy(decision = "유지")) }
     }
 
@@ -202,7 +224,7 @@ object PlanOps {
                 val o = s.insteadOf!!
                 tr("${Reasons.at(o)} ${Reasons.what(o)} 대신 ${shownName(s.name)}", "${shownName(s.name)} instead of ${Reasons.what(o)}, ${Reasons.at(o)}")
             }
-            if (replan(ctx, at, cause, rules, dropTodayFrom = null) != null && accept(ctx) == Accept.APPLIED) replanned = cause
+            if (replan(ctx, at, cause, rules, dropDay = null) != null && accept(ctx) == Accept.APPLIED) replanned = cause
         }
         return Synced(
             records,
@@ -214,7 +236,7 @@ object PlanOps {
 
     /** 한 것으로 정해진 칸: "했어요?" 알림과 '운동 중' 표시를 지움 */
     private suspend fun settled(ctx: Context, slotKey: String) {
-        NotificationManagerCompat.from(ctx).cancel(slotKey.hashCode())
+        NotificationManagerCompat.from(ctx).cancel(Reminders.askId(slotKey))
         val store = Store(ctx)
         if (store.read().started?.key == slotKey) store.writeStarted(null)
     }

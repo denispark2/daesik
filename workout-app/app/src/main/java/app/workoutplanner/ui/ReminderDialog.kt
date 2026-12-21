@@ -56,7 +56,7 @@ internal fun ReminderDialog(model: WorkoutModel, now: LocalDateTime, onClose: ()
                     OnOff(before > 0, tr("운동 시작 30분 전에 알려주기", "Remind me 30 min before")) { model.setReminder(it) }
                 }
                 if (before > 0) {
-                    val next = model.plan?.sessions.orEmpty().firstOrNull { !it.done && it.start.minusMinutes(before.toLong()) > now }
+                    val next = model.plan?.sessions.orEmpty().firstOrNull { !it.done && it.date != model.restDay && it.start.minusMinutes(before.toLong()) > now }
                     if (allowed) Hint(
                         next?.let { s ->
                             val at = s.start.minusMinutes(before.toLong())

@@ -79,8 +79,9 @@ class MainActivity : ComponentActivity() {
         if (action != Reminders.ACTION_REPLAN && action != Reminders.ACTION_MANUAL) return
         val key = intent.getStringExtra(Reminders.EXTRA_KEY) ?: return
         intent.action = null
-        androidx.core.app.NotificationManagerCompat.from(this).cancel(key.hashCode())
-        if (action == Reminders.ACTION_REPLAN) model.replanAfterCheck(key) else model.enterFor(key)
+        androidx.core.app.NotificationManagerCompat.from(this).cancel(Reminders.askId(key))
+        val keys = Reminders.keys(key)
+        if (action == Reminders.ACTION_REPLAN) model.replanAfterCheck(keys) else model.enterFor(keys.first())
     }
 
     private companion object {
