@@ -384,7 +384,7 @@ internal class Planner(private val req: PlanRequest) {
         for ((activity, all) in cycles) {
             val parts = if (byOrder) all else all.filter { p -> r.countRules.none { it.target.part == p && r.matches(it.target, activity, p) } }
             if (parts.isEmpty()) continue
-            var last = (req.recent + done + req.keep).filter { it.activity == activity && it.part in parts }.maxByOrNull { it.start }?.part
+            var last = lastInOrder(activity, parts)
             for (i in out.indices.filter { out[it].activity == activity && it >= req.keep.size }.sortedBy { out[it].start }) {
                 if (out[i].part != null) continue
                 val from = last?.let { parts.indexOf(it) + 1 } ?: 0
@@ -394,6 +394,20 @@ internal class Planner(private val req: PlanRequest) {
             }
         }
         return out
+    }
+
+    /**
+     * 순서에서 마지막으로 한 부위. 주 횟수를 채우려고 차례보다 먼저 한 부위(하체)는 안 셈
+     * → 가슴·팔, (등 대신 다른 운동), 하체 다음은 가슴·팔이 아니라 못 한 등 (12/21 사용자 결정)
+     */
+    private fun lastInOrder(activity: String, parts: List<String>): String? {
+        var last: String? = null
+        (req.recent + done + req.keep).filter { it.activity == activity && it.part in parts }.sortedBy { it.start }.forEach { s ->
+            val early = last != null && s.part != parts[(parts.indexOf(last) + 1) % parts.size] &&
+                r.minimumRules.any { it.target.part == s.part && r.matches(it.target, s) }
+            if (!early) last = s.part
+        }
+        return last
     }
 
     /** 이 부위가 주 최대 횟수를 다 채웠는지 */
