@@ -62,23 +62,16 @@ import java.time.LocalDateTime
  * 운동 목표 / 가능한 시간 / 고정 일정 / 운동 규칙(순서·쉬기) / 실외 운동 조건. 넣는 순서·기록 보정은 화면에서 뺌 (12/15, 저장된 값은 그대로 씀).
  */
 @Composable
-internal fun SettingsScreen(model: WorkoutModel, editing: MutableState<Rules>, toPlan: () -> Unit) {
+internal fun SettingsScreen(model: WorkoutModel, editing: MutableState<Rules>, page: MutableState<String>) {
     var draft by editing
     var open by rememberSaveable { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
-    var review by rememberSaveable { mutableStateOf(false) }
-    var backup by rememberSaveable { mutableStateOf(false) }
-    var privacy by rememberSaveable { mutableStateOf(false) }
-    if (review) { ReviewScreen { review = false }; return }
-    if (backup) { BackupScreen(model) { backup = false; model.backupNote = null }; return }
-    if (privacy) { PrivacyScreen { privacy = false }; return }
-    val changed = draft != model.rules
-    val problem = when {
-        draft.activities.isEmpty() -> tr("운동을 하나 이상 넣어 주세요", "Add at least one workout")
-        draft.availability.all { it.windows.isEmpty() } -> tr("운동할 시간을 하나 이상 넣어 주세요", "Add at least one available time")
-        draft.availability.any { TimeChoices.overlaps(it.windows) } -> tr("가능한 시간이 서로 겹쳐요", "Your available times overlap")
-        else -> null
+    when (page.value) {
+        "review" -> { ReviewScreen { page.value = "" }; return }
+        "backup" -> { BackupScreen(model) { page.value = ""; model.backupNote = null }; return }
+        "privacy" -> { PrivacyScreen { page.value = "" }; return }
     }
+    val changed = draft != model.rules
     val toggle = { title: String -> open = if (open == title) "" else title }
 
     Title(tr("내 설정", "Settings"), if (changed) tr("아직 저장 안 했어요. 아래 저장 버튼을 눌러야 반영돼요", "Unsaved changes. Tap Save below to apply") else tr("나에게 맞는 운동 리듬", "Make it work for you"))
@@ -144,18 +137,36 @@ internal fun SettingsScreen(model: WorkoutModel, editing: MutableState<Rules>, t
             LinkText(tr("Weather data by Open-Meteo.com (CC BY 4.0) · 미세먼지 CAMS", "Weather data by Open-Meteo.com (CC BY 4.0) · Air quality: CAMS"), 11, C.sub) { uri.openUri("https://open-meteo.com/") }
         }
         msg?.let { Why(it) }
-        if (changed) Column(Modifier.padding(top = 14.dp)) {
-            problem?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.miss) }
-            Pill(tr("저장하고 다시 짜기", "Save and replan"), { model.saveRules(draft); toPlan() }, enabled = problem == null)
-            Pill(tr("바꾼 것 취소", "Discard changes"), { draft = model.rules }, ghost = true)
-        }
-        Pill(tr("후기 쓰기", "Write a review"), { review = true }, ghost = true, modifier = Modifier.padding(top = 22.dp))
-        Pill(tr("기록 내보내기·가져오기", "Back up or restore data"), { backup = true }, ghost = true)
+        Pill(tr("후기 쓰기", "Write a review"), { page.value = "review" }, ghost = true, modifier = Modifier.padding(top = 22.dp))
+        Pill(tr("기록 내보내기·가져오기", "Back up or restore data"), { page.value = "backup" }, ghost = true)
         // 12/13 사용자 결정: JSON 편집·rules.json 가져오기·달성 화면 미리보기·예외 일정 표시(JSON 전용)는 화면에서 뺌 (숨김 버튼도 안 만듦)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LinkText(tr("처음 질문 다시 하기", "Redo setup"), 12, C.sub) { model.restartOnboarding() } }
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LinkText(tr("개인정보처리방침", "Privacy policy"), 12, C.sub) { privacy = true } }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LinkText(tr("개인정보처리방침", "Privacy policy"), 12, C.sub) { page.value = "privacy" } }
     }
 
+}
+
+/** 고친 게 있으면 화면 아래에 늘 보이는 저장 줄 (12/22: 맨 아래까지 내려야 보여서 저장을 빼먹기 쉬웠음) */
+@Composable
+internal fun SaveBar(model: WorkoutModel, editing: MutableState<Rules>, toPlan: () -> Unit) {
+    val draft = editing.value
+    if (draft == model.rules) return
+    val problem = when {
+        draft.activities.isEmpty() -> tr("운동을 하나 이상 넣어 주세요", "Add at least one workout")
+        draft.availability.all { it.windows.isEmpty() } -> tr("운동할 시간을 하나 이상 넣어 주세요", "Add at least one available time")
+        draft.availability.any { TimeChoices.overlaps(it.windows) } -> tr("가능한 시간이 서로 겹쳐요", "Your available times overlap")
+        else -> null
+    }
+    Column(Modifier.fillMaxWidth().background(C.card)) {
+        HorizontalDivider(color = C.edge)
+        Column(Modifier.padding(horizontal = 25.dp, vertical = 10.dp)) {
+            problem?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = C.miss, modifier = Modifier.padding(bottom = 8.dp)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Pill(tr("취소", "Discard"), { editing.value = model.rules }, ghost = true, modifier = Modifier.weight(1f))
+                Pill(tr("저장하고 다시 짜기", "Save and replan"), { model.saveRules(draft); toPlan() }, enabled = problem == null, modifier = Modifier.weight(2.2f))
+            }
+        }
+    }
 }
 
 private val GOALS get() = tr("운동 목표", "Workout goals")

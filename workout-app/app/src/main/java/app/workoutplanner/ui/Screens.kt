@@ -83,6 +83,8 @@ fun WorkoutApp(model: WorkoutModel) {
     val go = { i: Int -> pager.requestScrollToPage(i) }
     // 고치던 설정은 다른 탭으로 밀었다 돌아와도 남음 (저장하거나 취소할 때까지)
     val draft = remember(model.rules) { mutableStateOf(model.rules) }
+    // 내 설정 안에서 연 화면 (후기·백업·개인정보). 빈 글자 = 설정 목록
+    val settingsPage = rememberSaveable { mutableStateOf("") }
     // 질문 끝나면 날씨용 위치 권한 (대략 위치) → 허용하면 위치 한 번 받고 날씨 받아 다시 짬
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) model.locateAndRefreshWeather()
@@ -107,14 +109,17 @@ fun WorkoutApp(model: WorkoutModel) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             HorizontalPager(pager, Modifier.weight(1f)) { page ->
                 // 다른 탭에 갔다 오면 맨 위부터
-                Column(Modifier.fillMaxSize().verticalScroll(remember { ScrollState(0) }).padding(horizontal = 25.dp)) {
+                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(remember { ScrollState(0) }).padding(horizontal = 25.dp)) {
                     when (page) {
                         0 -> TodayScreen(model, toRecords = { go(2) }) { go(WorkoutModel.TAB_PLAN) }
                         WorkoutModel.TAB_PLAN -> PlanScreen(model) { go(WorkoutModel.TAB_SETTINGS) }
                         2 -> RecordScreen(model) { go(0) }
-                        else -> SettingsScreen(model, draft) { go(WorkoutModel.TAB_PLAN) }
+                        else -> SettingsScreen(model, draft, settingsPage)
                     }
                     Spacer(Modifier.height(24.dp))
+                }
+                if (page == WorkoutModel.TAB_SETTINGS && settingsPage.value.isEmpty()) SaveBar(model, draft) { go(WorkoutModel.TAB_PLAN) }
                 }
             }
             HorizontalDivider(color = C.edge)
