@@ -15,6 +15,6 @@
     "goal": "처음 질문에서 수영 주 2회로 계획을 만든 뒤, 내 설정에서 평일 가능한 시간을 바꾸고, 고정 일정을 하나 넣고, 저장하고 다시 짜기까지 한다.",
     "locale": "ko-KR",
     "geo": [37.5665, 126.978],
-    "device": {"name": "Pixel 5, Android 12, 150% font", "profile": "pixel_5", "android_api": 31, "font_scale": 1.5, "theme": "light"}
+    "device": {"name": "Pixel 7, Android 14, 150% font", "profile": "pixel_7", "android_api": 34, "font_scale": 1.5, "theme": "light"}
   }
 ]
