@@ -92,16 +92,15 @@ internal fun ManualDialog(model: WorkoutModel, entry: ManualEntry) {
     val acts = model.rules.activities
     var act by remember { mutableStateOf<ActivityDef?>(null) }
     var part by remember { mutableStateOf<String?>(null) }
-    // 아직 시작 전인 칸이면 방금 끝낸 것으로 채워 둠
-    val first = when {
-        s == null -> now.minusMinutes(60)
-        s.done || s.end <= now -> s.start
-        else -> now.minusMinutes(s.minutes.toLong())
-    }
     val week = model.plan?.weekStart ?: now.toLocalDate()
-    var date by remember { mutableStateOf(s?.date ?: maxOf(first.toLocalDate(), week)) }
+    // 아직 시작 전인 칸이면 방금 끝낸 것으로 채워 둠. 월요일 0시 직후처럼 지난주로 넘어가면 이번 주가 시작된 0시부터
+    val justNow = s == null || !(s.done || s.end <= now)
+    val first = if (justNow) maxOf(now.minusMinutes((s?.minutes ?: 60).toLong()), week.atStartOfDay()) else s!!.start
+    // 자정 직후에는 시작이 어젯밤 → 날짜도 어제로 두고, 어제·오늘 중에 고르게 함 (12/22)
+    val overnight = s != null && first.toLocalDate() < now.toLocalDate() && justNow
+    var date by remember { mutableStateOf(first.toLocalDate()) }
     var time by remember { mutableStateOf(first.toLocalTime()) }
-    var minutes by remember { mutableStateOf(s?.shownMinutes ?: 60) }
+    var minutes by remember { mutableStateOf(if (justNow) ChronoUnit.MINUTES.between(first, now).toInt().coerceAtLeast(1) else s!!.shownMinutes) }
     var err by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = { model.manual = null },
@@ -109,10 +108,10 @@ internal fun ManualDialog(model: WorkoutModel, entry: ManualEntry) {
         title = { DialogTitle(if (s == null) tr("운동 직접 기록", "Log workout") else tr("${nameOf(s)} 직접 입력", "Log ${nameOf(s)}")) },
         text = {
             Column {
-                Column(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                DialogScroll {
                     if (s == null) {
                         Ask(tr("운동", "Workout"))
-                        Chips(acts, act, { shownName(it?.name.orEmpty()) }) { act = it; part = null }
+                        Chips(acts, act, { shownName(it?.name.orEmpty()) }) { act = it; part = null; err = null }
                         act?.parts?.takeIf { it.isNotEmpty() }?.let { p -> Chips(listOf<String?>(null) + p, part, { it?.let(::shownName) ?: tr("부위 없음", "No body part") }) { part = it } }
                         // 고른 운동의 기록 사진 미리보기 (시안 manual-image-preview)
                         act?.let { a ->
@@ -122,13 +121,16 @@ internal fun ManualDialog(model: WorkoutModel, entry: ManualEntry) {
                                 Text(if (img == null) tr("기본 이미지", "Default image") else tr("${shownName(a.name)} 이미지", "${shownName(a.name)} image"), fontSize = 12.sp, color = C.sub)
                             }
                         }
+                    }
+                    if (s == null || overnight) {
                         Ask(tr("날짜", "Date"))
-                        Chips((0..ChronoUnit.DAYS.between(week, now.toLocalDate())).map { week.plusDays(it) }, date, { tr("${dayLabel(it)} ${it.dayOfMonth}일", "${dayLabel(it)} ${it.dayOfMonth}") }) { date = it }
+                        val from = if (s == null) week else first.toLocalDate()
+                        Chips((0..ChronoUnit.DAYS.between(from, now.toLocalDate())).map { from.plusDays(it) }, date, { tr("${dayLabel(it)} ${it.dayOfMonth}일", "${dayLabel(it)} ${it.dayOfMonth}") }) { date = it; err = null }
                     }
                     Ask(tr("시작 시각", "Start time"))
-                    TimeWheels(time, step = 1) { time = it }
+                    TimeWheels(time, step = 1) { time = it; err = null }
                     Ask(tr("운동한 시간", "Duration"))
-                    DurationWheels(minutes, 1..MAX_MINUTES, step = 1) { minutes = it }
+                    DurationWheels(minutes, 1..MAX_MINUTES, step = 1) { minutes = it; err = null }
                     Hint(tr("나중에 같은 시간의 삼성헬스 기록이 들어오면 그 기록으로 바뀌고, 한 번만 세요", "If the same workout syncs from Samsung Health later, it will replace this entry"))
                 }
                 err?.let { Text(it, color = C.miss, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }

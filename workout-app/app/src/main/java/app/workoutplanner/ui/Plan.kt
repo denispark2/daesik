@@ -87,21 +87,22 @@ internal fun PlanScreen(model: WorkoutModel, toSettings: () -> Unit) {
         if (model.pending) ProposedPlan(model, now)
         else model.replanNote?.let { Card { Text(it, fontSize = 13.sp, color = C.ink) } }
 
-        Row(Modifier.height(26.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = 26.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(tr("${day.year}년 ${day.monthValue}월", "${monthName(day)} ${day.year}") + when {
                 weeksAgo < 0 -> " · " + tr("다음 주", "Next week")
                 weeksAgo > 0 -> " · " + (if (weeksAgo == 1) tr("지난주", "Last week") else tr("${weeksAgo}주 전", "$weeksAgo weeks ago"))
                 else -> ""
             },
                 fontSize = 18.sp, fontWeight = FontWeight.Bold, color = C.ink, modifier = Modifier.weight(1f))
-            val older = model.history.firstOrNull()?.let { it.date < week } ?: false
-            GlyphButton(R.drawable.ic_prev_18, tr("지난주 보기", "Previous week"), if (older) C.sub else C.edge, older, shift = 21) { weeksAgo++ }
-            GlyphButton(R.drawable.ic_chevron_18, tr("다음 주 보기", "Next week"), if (weeksAgo >= 0) C.sub else C.edge, weeksAgo >= 0, shift = 13) { weeksAgo-- }
+            // 다음 주를 보는 중이면 지난 기록이 없어도 이번 주로 돌아올 수 있어야 함 (12/22)
+            val older = weeksAgo < 0 || model.history.firstOrNull()?.let { it.date < week } ?: false
+            GlyphButton(R.drawable.ic_prev_18, if (weeksAgo < 0) tr("이번 주 보기", "This week") else tr("지난주 보기", "Previous week"), if (older) C.sub else C.edge, older, shift = 15, slim = true) { weeksAgo++ }
+            GlyphButton(R.drawable.ic_chevron_18, tr("다음 주 보기", "Next week"), if (weeksAgo >= 0) C.sub else C.edge, weeksAgo >= 0, shift = 15, slim = true) { weeksAgo-- }
         }
-        if (weeksAgo < 0) Text(
+        if (weeksAgo < 0) Prose(
             if (preview == null) tr("다음 주 계획 짜는 중…", "Planning next week…")
             else tr("미리보기예요. 이번 주 기록과 날씨에 따라 다음 주가 되면 다시 짜요.", "Preview only. It's replanned next week with your latest workouts and weather."),
-            fontSize = 12.sp, color = C.warn, modifier = Modifier.fillMaxWidth().clip(PANEL_SHAPE).background(C.warnSoft).padding(12.dp),
+            12.sp, C.warn, modifier = Modifier.fillMaxWidth().clip(PANEL_SHAPE).background(C.warnSoft).padding(12.dp),
         )
         DayStrip(week, sessions, now.toLocalDate(), if (whole) -1 else picked) { picked = it; whole = false }
         Heading(if (whole) tr("주간 전체", "Full week") else tr("${day.dayOfMonth}일 ${dayLabel(day)}요일", "${dayLabel(day)}, ${monthDay(day)}"), action = if (whole) tr("하루씩", "By day") else tr("주간 전체", "Full week")) { whole = !whole }
@@ -152,7 +153,7 @@ internal fun SessionCard(model: WorkoutModel, s: PlannedSession, now: LocalDateT
     // 시안 「legacy-slot」: 연두 그러데이션 카드, 왼쪽 시작·끝 시각, 그림 + 이름, 실내·실외 칩
     HighlightCard(shape = RoundedCornerShape(16.dp), padding = PaddingValues(horizontal = 14.dp, vertical = 13.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Column(Modifier.width(59.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.width(wide(59)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(s.start.format(HM), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = C.ink)
                 Text(s.shownEnd.format(HM), fontSize = 12.sp, color = C.onHighlight)
             }
@@ -199,7 +200,7 @@ private fun NoteBox(title: String, strong: String?, text: String?, modifier: Mod
 ) {
     Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF805319))
     strong?.let { Text(it, fontSize = 12.sp, color = Color(0xFF805319)) }
-    text?.let { Text(it, fontSize = 12.sp, color = Color(0xFF805319)) }
+    text?.let { Prose(it, 12.sp, Color(0xFF805319)) }
 }
 
 /** 고른 날 다음에 할 운동 2개. 누르면 그날로 */
@@ -211,7 +212,7 @@ private fun Following(plan: WeekPlan, day: LocalDate, now: LocalDateTime, onPick
         Section(tr("이어지는 운동", "Coming up"))
         next.forEach { s ->
             Row(Modifier.fillMaxWidth().clip(ITEM_SHAPE).clickable(role = Role.Button) { onPick(s.date) }.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${s.date.dayOfMonth} ${dayLabel(s.date)}", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.sub, modifier = Modifier.width(if (isKorean) 40.dp else 48.dp))
+                Text("${s.date.dayOfMonth} ${dayLabel(s.date)}", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = C.sub, modifier = Modifier.width(wide(if (isKorean) 40 else 48)))
                 Column(Modifier.weight(1f)) {
                     Text((emojiOf(s.activity)?.let { "$it " } ?: "") + nameOf(s), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = C.ink)
                     Text(span(s), fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(top = 2.dp))
@@ -228,15 +229,15 @@ private fun WeekList(model: WorkoutModel, week: LocalDate, sessions: List<Planne
     (0..6).forEach { i ->
         val d = week.plusDays(i.toLong())
         if (i > 0) HorizontalDivider(color = Color(0x38235D48))
-        Row(Modifier.fillMaxWidth().clickable { onPick(i) }.padding(vertical = 10.dp)) {
+        Row(Modifier.fillMaxWidth().clickable { onPick(i) }.heightIn(min = 48.dp).padding(vertical = 12.dp)) {
             Text("${d.dayOfMonth} ${dayLabel(d)}", fontSize = 12.sp, fontWeight = if (d == now.toLocalDate()) FontWeight.Bold else FontWeight.Medium,
-                color = if (d == now.toLocalDate()) C.ok else C.sub, modifier = Modifier.width(if (isKorean) 44.dp else 50.dp).padding(top = 2.dp))
+                color = if (d == now.toLocalDate()) C.ok else C.sub, modifier = Modifier.width(wide(if (isKorean) 44 else 50)).padding(top = 2.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val list = sessions.filter { it.date == d }
                 if (list.isEmpty()) Text(if (d < now.toLocalDate()) tr("한 운동 없음", "No workouts logged") else tr("쉬는 날", "Rest day"), fontSize = 13.sp, color = C.sub)
                 list.forEach { s ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(s.start.format(HM), fontSize = 13.sp, color = C.sub, modifier = Modifier.width(46.dp))
+                        Text(s.start.format(HM), fontSize = 13.sp, color = C.sub, modifier = Modifier.width(wide(46)))
                         Row(Modifier.weight(1f)) { ExerciseName(s.name, s.part, color(s), fontSize = 14) }
                         val c = model.changes.firstOrNull { it.isFor(s) }
                         when {
@@ -293,7 +294,7 @@ private fun ProposedPlan(model: WorkoutModel, now: LocalDateTime) {
             if (i > 0) HorizontalDivider(color = C.line)
             Column(Modifier.padding(vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${dayLabel(s.date)} ${s.start.format(HM)}", fontSize = 13.sp, color = C.sub, modifier = Modifier.width(68.dp))
+                    Text("${dayLabel(s.date)} ${s.start.format(HM)}", fontSize = 13.sp, color = C.sub, modifier = Modifier.width(wide(68)))
                     ExerciseName(s.name, s.part, color(s), fontSize = 14)
                 }
                 rp.changes.firstOrNull { it.isFor(s) }?.let { ChangeBox(it, Modifier.padding(top = 8.dp)) }

@@ -71,8 +71,8 @@ internal fun WeekNav(week: LocalDate, back: Int, older: Boolean, onBack: () -> U
         val end = week.plusDays(6)
         Text("${week.monthValue}/${week.dayOfMonth} – ${end.monthValue}/${end.dayOfMonth}", fontSize = 12.sp, color = C.sub)
     }
-    GlyphButton(R.drawable.ic_prev_18, tr("지난주 보기", "Previous week"), if (older) C.sub else C.edge, older, shift = 21, onClick = onBack)
-    GlyphButton(R.drawable.ic_chevron_18, tr("다음 주 보기", "Next week"), if (back > 0) C.sub else C.edge, back > 0, shift = 13, onClick = onForward)
+    GlyphButton(R.drawable.ic_prev_18, tr("지난주 보기", "Previous week"), if (older) C.sub else C.edge, older, shift = 15, onClick = onBack)
+    GlyphButton(R.drawable.ic_chevron_18, tr("다음 주 보기", "Next week"), if (back > 0) C.sub else C.edge, back > 0, shift = 15, onClick = onForward)
 }
 
 /** 연두 요약 카드: 한 줄 평가, 횟수·시간·운동한 날 (가운데 정렬 3칸), 지난주와 비교 */

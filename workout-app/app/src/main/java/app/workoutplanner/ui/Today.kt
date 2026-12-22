@@ -105,7 +105,7 @@ internal fun TodayScreen(model: WorkoutModel, toRecords: () -> Unit, toPlan: () 
             Text(tr("오늘의 운동", "Today's workouts"), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = C.ink, letterSpacing = (-0.06).em, lineHeight = 1.17.em, modifier = Modifier.padding(top = 5.dp))
             Text(tr("예정 ${left.size}개 · 완료 ${list.count { it.done }}개", "${left.size} to go · ${list.count { it.done }} done"), fontSize = 13.sp, color = C.sub, modifier = Modifier.padding(top = 6.dp))
         }
-        GlyphButton(R.drawable.ic_bell, if (alarmOn) tr("운동 전 알림 설정, 켜짐", "Workout reminders, on") else tr("운동 전 알림 설정, 꺼짐", "Workout reminders, off"), if (alarmOn) C.ink else C.sub.copy(alpha = 0.5f), shift = 11) { alarm = true }
+        GlyphButton(R.drawable.ic_bell, if (alarmOn) tr("운동 전 알림 설정, 켜짐", "Workout reminders, on") else tr("운동 전 알림 설정, 꺼짐", "Workout reminders, off"), if (alarmOn) C.ink else C.sub.copy(alpha = 0.5f), shift = 13) { alarm = true }
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (model.health == HealthRecords.Link.OFF) Card { HealthLink(model) }

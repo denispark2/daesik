@@ -173,12 +173,12 @@ internal fun ActivityDialog(
         title = { DialogTitle(if (isNew) tr("운동 직접 추가", "Add custom workout") else tr("운동 수정", "Edit workout")) },
         text = {
             Column {
-                Column(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
-                    OutlinedTextField(name, { name = it }, label = { Text(tr("운동 이름", "Workout name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                DialogScroll {
+                    OutlinedTextField(name, { name = it; err = null }, label = { Text(tr("운동 이름", "Workout name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Ask(tr("실내 / 실외", "Location"))
-                    Chips(listOf<Boolean?>(false, true), outdoor, { if (it == true) tr("실외 (날씨 확인)", "Outdoor (uses forecast)") else tr("실내", "Indoor") }) { outdoor = it }
+                    Chips(listOf<Boolean?>(false, true), outdoor, { if (it == true) tr("실외 (날씨 확인)", "Outdoor (uses forecast)") else tr("실내", "Indoor") }) { outdoor = it; err = null }
                     Ask(tr("1회 소요 시간", "Duration"))
-                    DurationWheels(minutes, SESSION_MINUTES) { minutes = it }
+                    DurationWheels(minutes, SESSION_MINUTES) { minutes = it; err = null }
                     Spacer(Modifier.height(8.dp))
                     val healthPicker = @Composable {
                         Ask(tr("삼성헬스 운동 종류", "Samsung Health workout type"))
@@ -431,19 +431,19 @@ internal fun FixedDialog(rules: Rules, onSave: (List<FixedSession>) -> Unit, onC
         onDismissRequest = onClose,
         title = { DialogTitle(tr("고정 일정 추가", "Add fixed workout")) },
         text = { Column {
-            Column(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+            DialogScroll {
                 if (act == null) {
                     Hint(tr("먼저 운동을 추가해 주세요", "Add workouts first"))
-                    return@Column
+                    return@DialogScroll
                 }
                 Ask(tr("운동", "Workout"))
                 Chips(acts, act!!, { shownName(it.name) }) { act = it; minutes = it.minutes }
                 Ask(tr("요일", "Days"))
-                MultiChips(DayOfWeek.entries.toList(), days, { dayName(it) }) { days = it }
+                MultiChips(DayOfWeek.entries.toList(), days, { dayName(it) }) { days = it; err = null }
                 Ask(tr("시작", "Start"))
-                TimeWheels(start) { start = it }
+                TimeWheels(start) { start = it; err = null }
                 Ask(tr("길이 (준비 포함)", "Duration (including prep)"))
-                key(act) { DurationWheels(minutes, SESSION_MINUTES) { minutes = it } }
+                key(act) { DurationWheels(minutes, SESSION_MINUTES) { minutes = it; err = null } }
                 Hint(tr("고정 일정은 운동 가능 시간 밖이어도, 다른 조건보다 먼저 넣어요 (휴관·예외 일정이면 빼요)", "Fixed workouts are scheduled first, even outside your available times. They're skipped during closures and blocked times"))
             }
             err?.let { Text(it, color = C.miss, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
@@ -500,7 +500,7 @@ internal fun OffDayDialog(rules: Rules, onSave: (OffDay) -> Unit, onClose: () ->
     AlertDialog(
         onDismissRequest = onClose,
         title = { DialogTitle(tr("못 하는 날 추가", "Add unavailable day")) },
-        text = { Column { Column(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+        text = { Column { DialogScroll {
             Ask(tr("무엇을", "What"))
             Chips(whats, what, { it?.let(::shownName) ?: tr("모든 운동", "All workouts") }) { what = it }
             Ask(tr("언제", "When"))
@@ -534,7 +534,7 @@ internal fun Ask(text: String) =
     Text(text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
 
 @Composable
-internal fun Hint(text: String) = Text(text, fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+internal fun Hint(text: String) = Prose(text, 12.sp, C.sub, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
 
 /** 고르는 버튼: 안 고름 = 흰 바탕에 테두리, 고름 = 초록 */
 @Composable

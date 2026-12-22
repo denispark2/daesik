@@ -167,7 +167,7 @@ private fun weatherText(at: String?): String {
 }
 
 @Composable
-private fun Small(text: String, top: Int = 6) = Text(text, fontSize = 12.sp, color = C.sub, modifier = Modifier.padding(top = top.dp))
+private fun Small(text: String, top: Int = 6) = Prose(text, 12.sp, C.sub, modifier = Modifier.padding(top = top.dp))
 
 /** 운동 목표: 운동마다 주 횟수를 큰 숫자로 (한 줄에 3개), 부위 목표는 아래 한 줄 */
 @Composable
@@ -219,7 +219,7 @@ private fun Setting(
             SettingHead(title, if (open) tr("접기", "Hide") else action, if (open) null else icon)
             summary()
         }
-        if (icon != null && !open) Glyph(icon, label = tr("수정", "Edit"))
+        if (icon != null && !open) Glyph(icon, label = if (icon == R.drawable.ic_plus) tr("추가", "Add") else tr("수정", "Edit"))
     }
     if (open) {
         Editor(editor)

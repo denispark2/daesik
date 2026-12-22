@@ -3,6 +3,7 @@ package app.workoutplanner.ui
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,10 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -31,21 +35,28 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.foundation.border
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.workoutplanner.planner.PlannedSession
 import app.workoutplanner.planner.shownName
+import app.workoutplanner.planner.tr
 
 /**
  * 색·모서리·글자 크기는 12/14 최종 시안(design/운동플래너_최종_시안.html) 그대로. 글꼴만 폰 기본 글꼴.
@@ -114,6 +125,16 @@ fun HighlightCard(modifier: Modifier = Modifier, shape: RoundedCornerShape = CAR
     modifier.fillMaxWidth().clip(shape).background(HIGHLIGHT).border(1.dp, C.highlightEdge, shape).padding(padding), content = content,
 )
 
+/** 안내 글: 줄을 낱말 단위로 바꿈 (「잘했어/요」 방지, 12/22). 안드로이드의 낱말 줄바꿈은 한국어에 안 먹혀서 글자 사이에 안 보이는 '붙임표'를 넣음. 읽어 주기에는 원래 글 */
+@Composable
+fun Prose(text: String, fontSize: TextUnit, color: Color, modifier: Modifier = Modifier, textAlign: TextAlign? = null) =
+    Text(text.replace(IN_WORD, "\u2060"), fontSize = fontSize, color = color, textAlign = textAlign, modifier = modifier.clearAndSetSemantics { this.text = AnnotatedString(text) })
+private val IN_WORD = Regex("(?<=[가-힣0-9])(?=[가-힣])")
+
+/** 글씨 크기만큼 넓어지는 칸 (큰 글씨에서 「09:0/0」처럼 깨지지 않게) */
+@Composable
+fun wide(dp: Int): Dp = dp.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+
 /** 창·버튼까지 같은 초록으로 (안 정하면 기본 보라색). 줄 간격 1.45 */
 @Composable
 fun WorkoutTheme(content: @Composable () -> Unit) = MaterialTheme(
@@ -142,12 +163,22 @@ fun color(id: String, name: String = id) = when (id) {
 fun Glyph(@DrawableRes id: Int, tint: Color = Color.Unspecified, modifier: Modifier = Modifier, label: String? = null) =
     Icon(painterResource(id), label, modifier, tint)
 
-/** 누르는 아이콘: 그림은 작아도 누르는 자리는 44dp. shift = 그림이 본문 끝에 맞도록 옆으로 미는 만큼 */
+/** 누르는 아이콘: 그림은 작아도 누르는 자리는 48dp. shift = 그림이 본문 끝에 맞도록 옆으로 미는 만큼, slim = 줄 높이는 26dp만 차지 */
 @Composable
-fun GlyphButton(@DrawableRes id: Int, label: String, tint: Color = Color.Unspecified, enabled: Boolean = true, shift: Int = 0, onClick: () -> Unit) =
-    Box(Modifier.offset(x = shift.dp).size(44.dp).clip(CircleShape).clickable(enabled, onClickLabel = label, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Glyph(id, tint, label = label)
+fun GlyphButton(@DrawableRes id: Int, label: String, tint: Color = Color.Unspecified, enabled: Boolean = true, shift: Int = 0, slim: Boolean = false, onClick: () -> Unit) =
+    Box(Modifier.offset(x = shift.dp).size(48.dp, if (slim) 26.dp else 48.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.requiredSize(48.dp).clip(CircleShape).clickable(enabled, onClickLabel = label, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+            Glyph(id, tint, label = label)
+        }
     }
+
+/** 창 안 내용: 길면 스크롤하고, 아래에 더 있는 동안 알려 줌 (큰 글씨에서 마지막 칸을 못 보고 저장하지 않게, 12/22) */
+@Composable
+fun ColumnScope.DialogScroll(content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    Column(Modifier.weight(1f, fill = false).heightIn(max = 480.dp).verticalScroll(scroll), content = content)
+    if (scroll.canScrollForward) Text(tr("↓ 아래에 더 있어요", "↓ More below"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = C.ok, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
+}
 
 /** 운동 색 점 */
 @Composable
@@ -169,7 +200,7 @@ fun Title(title: String, sub: String, size: Int = 32, action: @Composable () -> 
             Text(title, fontSize = size.sp, fontWeight = FontWeight.ExtraBold, color = C.ink, letterSpacing = (if (size < 32) -0.035 else -0.06).em, lineHeight = 1.17.em, modifier = Modifier.weight(1f))
             action()
         }
-        Text(sub, fontSize = 13.sp, color = C.sub, modifier = Modifier.padding(top = if (size < 32) 4.dp else 8.dp))
+        Prose(sub, 13.sp, C.sub, modifier = Modifier.padding(top = if (size < 32) 4.dp else 8.dp))
     }
 }
 
@@ -207,7 +238,7 @@ fun Chip(text: String, fg: Color, bg: Color) =
 
 @Composable
 fun Why(text: String) =
-    Text(text, fontSize = 12.sp, color = C.ink,
+    Prose(text, 12.sp, C.ink,
         modifier = Modifier.padding(top = 10.dp).fillMaxWidth().clip(ITEM_SHAPE).background(C.soft).padding(12.dp))
 
 @Composable
