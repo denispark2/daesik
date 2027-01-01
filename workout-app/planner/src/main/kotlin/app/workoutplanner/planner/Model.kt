@@ -204,7 +204,7 @@ data class DateRange(val from: LocalDate, val to: LocalDate, val label: String) 
 
 /**
  * 운동 못 하는 날 (12/13: 헬스장 둘째·넷째 일요일 휴무, 일정이 생긴 날).
- * target = null 이면 모든 운동. from 이 있으면 그 날짜(~to), 없으면 매주 day (nth 를 고르면 매월 n째 주만).
+ * target = null 이면 모든 운동. holiday = 공휴일마다. from 이 있으면 그 날짜(~to), 없으면 매주 day (nth 를 고르면 매월 n째 주만).
  */
 @Serializable
 data class OffDay(
@@ -214,9 +214,12 @@ data class OffDay(
     val nth: List<Int> = emptyList(),
     val from: LocalDate? = null,
     val to: LocalDate? = null,
+    /** 공휴일마다 (대체공휴일 포함). 이러면 요일·날짜는 안 봄 */
+    val holiday: Boolean = false,
 ) {
     fun on(date: LocalDate): Boolean =
-        if (from != null) !date.isBefore(from) && !date.isAfter(to ?: from)
+        if (holiday) Holidays.on(date)
+        else if (from != null) !date.isBefore(from) && !date.isAfter(to ?: from)
         else day == date.dayOfWeek && (nth.isEmpty() || (date.dayOfMonth - 1) / 7 + 1 in nth)
 }
 
@@ -253,6 +256,8 @@ data class FillRules(
 @Serializable
 data class Rules(
     val availability: List<DayWindows>,
+    /** 평일 공휴일은 주말 시간으로 (27/01/01). 주말에 운동할 시간이 없으면 평일 그대로 */
+    val holidayAsWeekend: Boolean = true,
     /** 실제 운동 시각에 맞춘 먼저 쓸 시각 (고정 일정은 상관없음) */
     val preferredTimes: List<PreferredTime> = emptyList(),
     val exceptions: List<Blackout> = emptyList(),

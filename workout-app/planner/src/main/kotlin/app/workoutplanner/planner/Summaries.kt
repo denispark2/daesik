@@ -17,11 +17,12 @@ object Summaries {
         }
     }
 
-    /** [("평일", "18:00 – 21:00"), ("주말", "09:00 – 19:00")] */
+    /** [("평일", "18:00 – 21:00"), ("주말·공휴일", "09:00 – 19:00")] */
     fun times(r: Rules): List<Pair<String, String>> = r.availability.filter { it.windows.isNotEmpty() }
         .map { a ->
             val usual = r.preferredTimes.firstOrNull { p -> p.days.any { it in a.days } }?.let { tr(" · 주로 ${it.time}", " · usually ${it.time}") }.orEmpty()
-            days(a.days) to a.windows.sortedBy { it.start }.joinToString(", ") { "${it.start} – ${it.end}" } + usual
+            val name = days(a.days).let { if (a.days.size < 7 && r.holidayDay() in a.days) tr("$it·공휴일", "$it & holidays") else it }
+            name to a.windows.sortedBy { it.start }.joinToString(", ") { "${it.start} – ${it.end}" } + usual
         }
 
     /** "화·목 20:00 수영 강습" */

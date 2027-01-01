@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.workoutplanner.R
 import app.workoutplanner.data.WorkoutModel
+import app.workoutplanner.planner.Holidays
 import app.workoutplanner.planner.CheckStatus
 import app.workoutplanner.planner.MoveOption
 import app.workoutplanner.planner.PlannedSession
@@ -105,7 +106,7 @@ internal fun PlanScreen(model: WorkoutModel, toSettings: () -> Unit) {
             12.sp, C.warn, modifier = Modifier.fillMaxWidth().clip(PANEL_SHAPE).background(C.warnSoft).padding(12.dp),
         )
         DayStrip(week, sessions, now.toLocalDate(), if (whole) -1 else picked) { picked = it; whole = false }
-        Heading(if (whole) tr("주간 전체", "Full week") else tr("${day.dayOfMonth}일 ${dayLabel(day)}요일", "${dayLabel(day)}, ${monthDay(day)}"), action = if (whole) tr("하루씩", "By day") else tr("주간 전체", "Full week")) { whole = !whole }
+        Heading(if (whole) tr("주간 전체", "Full week") else tr("${day.dayOfMonth}일 ${dayLabel(day)}요일", "${dayLabel(day)}, ${monthDay(day)}") + holidayTail(day), action = if (whole) tr("하루씩", "By day") else tr("주간 전체", "Full week")) { whole = !whole }
         if (whole) {
             WeekList(model, week, sessions, now) { picked = it; whole = false }
         } else {
@@ -136,7 +137,7 @@ private fun DayStrip(week: LocalDate, sessions: List<PlannedSession>, today: Loc
                     .border(1.dp, if (d == today) C.ok else Color.Transparent, shape).selectable(on, role = Role.Tab) { onPick(i) }.padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(dayLabel(d), fontSize = 11.sp, color = if (on) Color.White else C.sub)
+                Text(dayLabel(d), fontSize = 11.sp, color = if (on) Color.White else if (Holidays.on(d)) C.miss else C.sub)
                 Text("${d.dayOfMonth}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (on) Color.White else C.ink, lineHeight = 1.15.em)
                 Row(Modifier.height(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     sessions.filter { it.date == d }.forEach { Dot(if (on) C.lime else color(it), 4) }
@@ -234,6 +235,7 @@ private fun WeekList(model: WorkoutModel, week: LocalDate, sessions: List<Planne
                 color = if (d == now.toLocalDate()) C.ok else C.sub, modifier = Modifier.width(wide(if (isKorean) 44 else 50)).padding(top = 2.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val list = sessions.filter { it.date == d }
+                Holidays.name(d)?.let { Text(it, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = C.miss) }
                 if (list.isEmpty()) Text(if (d < now.toLocalDate()) tr("한 운동 없음", "No workouts logged") else tr("쉬는 날", "Rest day"), fontSize = 13.sp, color = C.sub)
                 list.forEach { s ->
                     Row(verticalAlignment = Alignment.CenterVertically) {

@@ -91,7 +91,7 @@ class PlanEditTest {
 
     @Test
     fun `설정 요약 문장`() {
-        assertEquals(listOf("평일" to "18:00 – 21:00", "주말" to "09:00 – 19:00"), Summaries.times(rules))
+        assertEquals(listOf("평일" to "18:00 – 21:00", "주말·공휴일" to "09:00 – 19:00"), Summaries.times(rules))
         assertEquals("등록된 일정이 없어요", Summaries.fixed(rules))
         val lessons = listOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY).map { FixedSession("FREE_SWIM", it, t(20), 60, "수영 강습") }
         assertEquals("화·목 20:00 수영 강습", Summaries.fixed(rules.copy(fixed = lessons)))

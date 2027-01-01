@@ -258,6 +258,8 @@ private fun TimeEditor(rules: Rules, onChange: (Rules) -> Unit) {
             onChange(rules.copy(availability = all.mapIndexed { j, o -> if (j == i) o.copy(windows = w) else o }.filter { it.windows.isNotEmpty() || it in rules.availability || it.days == a.days }))
         }
     }
+    HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 14.dp), color = C.line)
+    Toggle(tr("공휴일은 주말 시간으로", "Weekend times on Korean holidays"), rules.holidayAsWeekend) { onChange(rules.copy(holidayAsWeekend = it)) }
 }
 
 /** 왼쪽 이름, 오른쪽 시간 칸 (누르면 다이얼) */

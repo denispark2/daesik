@@ -18,6 +18,8 @@ internal class Planner(private val req: PlanRequest) {
     private val r = req.rules
     private val logic = RuleLogic(r, req.weather)
     private val days: List<LocalDate> = (0L..6L).map { req.weekStart.plusDays(it) }
+    /** 하루 2개를 되도록 피하는 날 (주말처럼 쓰는 공휴일은 뺌) */
+    private val weekdays = days.filter(logic::weekday)
     private val done: List<PlannedSession> = req.done.map {
         val s = r.session(it.activity, it.start, it.recordedMinutes + r.recordPaddingMinutes, part = it.part, done = true)
         s.copy(record = it.record, name = it.name ?: s.name)
@@ -230,10 +232,10 @@ internal class Planner(private val req: PlanRequest) {
         var doublesUsed = 0
         for (d in days) {
             val l = load(d)
-            if (RuleLogic.isWeekday(d) && l >= 2) doublesUsed++
+            if (d in weekdays && l >= 2) doublesUsed++
             if (d !in slotDays) continue
             val room = (max - l).coerceAtLeast(0)
-            if (!RuleLogic.isWeekday(d)) { total += room; continue }
+            if (d !in weekdays) { total += room; continue }
             if (l >= 2) { total += room; continue }
             if (l == 0 && room > 0) total += 1
             extras += (max - maxOf(l, 1)).coerceAtLeast(0)
@@ -559,9 +561,9 @@ internal class Planner(private val req: PlanRequest) {
                 else !o.start.isBefore(s.end.plusMinutes(gap))
                 if (!okGap) return "간격"
             }
-            if (RuleLogic.isWeekday(s.date) && sameDay.size + 1 >= 2) {
+            if (s.date in weekdays && sameDay.size + 1 >= 2) {
                 val withS = all + s
-                val doubles = days.count { d -> RuleLogic.isWeekday(d) && withS.count { it.date == d } >= 2 }
+                val doubles = weekdays.count { d -> withS.count { it.date == d } >= 2 }
                 if (doubles > doubleLimit) return "평일 2개"
             }
         }

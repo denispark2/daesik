@@ -53,6 +53,7 @@ import app.workoutplanner.planner.groups
 import app.workoutplanner.planner.label
 import app.workoutplanner.planner.shownName
 import app.workoutplanner.planner.FillRules
+import app.workoutplanner.planner.isKorean
 import app.workoutplanner.planner.minimumRules
 import app.workoutplanner.planner.tr
 import app.workoutplanner.planner.withMinimum
@@ -64,7 +65,7 @@ private val WEEKDAYS = DayOfWeek.entries - WEEKEND.toSet()
 /** 질문 답. old = 질문을 다시 하는 거면 지금 규칙 (그대로 채워 둠). 처음이면 운동은 비어 있고 (12/08: 앱이 운동을 정하지 않음) 나머지만 기본값 */
 private class Answers(old: Rules?) {
     /** 운동 목록 + 규칙·순서 (질문하면서 바로 고침) */
-    var draft by mutableStateOf(old ?: Rules(availability = emptyList(), activities = emptyList(), fill = FillRules.EXACT))
+    var draft by mutableStateOf(old ?: Rules(availability = emptyList(), activities = emptyList(), fill = FillRules.EXACT, holidayAsWeekend = isKorean))
     private fun times(old: Rules?, day: DayOfWeek, first: TimeWindow) = if (old == null) listOf(first) else old.availability.firstOrNull { day in it.days }?.windows.orEmpty()
     var weekday by mutableStateOf(times(old, DayOfWeek.MONDAY, TimeChoices.weekday))
     var weekend by mutableStateOf(times(old, DayOfWeek.SATURDAY, TimeChoices.weekend))
@@ -198,7 +199,7 @@ private fun StepCounts(a: Answers) {
 private fun StepTimes(a: Answers) {
     Times(tr("평일", "Weekdays"), a.weekday, TimeChoices.weekdayIdeas) { a.weekday = it }
     HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 18.dp), color = C.line)
-    Times(tr("주말", "Weekends"), a.weekend, TimeChoices.weekendIdeas) { a.weekend = it }
+    Times(if (a.draft.holidayAsWeekend) tr("주말·공휴일", "Weekends & holidays") else tr("주말", "Weekends"), a.weekend, TimeChoices.weekendIdeas) { a.weekend = it }
 }
 
 /** 시간대마다 [시작] – [끝] 한 줄. 「빼기」는 맨 아래 줄부터 뺌 (다 빼면 그날은 운동 안 함) */

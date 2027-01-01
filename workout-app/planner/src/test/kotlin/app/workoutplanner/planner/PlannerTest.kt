@@ -31,6 +31,7 @@ class PlannerTest {
     private val legRules = listOf(CountRule(leg, 2, 2), GapRule(leg, 24), ExcludeRule(leg, Target(activity = RUN), 1))
 
     private val rules = Rules(
+        holidayAsWeekend = false, // 기준 주에 공휴일이 있어서 끔 (공휴일은 HolidaysTest)
         availability = listOf(
             DayWindows(listOf(MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY), listOf(TimeWindow(t(19), t(21)), TimeWindow(t(6, 30), t(7, 30)))),
             DayWindows(listOf(SATURDAY, SUNDAY), listOf(TimeWindow(t(9), t(19)))),
@@ -398,7 +399,7 @@ class PlannerTest {
         assertEquals(rules.priority, migrated.priority)
         assertEquals(rules.fill, migrated.fill)
         assertEquals(GYM, migrated.activityForHealthType("STRENGTH_TRAINING"))
-        assertEquals(plan().sessions, plan(r = migrated).sessions)
+        assertEquals(plan(r = rules.copy(holidayAsWeekend = true)).sessions, plan(r = migrated).sessions)
 
         // 예전 계획 칸: leg → part 하체, 이름 채움
         val oldPlan = """{"weekStart": "2027-03-01", "sessions": [{"activity": "GYM", "start": "2027-03-01T19:00", "minutes": 80, "leg": true}],

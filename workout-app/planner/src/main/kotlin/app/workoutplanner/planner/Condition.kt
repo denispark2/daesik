@@ -74,7 +74,7 @@ object Condition {
                 it.date < today && it.date >= today.minusDays(TIME_DAYS.toLong())
         }
         for (group in rules.availability.filter { it.windows.isNotEmpty() }) {
-            val mine = recent.filter { it.start.dayOfWeek in group.days }
+            val mine = recent.filter { rules.dayOf(it.date) in group.days }
             if (mine.size < MIN_WORKOUTS) continue
             val starts = mine.map { it.start.toLocalTime().toSecondOfDay() / 60 }
             val usual = roundHalfHour(median(starts))

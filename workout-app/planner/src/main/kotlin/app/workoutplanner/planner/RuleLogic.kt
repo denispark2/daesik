@@ -18,12 +18,20 @@ internal class RuleLogic(val rules: Rules, weatherList: List<WeatherHour>) {
 
     fun isOutdoor(a: String) = activityRule(a).outdoor
 
+    private val dayCache = HashMap<LocalDate, DayOfWeek>()
+
+    /** 이 날을 무슨 요일로 볼지 (평일 공휴일 = 일요일이나 토요일) */
+    private fun dayOf(date: LocalDate): DayOfWeek = dayCache.getOrPut(date) { rules.dayOf(date) }
+
+    /** 하루 2개를 되도록 피하는 평일인지. 주말처럼 쓰는 공휴일은 아님 */
+    fun weekday(date: LocalDate) = dayOf(date).let { it != DayOfWeek.SATURDAY && it != DayOfWeek.SUNDAY }
+
     fun windowsFor(date: LocalDate): List<TimeWindow> =
-        rules.availability.firstOrNull { date.dayOfWeek in it.days }?.windows.orEmpty()
+        rules.availability.firstOrNull { dayOf(date) in it.days }?.windows.orEmpty()
 
     /** 이 날 먼저 쓸 시각 (실제 운동 시각에 맞춤). 없으면 null */
     fun preferredFor(date: LocalDate): java.time.LocalTime? =
-        rules.preferredTimes.firstOrNull { date.dayOfWeek in it.days }?.time
+        rules.preferredTimes.firstOrNull { dayOf(date) in it.days }?.time
 
     fun blackoutAt(start: LocalDateTime, end: LocalDateTime): Blackout? =
         rules.exceptions.firstOrNull { it.start < end && start < it.end }
@@ -150,11 +158,19 @@ private val DAY_NAMES = arrayOf("월", "화", "수", "목", "금", "토", "일")
 private val DAY_NAMES_EN = arrayOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 /** "월" / "Mon" */
 fun dayName(d: DayOfWeek): String = tr(DAY_NAMES[d.value - 1], DAY_NAMES_EN[d.value - 1])
+/** 평일 공휴일에 대신 볼 요일: 운동할 시간이 있는 일요일, 없으면 토요일. 안 쓰거나 둘 다 시간이 없으면 null */
+fun Rules.holidayDay(): DayOfWeek? = if (!holidayAsWeekend) null
+else listOf(DayOfWeek.SUNDAY, DayOfWeek.SATURDAY).firstOrNull { d -> availability.firstOrNull { d in it.days }?.windows?.isNotEmpty() == true }
+
+fun Rules.dayOf(date: LocalDate): DayOfWeek =
+    (if (RuleLogic.isWeekday(date) && Holidays.on(date)) holidayDay() else null) ?: date.dayOfWeek
+
 /** 못 하는 날의 운동: "헬스" / "모든 운동" */
 fun Rules.offWhat(o: OffDay): String = o.target?.let { label(it) } ?: tr("모든 운동", "All workouts")
 
-/** 못 하는 날의 날짜: "매월 둘째·넷째 일요일", "매주 화요일", "12월 20일 ~ 12월 22일" */
+/** 못 하는 날의 날짜: "매월 둘째·넷째 일요일", "매주 화요일", "12월 20일 ~ 12월 22일", "공휴일" */
 fun offWhen(o: OffDay): String {
+    if (o.holiday) return tr("공휴일", "public holidays")
     val from = o.from
     if (from != null) {
         val to = o.to

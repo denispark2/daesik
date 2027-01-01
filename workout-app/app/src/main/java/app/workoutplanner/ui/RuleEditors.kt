@@ -25,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -483,20 +484,24 @@ internal fun OffDayListEditor(rules: Rules, onChange: (Rules) -> Unit) {
     if (adding) OffDayDialog(rules, onSave = { onChange(rules.copy(offDays = rules.offDays + it)); adding = false }, onClose = { adding = false })
 }
 
-/** 못 하는 날 추가: 무엇(모든 운동·운동 하나) + 언제(반복: 요일·몇째 주 / 날짜: 시작~끝). */
+/** 못 하는 날 추가: 무엇(모든 운동·운동 하나) + 언제(반복: 요일·몇째 주 / 날짜: 시작~끝 / 공휴일마다). */
 @Composable
 internal fun OffDayDialog(rules: Rules, onSave: (OffDay) -> Unit, onClose: () -> Unit) {
     val today = remember { LocalDate.now() }
     val whats: List<String?> = listOf<String?>(null) + rules.groups
     var what by remember { mutableStateOf(whats.firstOrNull { it == "헬스" } ?: whats.getOrNull(1)) }
-    var byDate by remember { mutableStateOf(false) }
+    // 0 = 매주·매월 반복, 1 = 날짜로, 2 = 공휴일마다
+    var mode by remember { mutableIntStateOf(0) }
     var day by remember { mutableStateOf(today.dayOfWeek) }
     var nth by remember { mutableStateOf(setOf<Int>()) }
     val dates = remember { (0L..180L).map { today.plusDays(it) } }
     var from by remember { mutableStateOf(today) }
     var to by remember { mutableStateOf(today) }
-    val off = if (byDate) OffDay(what?.let { Target(group = it) }, from = from, to = maxOf(from, to))
-    else OffDay(what?.let { Target(group = it) }, day, nth.sorted())
+    val off = when (mode) {
+        1 -> OffDay(what?.let { Target(group = it) }, from = from, to = maxOf(from, to))
+        2 -> OffDay(what?.let { Target(group = it) }, holiday = true)
+        else -> OffDay(what?.let { Target(group = it) }, day, nth.sorted())
+    }
     AlertDialog(
         onDismissRequest = onClose,
         title = { DialogTitle(tr("못 하는 날 추가", "Add unavailable day")) },
@@ -504,18 +509,18 @@ internal fun OffDayDialog(rules: Rules, onSave: (OffDay) -> Unit, onClose: () ->
             Ask(tr("무엇을", "What"))
             Chips(whats, what, { it?.let(::shownName) ?: tr("모든 운동", "All workouts") }) { what = it }
             Ask(tr("언제", "When"))
-            Chips(listOf(false, true), byDate, { if (it) tr("날짜로", "Dates") else tr("매주·매월 반복", "Repeats") }) { byDate = it }
-            if (!byDate) {
+            Chips(listOf(0, 1, 2), mode, { when (it) { 1 -> tr("날짜로", "Dates"); 2 -> tr("공휴일", "Holidays"); else -> tr("매주·매월 반복", "Repeats") } }) { mode = it }
+            if (mode == 0) {
                 Ask(tr("요일", "Day"))
                 Chips(DayOfWeek.entries.toList(), day, { dayName(it) }) { day = it }
                 Ask(tr("몇째 주 (안 고르면 매주)", "Which week of the month (none = every week)"))
                 MultiChips((1..5).toList(), nth, { NTH[it - 1] }) { nth = it }
-            } else {
+            } else if (mode == 1) {
                 Row(Modifier.padding(top = 8.dp)) {
                     Wheel(tr("시작", "From"), dates, from, { tr("${it.monthValue}/${it.dayOfMonth} ${dayName(it.dayOfWeek)}", "${dayName(it.dayOfWeek)} ${it.monthValue}/${it.dayOfMonth}") }, Modifier.weight(1f)) { from = it; if (to < it) to = it }
                     key(from) { Wheel(tr("끝", "To"), dates.filter { it >= from }, maxOf(from, to), { tr("${it.monthValue}/${it.dayOfMonth} ${dayName(it.dayOfWeek)}", "${dayName(it.dayOfWeek)} ${it.monthValue}/${it.dayOfMonth}") }, Modifier.weight(1f)) { to = it } }
                 }
-            }
+            } else Hint(tr("대체공휴일도 들어가요. 정부가 갑자기 정하는 임시공휴일은 「날짜로」 넣어 주세요", "Korean public holidays, including substitute days. Add one-off government holidays under Dates"))
             Hint(tr("이날엔 계획에 안 넣어요. 실제로 한 운동은 그대로 기록돼요", "Nothing is planned on these days. Workouts you actually do still count"))
         }
             Text("${rules.offWhat(off)} · ${offWhen(off)}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = C.ok, modifier = Modifier.padding(top = 12.dp))

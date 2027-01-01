@@ -15,6 +15,7 @@ class WeekdayDoubleTest {
     private val run = Target(activity = "RUN")
     private val gym = Target(activity = "GYM")
     private val rules = Rules(
+        holidayAsWeekend = false, // 기준 주에 공휴일이 있어서 끔 (공휴일은 HolidaysTest)
         availability = listOf(
             DayWindows(listOf(MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY), listOf(TimeWindow(t(18), t(20)), TimeWindow(t(7, 30), t(8, 30)))),
             DayWindows(listOf(SATURDAY, SUNDAY), listOf(TimeWindow(t(10), t(20)))),

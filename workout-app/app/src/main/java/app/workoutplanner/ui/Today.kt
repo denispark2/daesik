@@ -13,6 +13,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.em
+import app.workoutplanner.planner.Holidays
 import app.workoutplanner.planner.GoalLine
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +66,8 @@ import java.time.temporal.ChronoUnit
 
 internal val HM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 internal fun dayLabel(d: LocalDate) = dayName(d.dayOfWeek)
+/** 공휴일이면 날짜 뒤에 붙일 이름: " · 추석" */
+internal fun holidayTail(d: LocalDate) = Holidays.name(d)?.let { " · $it" }.orEmpty()
 internal fun span(s: PlannedSession) = "${s.start.format(HM)}–${s.shownEnd.format(HM)}"
 internal fun nameOf(s: PlannedSession) = shownName(s.name) + (s.part?.let { " · ${shownName(it)}" } ?: "")
 internal fun placeOf(model: WorkoutModel, s: PlannedSession) = if (model.rules.def(s.activity).outdoor) tr("실외", "Outdoor") else tr("실내", "Indoor")
@@ -101,7 +104,7 @@ internal fun TodayScreen(model: WorkoutModel, toRecords: () -> Unit, toPlan: () 
 
     Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 17.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            Text(tr("${today.monthValue}월 ${today.dayOfMonth}일 ${dayLabel(today)}요일", "${dayLabel(today)}, ${monthDay(today)}"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = C.sub)
+            Text(tr("${today.monthValue}월 ${today.dayOfMonth}일 ${dayLabel(today)}요일", "${dayLabel(today)}, ${monthDay(today)}") + holidayTail(today), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = C.sub)
             Text(tr("오늘의 운동", "Today's workouts"), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = C.ink, letterSpacing = (-0.06).em, lineHeight = 1.17.em, modifier = Modifier.padding(top = 5.dp))
             Text(tr("예정 ${left.size}개 · 완료 ${list.count { it.done }}개", "${left.size} to go · ${list.count { it.done }} done"), fontSize = 13.sp, color = C.sub, modifier = Modifier.padding(top = 6.dp))
         }
